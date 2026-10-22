@@ -79,8 +79,6 @@
     "@sentry/server-utils": "11.21.0",
     "@sentry/svelte": "11.21.0",
     "@sentry/bundler-plugins": "11.21.0",
-    "@sveltejs/acorn-typescript": "^1.0.13",
-    "acorn": "^8.14.0",
     "magic-string": "~0.30.0",
     "sorcery": "1.0.0"
   },
