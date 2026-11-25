@@ -114,6 +114,7 @@
   },
   "dependencies": {
     "@sentry/core": "11.21.0",
+    "@sentry/server-utils": "11.21.0",
     "dotenv": "^17.4.2",
     "glob": "^14.0.6",
     "magic-string": "~0.30.8 || ^1.0.0",
