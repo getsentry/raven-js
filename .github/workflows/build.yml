@@ -763,8 +763,8 @@ jobs:
       fail-fast: false
       matrix:
         node: [20.19, 22, 24, 26, '^27.0.0-0']
-        shard: [1, 2, 3, 4, 5, 6]
-        shards: [6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -917,7 +917,7 @@ jobs:
         run: pnpm run test
 
   job_bun_integration_tests:
-    name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/6)
+    name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/8)
     needs: job_plan_ci
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun_integration ==
@@ -929,7 +929,7 @@ jobs:
       matrix:
         # 1.3.14 is the oldest supported Bun version.
         bun: ['1.3.14', '1.4']
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
@@ -946,7 +946,7 @@ jobs:
 
       - name: Run integration tests
         working-directory: dev-packages/bun-integration-tests
-        run: pnpm run test --shard=${{ matrix.shard }}/6
+        run: pnpm run test --shard=${{ matrix.shard }}/8
 
   job_deno_integration_tests:
     name: Deno Integration Tests (${{ matrix.shard }}/6)
