@@ -4,13 +4,7 @@ const createNextIntlPlugin = require('next-intl/plugin');
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 /** @type {import('next').NextConfig} */
-const nextConfig = {
-  experimental: {
-    webpackBuildWorker: true,
-    parallelServerCompiles: true,
-    parallelServerBuildTraces: true,
-  },
-};
+const nextConfig = {};
 
 module.exports = withSentryConfig(withNextIntl(nextConfig), {
   silent: true,
