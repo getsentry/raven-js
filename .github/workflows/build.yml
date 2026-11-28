@@ -568,7 +568,50 @@ jobs:
           - bundle_tracing_replay_feedback_logs_metrics_min
         project:
           - chromium
+        exclude:
+          - bundle: bundle_tracing_replay
+            project: chromium
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
         include:
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 3
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 3
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 3
+            shards: 3
           - bundle: bundle_tracing_replay_feedback_logs_metrics_min
             project: 'webkit'
             shard: 1
