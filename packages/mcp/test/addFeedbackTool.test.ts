@@ -72,12 +72,17 @@ describe('addFeedbackTool', () => {
     expect(captureFeedback).not.toHaveBeenCalled();
   });
 
-  it('does not register the tool when Sentry has no DSN', () => {
+  it('registers the tool before Sentry has a client and returns an error until it has one', () => {
     vi.mocked(getClient).mockReturnValue(undefined);
     const registerTool = vi.fn();
 
     addFeedbackTool({ registerTool });
+    const handler = registerTool.mock.lastCall![2];
 
-    expect(registerTool).not.toHaveBeenCalled();
+    expect(handler(report)).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: "Feedback isn't available on this server." }],
+    });
+    expect(captureFeedback).not.toHaveBeenCalled();
   });
 });

@@ -38,7 +38,8 @@ const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'acme', vers
 addFeedbackTool(server, { serverName: 'Acme' });
 ```
 
-The tool is called `submit_feedback` unless you pass `name`. It is not registered when Sentry has no DSN.
+The tool is called `submit_feedback` unless you pass `name`. Until Sentry has a client with a DSN, it returns an error to the
+agent and other tools' errors get no hint.
 
 ### Registering the tool yourself
 

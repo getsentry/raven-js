@@ -175,7 +175,7 @@ export interface FeedbackHintOptions {
    */
   toolName?: string;
   /**
-   * Whether the agent can call the feedback tool. Defaults to `isFeedbackAvailable()`.
+   * Whether the agent can call the feedback tool. Defaults to whether Sentry has a client with a DSN.
    */
   available?: boolean;
   /**

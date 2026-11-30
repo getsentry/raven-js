@@ -66,7 +66,7 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
- * The tool is not registered when Sentry has no DSN.
+ * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  *
  * @example
  * ```ts
@@ -77,15 +77,14 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
   const server = mcpServer as McpServerLike;
 
-  if (!isFeedbackAvailable()) {
-    DEBUG_BUILD && debug.log('[MCP] Not registering the feedback tool because Sentry has no DSN.');
-    return;
-  }
-
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
   const description = options.description ?? getFeedbackToolDescription(options);
 
   const handler = (args: AgentFeedback): ToolResult => {
+    if (!isFeedbackAvailable()) {
+      return { isError: true, content: [{ type: 'text', text: "Feedback isn't available on this server." }] };
+    }
+
     const result = captureAgentFeedback(args, {
       clientName: server.server?.getClientVersion?.()?.name,
       scrub: options.scrub,

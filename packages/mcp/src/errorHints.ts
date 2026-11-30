@@ -1,6 +1,6 @@
 import type { Event, EventHint } from '@sentry/core';
 import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
-import { feedbackHint } from './feedback';
+import { feedbackHint, isFeedbackAvailable } from './feedback';
 
 /**
  * Decides whether a failed tool call points the agent at the feedback tool.
@@ -57,7 +57,9 @@ export function addErrorHints(
 ): void {
   addRestoreMessageProcessor();
 
-  const shouldHint = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
+  const filterFailure = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
+  // Checked per failure, since on Cloudflare the client only exists inside a request.
+  const shouldHint: ErrorHintFilter = (toolName, failure) => isFeedbackAvailable() && filterFailure(toolName, failure);
   const hint = feedbackHint({ toolName: feedbackToolName, recipient, available: true });
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
