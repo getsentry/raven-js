@@ -1,6 +1,6 @@
 {
   "name": "@sentry/google-cloud-serverless",
-  "version": "11.20.0",
+  "version": "11.21.0",
   "description": "Official Sentry SDK for Google Cloud Functions",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/google-cloud-serverless",
@@ -36,16 +36,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.36.0",
-    "@sentry/core": "11.20.0",
-    "@sentry/node": "11.20.0",
-    "@sentry/server-runtime-injection": "11.20.0",
-    "@sentry/server-utils": "11.20.0"
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.21.0",
+    "@sentry/node": "11.21.0",
+    "@sentry/server-runtime-injection": "11.21.0",
+    "@sentry/server-utils": "11.21.0"
   },
   "devDependencies": {
     "@google-cloud/bigquery": "^5.3.0",
     "@google-cloud/common": "^3.4.1",
-    "@sentry-internal/rollup-utils": "11.20.0",
+    "@sentry-internal/rollup-utils": "11.21.0",
     "@types/express": "^5.0.6",
     "@types/node": "^20.19.0",
     "nock": "^14.0.17"
