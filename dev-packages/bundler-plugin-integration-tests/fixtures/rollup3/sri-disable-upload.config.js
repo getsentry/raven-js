@@ -1,7 +1,6 @@
 import { sentryRollupPlugin } from "@sentry/bundler-plugins/rollup";
-import html from "@rollup/plugin-html";
 import { defineConfig } from "rollup";
-import sri from "rollup-plugin-sri";
+import { sriHtmlPlugin } from "../configs/sri-rollup-plugin.js";
 import { sentryConfig } from "../configs/sri-disable-upload.config.js";
 
 export default defineConfig({
@@ -11,5 +10,5 @@ export default defineConfig({
     format: "es",
     sourcemap: true,
   },
-  plugins: [html(), sri(), sentryRollupPlugin(sentryConfig)],
+  plugins: [sriHtmlPlugin(), sentryRollupPlugin(sentryConfig)],
 });
