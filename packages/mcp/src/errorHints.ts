@@ -14,8 +14,6 @@ type ToolCallback = (...args: unknown[]) => unknown;
 const JSON_RPC_ERROR_MIN = -32768;
 const JSON_RPC_ERROR_MAX = -32000;
 
-const HINT_CONDITION = 'If this keeps failing';
-
 const originalMessages = new WeakMap<Error, string>();
 const wrappedTools = new WeakSet<object>();
 let processorAdded = false;
@@ -66,7 +64,7 @@ export function addErrorHints(
   addRestoreMessageProcessor();
 
   const shouldHint = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
-  const hint = feedbackHint(HINT_CONDITION, { toolName: feedbackToolName, recipient, available: true });
+  const hint = feedbackHint({ toolName: feedbackToolName, recipient, available: true });
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
       wrapRegisteredTool(name, tool, hint, shouldHint);

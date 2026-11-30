@@ -182,6 +182,10 @@ export function captureAgentFeedback(
  */
 export interface FeedbackHintOptions {
   /**
+   * When the agent should report it. Defaults to "If this keeps failing after you adjust your request".
+   */
+  condition?: string;
+  /**
    * Name of the registered feedback tool. Defaults to `submit_feedback`.
    */
   toolName?: string;
@@ -199,15 +203,14 @@ export interface FeedbackHintOptions {
  * Returns a sentence to append to a tool error that likely comes from a bug in the server,
  * pointing the agent at the feedback tool. Returns an empty string when the tool is not available,
  * so the agent is never told about a tool it cannot call.
- *
- * @param condition - When the agent should report it, e.g. "If this keeps failing".
  */
-export function feedbackHint(condition: string, options: FeedbackHintOptions = {}): string {
+export function feedbackHint(options: FeedbackHintOptions = {}): string {
   const available = options.available ?? isFeedbackAvailable();
   if (!available) {
     return '';
   }
 
+  const condition = options.condition ?? 'If this keeps failing after you adjust your request';
   const recipient = options.recipient ?? "this server's maintainers";
 
   return `${condition}, report it to ${recipient} with \`${options.toolName ?? DEFAULT_FEEDBACK_TOOL_NAME}\`.`;

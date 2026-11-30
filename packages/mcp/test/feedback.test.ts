@@ -116,10 +116,10 @@ describe('feedbackHint', () => {
   it('points the agent at the feedback tool', () => {
     mockClient();
 
-    expect(feedbackHint('If this keeps failing')).toBe(
-      "If this keeps failing, report it to this server's maintainers with `submit_feedback`.",
+    expect(feedbackHint()).toBe(
+      "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.",
     );
-    expect(feedbackHint('If no tool can do this', { toolName: 'submit_feedback_to_acme_team' })).toBe(
+    expect(feedbackHint({ condition: 'If no tool can do this', toolName: 'submit_feedback_to_acme_team' })).toBe(
       "If no tool can do this, report it to this server's maintainers with `submit_feedback_to_acme_team`.",
     );
   });
@@ -127,15 +127,15 @@ describe('feedbackHint', () => {
   it('names a custom recipient', () => {
     mockClient();
 
-    expect(feedbackHint('If this keeps failing', { recipient: 'the Sentry MCP team' })).toBe(
-      'If this keeps failing, report it to the Sentry MCP team with `submit_feedback`.',
+    expect(feedbackHint({ recipient: 'the Sentry MCP team' })).toBe(
+      'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `submit_feedback`.',
     );
   });
 
   it('returns an empty string when Sentry has no DSN', () => {
     mockClient({ dsn: '' });
 
-    expect(feedbackHint('If this keeps failing')).toBe('');
+    expect(feedbackHint()).toBe('');
   });
 });
 

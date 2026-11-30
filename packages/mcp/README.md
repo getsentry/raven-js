@@ -58,7 +58,7 @@ server.registerTool(
 ### Pointing agents at the tool
 
 Agents that are stuck rarely go looking for a feedback tool, so `addFeedbackTool` also adds a hint to the errors of
-your other tools: "If this keeps failing, report it to this server's maintainers with `submit_feedback`." Thrown errors
+your other tools: "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`." Thrown errors
 get the hint in their message, and Sentry still records the original message.
 
 By default, `shouldHintFeedback` skips failures that are not yours to fix: upstream HTTP 4xx errors (bad input, auth,
@@ -73,7 +73,7 @@ addFeedbackTool(server, {
 addFeedbackTool(server, { errorHints: false });
 ```
 
-If you register the tool yourself, append `feedbackHint('If this keeps failing')` to your own error messages.
+If you register the tool yourself, append `feedbackHint()` to your own error messages.
 
 ## Support
 
