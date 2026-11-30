@@ -94,6 +94,7 @@ it('names D1 query spans after their query summary', async ({ signal }) => {
             'cloudflare.d1.duration': NUMBER_ATTRIBUTE,
             'cloudflare.d1.rows_read': NUMBER_ATTRIBUTE,
             'cloudflare.d1.rows_written': NUMBER_ATTRIBUTE,
+            'db.response.returned_rows': { type: 'integer', value: 0 },
           },
           ...commonSpanProps(segmentSpan),
         },
