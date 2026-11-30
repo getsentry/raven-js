@@ -10,9 +10,10 @@ export type ErrorHintFilter = (toolName: string, failure: unknown) => boolean;
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
-// JSON-RPC reserves -32768 to -32000 for protocol errors, such as InvalidParams (-32602).
-const JSON_RPC_ERROR_MIN = -32768;
-const JSON_RPC_ERROR_MAX = -32000;
+// The JSON-RPC codes the MCP conventions count as client errors: parse error, invalid request, method not
+// found, invalid params and resource not found. Every other code, like InternalError (-32603), is the server's.
+// Mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
+const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
 
 const originalMessages = new WeakMap<Error, string>();
 const wrappedTools = new WeakSet<object>();
@@ -20,7 +21,7 @@ let processorAdded = false;
 
 /**
  * The default `errorHints` filter. Returns `false` for failures that are not the server's to fix:
- * upstream HTTP 4xx errors (bad input, auth, not found, rate limits) and JSON-RPC protocol errors.
+ * upstream HTTP 4xx errors (bad input, auth, not found, rate limits) and JSON-RPC client errors.
  * Everything else gets the hint, including failures it cannot classify.
  *
  * @example
@@ -44,7 +45,7 @@ export function shouldHintFeedback(failure: unknown): boolean {
 
   const code = failure['code'];
 
-  return !(typeof code === 'number' && code >= JSON_RPC_ERROR_MIN && code <= JSON_RPC_ERROR_MAX);
+  return !(typeof code === 'number' && JSON_RPC_CLIENT_ERROR_CODES.has(code));
 }
 
 /**

@@ -65,7 +65,7 @@ your other tools: "If this keeps failing after you adjust your request, report i
 get the hint in their message, and Sentry still records the original message.
 
 By default, `shouldHintFeedback` skips failures that are not yours to fix: upstream HTTP 4xx errors (bad input, auth,
-rate limits) and JSON-RPC protocol errors. Build on it to skip more, or turn the hints off:
+rate limits) and JSON-RPC client errors such as invalid params. Build on it to skip more, or turn the hints off:
 
 ```js
 import { addFeedbackTool, shouldHintFeedback } from '@sentry/mcp';

@@ -166,12 +166,16 @@ describe('shouldHintFeedback', () => {
     ['got-style statusCode', { statusCode: 404 }],
     ['SDK-style status', Object.assign(new Error('Rate limited'), { status: 429 })],
     ['JSON-RPC InvalidParams', Object.assign(new Error('Invalid params'), { code: -32602 })],
+    ['JSON-RPC MethodNotFound', Object.assign(new Error('Method not found'), { code: -32601 })],
+    ['MCP ResourceNotFound', Object.assign(new Error('Resource not found'), { code: -32002 })],
   ])('skips %s', (_label, failure) => {
     expect(shouldHintFeedback(failure)).toBe(false);
   });
 
   it.each([
     ['5xx status', Object.assign(new Error('Bad gateway'), { status: 502 })],
+    ['JSON-RPC InternalError', Object.assign(new Error('Internal error'), { code: -32603 })],
+    ['server-defined JSON-RPC error', Object.assign(new Error('Server error'), { code: -32020 })],
     ['plain error', new Error('Cannot read properties of undefined')],
     ['Node system error code', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
     ['error result', { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] }],
