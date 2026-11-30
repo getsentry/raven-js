@@ -63,6 +63,8 @@ test('Should continue the trace of injected meta tags instead of the server trac
     .locator('meta[name="sentry-trace"]')
     .evaluateAll(tags => tags.map(tag => tag.getAttribute('content')));
 
+  // The browser SDK falls back to the first `sentry-trace` tag. With the injected tag last, that fallback cannot be
+  // what makes this test pass.
   expect(sentryTraceTags).toHaveLength(2);
   expect(sentryTraceTags[0]).not.toContain(INJECTED_TRACE_ID);
   expect(sentryTraceTags[1]).toContain(INJECTED_TRACE_ID);
