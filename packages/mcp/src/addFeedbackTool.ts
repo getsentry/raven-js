@@ -16,8 +16,7 @@ type ToolResult = {
   isError?: boolean;
 };
 
-// The parts of `McpServer` we use. The public parameter is `object`, like `wrapMcpServerWithSentry`,
-// so a server from any MCP SDK version is accepted.
+// The public parameter is `object`, like `wrapMcpServerWithSentry`, so any MCP SDK version's server is accepted.
 interface McpServerLike {
   registerTool?: (
     name: string,
@@ -66,7 +65,7 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
- * The tool is not registered when Sentry has no DSN, since it could not deliver anything.
+ * The tool is not registered when Sentry has no DSN.
  *
  * @example
  * ```ts

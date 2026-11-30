@@ -7,12 +7,10 @@ import * as z from 'zod/v4';
  */
 export const DEFAULT_FEEDBACK_TOOL_NAME = 'submit_feedback';
 
-// Sentry rejects User Feedback messages longer than 4096 code points. Slicing
-// UTF-16 units keeps us at or under that.
+// Sentry rejects User Feedback messages over 4096 code points; slicing UTF-16 units stays under that.
 const MAX_FEEDBACK_MESSAGE_LENGTH = 4096;
 
-// Filler that agents have sent instead of a real report, compared after
-// lowercasing and dropping everything but letters and digits.
+// Filler agents have sent instead of a real report.
 const PLACEHOLDER_DESCRIPTIONS = new Set([
   '',
   'na',
@@ -73,15 +71,13 @@ export const feedbackInputSchema = {
  */
 export interface FeedbackToolDescriptionOptions {
   /**
-   * Name of the MCP server, used in the description so the agent knows where the report goes.
-   * Without it the description says "this MCP server".
+   * Names the server in the description. Defaults to "this MCP server".
    */
   serverName?: string;
 }
 
 /**
- * Returns the description of the feedback tool. It tells the agent to report only friction
- * with this server's tools, at most once per task.
+ * Returns the feedback tool's description.
  */
 export function getFeedbackToolDescription(options: FeedbackToolDescriptionOptions = {}): string {
   const server = options.serverName ? `the ${options.serverName} MCP server` : 'this MCP server';
@@ -108,8 +104,7 @@ export interface CaptureAgentFeedbackOptions {
    */
   userId?: string;
   /**
-   * Extra scrubbing applied to the message after the built-in token and email scrubbing.
-   * Feedback events do not go through `beforeSend`, so this is the place to remove sensitive data.
+   * Runs after the built-in token and email scrubbing. Feedback events skip `beforeSend`, so remove sensitive data here.
    */
   scrub?: (message: string) => string;
   /**
@@ -200,9 +195,8 @@ export interface FeedbackHintOptions {
 }
 
 /**
- * Returns a sentence to append to a tool error that likely comes from a bug in the server,
- * pointing the agent at the feedback tool. Returns an empty string when the tool is not available,
- * so the agent is never told about a tool it cannot call.
+ * Returns the sentence that points the agent at the feedback tool, for tool errors.
+ * Empty when the tool is unavailable, so agents are never sent to a tool they cannot call.
  */
 export function feedbackHint(options: FeedbackHintOptions = {}): string {
   const available = options.available ?? isFeedbackAvailable();
@@ -224,8 +218,7 @@ function scrubSensitiveText(text: string): string {
   return SCRUB_PATTERNS.reduce((scrubbed, [pattern, replacement]) => scrubbed.replace(pattern, replacement), text);
 }
 
-// The feedback list shows "Anonymous User" without a name, so name the agent and,
-// when user info may be collected, the user it acts for.
+// Without a name, the feedback list shows "Anonymous User".
 function getFeedbackName(options: CaptureAgentFeedbackOptions, scope: Scope): string {
   const agent = options.clientName ? `MCP agent (${options.clientName})` : 'MCP agent';
   if (!getClient()?.getDataCollectionOptions().userInfo) {

@@ -20,8 +20,7 @@ function updateWorkspaceDeps(pkgPath, workspaceNames, newVersion, { bumpVersion 
         continue;
       }
 
-      // A peer range (e.g. `@sentry/mcp`'s `"@sentry/core": "^11.0.0"`) lets the package work with any SDK
-      // in that range, so only exact peer versions follow the release.
+      // Range peers (like `@sentry/mcp`'s on `@sentry/core`) work with any SDK in range, so only exact peers follow the release.
       if (depType === 'peerDependencies' && !/^\d/.test(ver)) {
         continue;
       }

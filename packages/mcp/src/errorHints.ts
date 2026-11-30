@@ -10,9 +10,7 @@ export type ErrorHintFilter = (toolName: string, failure: unknown) => boolean;
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
-// The JSON-RPC codes the MCP conventions count as client errors: parse error, invalid request, method not
-// found, invalid params and resource not found. Every other code, like InternalError (-32603), is the server's.
-// Mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
+// Client errors per the MCP conventions; mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
 const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
 
 const originalMessages = new WeakMap<Error, string>();
@@ -20,9 +18,7 @@ const wrappedTools = new WeakSet<object>();
 let processorAdded = false;
 
 /**
- * The default `errorHints` filter. Returns `false` for failures that are not the server's to fix:
- * upstream HTTP 4xx errors (bad input, auth, not found, rate limits) and JSON-RPC client errors.
- * Everything else gets the hint, including failures it cannot classify.
+ * The default `errorHints` filter. Skips upstream HTTP 4xx and JSON-RPC client errors, which are not the server's to fix.
  *
  * @example
  * ```ts
@@ -49,12 +45,9 @@ export function shouldHintFeedback(failure: unknown): boolean {
 }
 
 /**
- * Adds a feedback hint to the errors of every tool on the server, the ones already registered
- * and the ones registered later. The feedback tool itself is skipped.
- *
- * Thrown errors get the hint appended to their message, since MCP SDKs build the agent's error
- * result from the message alone. An event processor puts the original message back on the
- * Sentry event.
+ * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
+ * Thrown errors carry it in their message because MCP SDKs build the error result from the message alone;
+ * an event processor restores the original message for Sentry.
  */
 export function addErrorHints(
   server: Record<string, unknown>,
