@@ -57,7 +57,7 @@
     "@neondatabase/serverless": "1.2.0",
     "@prisma/adapter-pg": "7.2.0",
     "@prisma/client": "6.15.0",
-    "@prisma/orm-postgres": "8.0.0-rc.17",
+    "@prisma/orm-postgres": "8.0.0-rc.25",
     "@sentry-internal/rollup-utils": "11.20.0",
     "@sentry-internal/test-utils": "11.20.0",
     "@sentry/aws-serverless": "11.20.0",

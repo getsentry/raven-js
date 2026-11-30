@@ -11,6 +11,9 @@ const VERSION_RANGE = '>=8.0.0-rc.15 <9';
 export const PRISMA_ASYNC_TERMINALS = [
   'aggregate',
   'first',
+  // Added in rc.18. orchestrion's range check can't tell RC numbers apart, so on rc.15-rc.17 the missing method
+  // gets its constructor fallback: an own `firstOrThrow` that throws when called, as the missing method would.
+  'firstOrThrow',
   'create',
   'createAndCount',
   'upsert',
@@ -44,6 +47,7 @@ export const prismaModuleNames = getModuleNames(prismaConfig);
 export const prismaChannels = {
   PRISMA_AGGREGATE: 'orchestrion:@prisma/orm-family-sql:aggregate',
   PRISMA_FIRST: 'orchestrion:@prisma/orm-family-sql:first',
+  PRISMA_FIRST_OR_THROW: 'orchestrion:@prisma/orm-family-sql:firstOrThrow',
   PRISMA_CREATE: 'orchestrion:@prisma/orm-family-sql:create',
   PRISMA_CREATE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:createAndCount',
   PRISMA_UPSERT: 'orchestrion:@prisma/orm-family-sql:upsert',
