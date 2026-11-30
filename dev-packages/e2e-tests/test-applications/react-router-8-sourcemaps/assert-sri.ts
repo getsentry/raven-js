@@ -1,8 +1,9 @@
 import * as assert from 'assert/strict';
-import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { findSubresourceIntegrityMismatches } from '@sentry-internal/test-utils';
 
+const CLIENT_DIR = 'build/client';
 const DEBUG_ID_ASSIGNMENT = /_sentryDebugIds\[[^\]]+\]\s*=\s*"[\da-f-]{36}"/i;
 
 /**
@@ -19,16 +20,14 @@ export function assertSubresourceIntegrity(): void {
   const files = Object.keys(integrities);
   assert.ok(files.length > 0, 'Expected SRI hashes for the client files');
 
-  const mismatches = files.filter(url => {
-    const integrity = integrities[url] as string;
-    const algorithm = integrity.split('-')[0] as string;
-    const content = fs.readFileSync(path.join('build/client', url));
-    return integrity !== `${algorithm}-${crypto.createHash(algorithm).update(content).digest('base64')}`;
-  });
-  assert.deepEqual(mismatches, [], 'Expected the SRI hashes to match the client files');
+  assert.deepEqual(
+    findSubresourceIntegrityMismatches(CLIENT_DIR, integrities),
+    [],
+    'Expected the SRI hashes to match the client files',
+  );
 
   const withDebugId = files.filter(url =>
-    DEBUG_ID_ASSIGNMENT.test(fs.readFileSync(path.join('build/client', url), 'utf8')),
+    DEBUG_ID_ASSIGNMENT.test(fs.readFileSync(path.join(CLIENT_DIR, url), 'utf8')),
   );
   assert.ok(withDebugId.length > 0, 'Expected hashed client files that carry a debug ID');
 
