@@ -423,7 +423,8 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
 
     const clientFinished = await this._isClientDoneProcessing(timeout);
     // Flush outcomes only once processing has settled, so that drops recorded during async event
-    // processing (e.g. `beforeSend` returning `null`) are part of this flush instead of lost on `close()`.
+    // processing (e.g. `beforeSend` returning `null`) are part of this flush, and not left behind once
+    // `close()` stops the other client report triggers.
     if (this._options.sendClientReports) {
       this._flushOutcomes();
     }
