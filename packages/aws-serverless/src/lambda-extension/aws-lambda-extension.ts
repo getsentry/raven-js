@@ -1,6 +1,7 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { buffer } from 'node:stream/consumers';
+import { constants, gunzipSync } from 'node:zlib';
 import {
   consoleSandbox,
   debug,
@@ -136,7 +137,9 @@ export class AwsLambdaExtension {
       if (req.method === 'POST' && req.url?.startsWith('/envelope')) {
         try {
           const buf = await buffer(req);
-          const envelope = buf.toString('utf8');
+          const contentEncoding = req.headers['content-encoding'];
+          // The Node transport gzips envelopes above 32 KB.
+          const envelope = contentEncoding === 'gzip' ? gunzipEnvelopeStart(buf) : buf.toString('utf8');
           const piece = envelope.split('\n')[0];
           const header = JSON.parse(piece || '{}') as { dsn?: string };
           const envelopeDsn = header.dsn;
@@ -164,7 +167,7 @@ export class AwsLambdaExtension {
             res.end(JSON.stringify({ error: 'Invalid DSN' }));
             return;
           }
-          forwardEnvelope(new URL(getEnvelopeEndpointWithUrlEncodedAuth(dsn)), buf);
+          forwardEnvelope(new URL(getEnvelopeEndpointWithUrlEncodedAuth(dsn)), buf, contentEncoding);
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({}));
@@ -192,11 +195,29 @@ export class AwsLambdaExtension {
   }
 }
 
-function forwardEnvelope(url: URL, body: Buffer): void {
+/**
+ * Decompresses the part of a gzipped envelope that holds its first line, the header with the DSN.
+ */
+function gunzipEnvelopeStart(body: Buffer): string {
+  // The tunnel only reads the header and forwards the body as it is. So it decompresses the first 4 KB only,
+  // which holds a header of the usual few hundred bytes, and not a body that can be many MB.
+  // `Z_SYNC_FLUSH` makes zlib accept the cut-off input.
+  const start = gunzipSync(body.subarray(0, 4096), { finishFlush: constants.Z_SYNC_FLUSH }).toString('utf8');
+
+  // The header ends at the first line break. Without one, the header is longer than this part and got cut,
+  // so it would not parse as JSON. Only then the full body is decompressed.
+  return start.includes('\n') ? start : gunzipSync(body).toString('utf8');
+}
+
+function forwardEnvelope(url: URL, body: Buffer, contentEncoding: string | undefined): void {
   const req = (url.protocol === 'https:' ? https : http).request(
     url,
-    // Without a retry on ECONNRESET, a keep-alive socket left stale by a freeze would drop the envelope.
-    { method: 'POST', agent: getHttpAgent(url, { keepAlive: false }) },
+    {
+      method: 'POST',
+      // Without a retry on ECONNRESET, a keep-alive socket left stale by a freeze would drop the envelope.
+      agent: getHttpAgent(url, { keepAlive: false }),
+      headers: contentEncoding ? { 'content-encoding': contentEncoding } : {},
+    },
     res => {
       res.resume();
     },
