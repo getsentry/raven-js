@@ -72,7 +72,9 @@ describe('addFeedbackTool', () => {
     expect(captureFeedback).not.toHaveBeenCalled();
   });
 
-  it('registers the tool before Sentry has a client and returns an error until it has one', () => {
+  // On Cloudflare the client only exists inside a request, so the tool can be added before it.
+  it('registers the tool before Sentry has a client and sends reports once it has one', () => {
+    const client = getClient();
     vi.mocked(getClient).mockReturnValue(undefined);
     const registerTool = vi.fn();
 
@@ -84,5 +86,10 @@ describe('addFeedbackTool', () => {
       content: [{ type: 'text', text: "Feedback isn't available on this server." }],
     });
     expect(captureFeedback).not.toHaveBeenCalled();
+
+    vi.mocked(getClient).mockReturnValue(client);
+
+    expect(handler(report)).toEqual({ content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }] });
+    expect(captureFeedback).toHaveBeenCalledTimes(1);
   });
 });

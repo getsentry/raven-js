@@ -151,13 +151,24 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     expect(error.message).toBe('query is required');
   });
 
-  it('skips the hint while Sentry has no client', async () => {
+  it('skips the hint while Sentry has no client and adds it once it has one', async () => {
+    const client = getClient();
+    vi.mocked(getClient).mockReturnValue(undefined);
     const server = createServer(callbackKey);
     addFeedbackTool(server);
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
-    vi.mocked(getClient).mockReturnValue(undefined);
 
     await expect(server.call('failed')).resolves.toEqual({ isError: true, content: [{ type: 'text', text: 'nope' }] });
+
+    vi.mocked(getClient).mockReturnValue(client);
+
+    await expect(server.call('failed')).resolves.toEqual({
+      isError: true,
+      content: [
+        { type: 'text', text: 'nope' },
+        { type: 'text', text: HINT },
+      ],
+    });
   });
 
   it('does not wrap tools when errorHints is false', async () => {
