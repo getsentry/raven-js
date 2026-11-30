@@ -1,3 +1,4 @@
+import { unwrapSuperClass } from './moduleShape';
 import type { BaseNode, ProgramBody } from './transform';
 
 // ---------------------------------------------------------------------------
@@ -119,10 +120,11 @@ function collectWorkerEntrypointImports(ast: ProgramBody): WorkerEntrypointBases
  * `ns.WorkerEntrypoint` member access off a namespace import.
  */
 function extendsWorkerEntrypoint(
-  superClass: BaseNode | null | undefined,
+  rawSuperClass: BaseNode | null | undefined,
   bases: WorkerEntrypointBases,
   detected: Set<string>,
 ): boolean {
+  const superClass = unwrapSuperClass(rawSuperClass);
   if (!superClass) return false;
   if (superClass.type === 'Identifier') {
     const name = (superClass as IdentifierNode).name;

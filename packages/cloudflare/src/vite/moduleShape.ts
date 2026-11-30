@@ -18,6 +18,11 @@ interface MemberExpressionNode extends BaseNode {
   property?: { type: string; name?: string };
 }
 
+interface AssignmentExpressionNode extends BaseNode {
+  operator?: string;
+  right?: BaseNode;
+}
+
 interface ImportSpecifierNode {
   type: string;
   imported?: { type: string; name?: string };
@@ -133,7 +138,20 @@ export function shapeFromAst(ast: ProgramBody): ModuleShape {
   return shape;
 }
 
-function superRefFromNode(superClass: BaseNode | null | undefined): SuperRef | undefined {
+/**
+ * Babel's decorator transform memoizes the superclass of a decorated class, so
+ * `class A extends Agent` reaches us as `class A extends (_Agent = Agent)`.
+ */
+export function unwrapSuperClass(superClass: BaseNode | null | undefined): BaseNode | undefined {
+  let node = superClass ?? undefined;
+  while (node?.type === 'AssignmentExpression' && (node as AssignmentExpressionNode).operator === '=') {
+    node = (node as AssignmentExpressionNode).right;
+  }
+  return node;
+}
+
+function superRefFromNode(rawSuperClass: BaseNode | null | undefined): SuperRef | undefined {
+  const superClass = unwrapSuperClass(rawSuperClass);
   if (!superClass) return undefined;
 
   if (superClass.type === 'Identifier') {
