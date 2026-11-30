@@ -1,5 +1,7 @@
 import { debug } from '@sentry/core';
 import { DEBUG_BUILD } from './debug-build';
+import type { ErrorHintFilter } from './errorHints';
+import { addErrorHints } from './errorHints';
 import type { AgentFeedback, FeedbackToolDescriptionOptions } from './feedback';
 import {
   captureAgentFeedback,
@@ -47,12 +49,19 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
    * Extra scrubbing applied to each report's message. See `captureAgentFeedback`.
    */
   scrub?: (message: string) => string;
+  /**
+   * Whether failed calls to the server's other tools point the agent at the feedback tool.
+   * Pass a function to choose per failure, for example to skip input validation errors.
+   * Defaults to `true`.
+   */
+  errorHints?: boolean | ErrorHintFilter;
 }
 
 /**
  * Registers a tool on an MCP server that lets agents report friction with the server's tools.
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
+ * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
  * The tool is not registered when Sentry has no DSN, since it could not deliver anything.
  *
  * @example
@@ -85,6 +94,27 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
   };
 
+  if (!registerTool(server, name, description, handler)) {
+    DEBUG_BUILD &&
+      debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
+    return;
+  }
+
+  if (options.errorHints !== false) {
+    addErrorHints(
+      mcpServer as Record<string, unknown>,
+      name,
+      typeof options.errorHints === 'function' ? options.errorHints : undefined,
+    );
+  }
+}
+
+function registerTool(
+  server: McpServerLike,
+  name: string,
+  description: string,
+  handler: (args: AgentFeedback) => ToolResult,
+): boolean {
   if (typeof server.registerTool === 'function') {
     server.registerTool(
       name,
@@ -96,14 +126,15 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
       },
       handler,
     );
-    return;
+
+    return true;
   }
 
   if (typeof server.tool === 'function') {
     server.tool(name, description, feedbackInputSchema, handler);
-    return;
+
+    return true;
   }
 
-  DEBUG_BUILD &&
-    debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
+  return false;
 }

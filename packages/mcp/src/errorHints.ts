@@ -1,0 +1,137 @@
+import type { Event, EventHint } from '@sentry/core';
+import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
+import { feedbackHint } from './feedback';
+
+/**
+ * Decides whether a failed tool call points the agent at the feedback tool.
+ * `failure` is the error the tool threw, or the error result it returned.
+ */
+export type ErrorHintFilter = (toolName: string, failure: unknown) => boolean;
+
+type ToolCallback = (...args: unknown[]) => unknown;
+
+const HINT_CONDITION = 'If this keeps failing';
+
+const originalMessages = new WeakMap<Error, string>();
+const wrappedTools = new WeakSet<object>();
+let processorAdded = false;
+
+/**
+ * Adds a feedback hint to the errors of every tool on the server, the ones already registered
+ * and the ones registered later. The feedback tool itself is skipped.
+ *
+ * Thrown errors get the hint appended to their message, since MCP SDKs build the agent's error
+ * result from the message alone. An event processor puts the original message back on the
+ * Sentry event.
+ */
+export function addErrorHints(
+  server: Record<string, unknown>,
+  feedbackToolName: string,
+  filter?: ErrorHintFilter,
+): void {
+  addRestoreMessageProcessor();
+
+  const hint = feedbackHint(HINT_CONDITION, { toolName: feedbackToolName, available: true });
+  const wrap = (name: unknown, tool: unknown): void => {
+    if (typeof name === 'string' && name !== feedbackToolName) {
+      wrapRegisteredTool(name, tool, hint, filter);
+    }
+  };
+
+  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
+  const registeredTools = server['_registeredTools'];
+  if (isObjectLike(registeredTools)) {
+    for (const [name, tool] of Object.entries(registeredTools)) {
+      wrap(name, tool);
+    }
+  }
+
+  for (const method of ['registerTool', 'tool']) {
+    if (typeof server[method] !== 'function') {
+      continue;
+    }
+
+    fill(server, method, (original: ToolCallback) => {
+      return function (this: unknown, name: unknown, ...rest: unknown[]): unknown {
+        const registered = original.call(this, name, ...rest);
+        const tools = server['_registeredTools'];
+        wrap(name, registered ?? (isObjectLike(tools) && typeof name === 'string' ? tools[name] : undefined));
+
+        return registered;
+      };
+    });
+  }
+}
+
+// MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler`.
+function wrapRegisteredTool(name: string, tool: unknown, hint: string, filter?: ErrorHintFilter): void {
+  if (!isObjectLike(tool) || wrappedTools.has(tool)) {
+    return;
+  }
+
+  const key =
+    typeof tool['executor'] === 'function' ? 'executor' : typeof tool['handler'] === 'function' ? 'handler' : undefined;
+  if (!key) {
+    return;
+  }
+
+  wrappedTools.add(tool);
+  const original = tool[key] as ToolCallback;
+  tool[key] = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+    return callWithHint(() => original.apply(this, args), name, hint, filter);
+  };
+}
+
+async function callWithHint(
+  call: () => unknown,
+  name: string,
+  hint: string,
+  filter?: ErrorHintFilter,
+): Promise<unknown> {
+  try {
+    const result = await call();
+    if (!isErrorResult(result) || (filter && !filter(name, result))) {
+      return result;
+    }
+
+    return { ...result, content: [...result.content, { type: 'text', text: hint }] };
+  } catch (error) {
+    if (error instanceof Error && (!filter || filter(name, error))) {
+      const message = originalMessages.get(error) ?? error.message;
+      originalMessages.set(error, message);
+      error.message = `${message}\n\n${hint}`;
+    }
+
+    throw error;
+  }
+}
+
+function isErrorResult(result: unknown): result is { isError: true; content: unknown[] } {
+  return isObjectLike(result) && result['isError'] === true && Array.isArray(result['content']);
+}
+
+function addRestoreMessageProcessor(): void {
+  if (processorAdded) {
+    return;
+  }
+
+  processorAdded = true;
+  // The global scope applies to every client, including one created by a later `Sentry.init()`.
+  getGlobalScope().addEventProcessor(restoreOriginalMessage);
+}
+
+function restoreOriginalMessage(event: Event, hint: EventHint): Event {
+  const error = hint.originalException;
+  const original = error instanceof Error ? originalMessages.get(error) : undefined;
+  if (original === undefined) {
+    return event;
+  }
+
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value === (error as Error).message) {
+      exception.value = original;
+    }
+  }
+
+  return event;
+}

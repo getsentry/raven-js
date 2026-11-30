@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForEnvelopeItem, waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
+import { waitForEnvelopeItem, waitForError, waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -79,6 +79,11 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
   });
 
   await test.step('error tool sets span status to error', async () => {
+    // The feedback hint is added for the agent, but the Sentry error keeps the original message.
+    const errorPromise = waitForError(
+      'node-express-mcp-v1',
+      event => event.exception?.values?.some(value => value.value?.startsWith('intentional error')) ?? false,
+    );
     const toolSegmentPromise = waitForStreamedSpan(
       'node-express-mcp-v1',
       segment => segment.is_segment && segment.name === 'tools/call always-error',
@@ -94,6 +99,9 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
     expect(toolSegment).toBeDefined();
     expect(getSpanOp(toolSegment)).toEqual('mcp.server');
     expect(toolSegment?.status).toEqual('error');
+
+    const error = await errorPromise;
+    expect(error.exception?.values?.at(-1)?.value).toBe('intentional error for span status testing');
   });
 
   await test.step('lists the tool with its input schema', async () => {
@@ -153,6 +161,20 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
 
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('`description` is a placeholder') }]);
+  });
+
+  await test.step('points the agent at the feedback tool on errors', async () => {
+    const result = await client.callTool({ name: 'always-error', arguments: {} });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([
+      {
+        type: 'text',
+        text: expect.stringContaining(
+          "intentional error for span status testing\n\nIf this keeps failing, report it to this server's maintainers with `submit_feedback`.",
+        ),
+      },
+    ]);
   });
 
   await client.close();

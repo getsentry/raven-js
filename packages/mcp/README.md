@@ -57,15 +57,18 @@ server.registerTool(
 
 ### Pointing agents at the tool
 
-Agents that are stuck rarely go looking for a feedback tool. Append `feedbackHint` to errors that likely come from a bug
-in your server:
+Agents that are stuck rarely go looking for a feedback tool, so `addFeedbackTool` also adds a hint to the errors of
+your other tools: "If this keeps failing, report it to this server's maintainers with `submit_feedback`." Thrown errors
+get the hint in their message, and Sentry still records the original message.
+
+Skip errors that are not bugs in your server, such as invalid input, or turn the hints off:
 
 ```js
-return {
-  isError: true,
-  content: [{ type: 'text', text: `Upstream returned 500. ${feedbackHint('If this keeps failing')}` }],
-};
+addFeedbackTool(server, { errorHints: (toolName, failure) => !(failure instanceof ValidationError) });
+addFeedbackTool(server, { errorHints: false });
 ```
+
+If you register the tool yourself, append `feedbackHint('If this keeps failing')` to your own error messages.
 
 ## Support
 

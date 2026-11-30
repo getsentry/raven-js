@@ -1,5 +1,6 @@
 export { addFeedbackTool } from './addFeedbackTool';
 export type { AddFeedbackToolOptions } from './addFeedbackTool';
+export type { ErrorHintFilter } from './errorHints';
 export {
   captureAgentFeedback,
   DEFAULT_FEEDBACK_TOOL_NAME,
