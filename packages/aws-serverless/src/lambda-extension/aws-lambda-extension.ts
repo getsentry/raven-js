@@ -1,6 +1,7 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { buffer } from 'node:stream/consumers';
+import { gunzipSync } from 'node:zlib';
 import {
   consoleSandbox,
   debug,
@@ -136,7 +137,9 @@ export class AwsLambdaExtension {
       if (req.method === 'POST' && req.url?.startsWith('/envelope')) {
         try {
           const buf = await buffer(req);
-          const envelope = buf.toString('utf8');
+          const contentEncoding = req.headers['content-encoding'];
+          // The Node transport gzips envelopes above 32 KB.
+          const envelope = (contentEncoding === 'gzip' ? gunzipSync(buf) : buf).toString('utf8');
           const piece = envelope.split('\n')[0];
           const header = JSON.parse(piece || '{}') as { dsn?: string };
           const envelopeDsn = header.dsn;
@@ -164,7 +167,7 @@ export class AwsLambdaExtension {
             res.end(JSON.stringify({ error: 'Invalid DSN' }));
             return;
           }
-          forwardEnvelope(new URL(getEnvelopeEndpointWithUrlEncodedAuth(dsn)), buf);
+          forwardEnvelope(new URL(getEnvelopeEndpointWithUrlEncodedAuth(dsn)), buf, contentEncoding);
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({}));
@@ -192,11 +195,15 @@ export class AwsLambdaExtension {
   }
 }
 
-function forwardEnvelope(url: URL, body: Buffer): void {
+function forwardEnvelope(url: URL, body: Buffer, contentEncoding: string | undefined): void {
   const req = (url.protocol === 'https:' ? https : http).request(
     url,
-    // Without a retry on ECONNRESET, a keep-alive socket left stale by a freeze would drop the envelope.
-    { method: 'POST', agent: getHttpAgent(url, { keepAlive: false }) },
+    {
+      method: 'POST',
+      // Without a retry on ECONNRESET, a keep-alive socket left stale by a freeze would drop the envelope.
+      agent: getHttpAgent(url, { keepAlive: false }),
+      headers: contentEncoding ? { 'content-encoding': contentEncoding } : {},
+    },
     res => {
       res.resume();
     },
