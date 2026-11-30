@@ -48,7 +48,7 @@
   "sentryTest": {
     "variants": [
       {
-        "build-command": "pnpm test:build-webpack",
+        "build-command": "E2E_PARALLEL_WEBPACK_BUILD=1 pnpm test:build-webpack",
         "label": "nextjs-16-tunnel (tunnelRoute: true, webpack)",
         "assert-command": "pnpm test:assert-webpack"
       },

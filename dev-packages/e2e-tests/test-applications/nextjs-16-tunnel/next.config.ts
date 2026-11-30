@@ -1,4 +1,3 @@
-// Baseline for the Next.js tunnel Webpack build benchmark.
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 
@@ -7,6 +6,14 @@ const tunnelMode = process.env.NEXT_PUBLIC_E2E_TEST_TUNNEL_MODE;
 const isManagedMode = tunnelMode === 'managed';
 
 const nextConfig: NextConfig = isManagedMode ? { basePath: '/docs', trailingSlash: true } : {};
+
+if (process.env.E2E_PARALLEL_WEBPACK_BUILD === '1') {
+  nextConfig.experimental = {
+    webpackBuildWorker: true,
+    parallelServerCompiles: true,
+    parallelServerBuildTraces: true,
+  };
+}
 
 export default withSentryConfig(nextConfig, {
   silent: true,
