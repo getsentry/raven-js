@@ -4,6 +4,32 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 11.21.0
+
+### Important Changes
+
+- **feat(server-utils): Add opt-in TanStack AI integration for chat() ([#26874](https://github.com/getsentry/sentry-javascript/pull/26874), [#26877](https://github.com/getsentry/sentry-javascript/pull/26877), [#26878](https://github.com/getsentry/sentry-javascript/pull/26878))**
+
+The SDK now ships an opt-in integration for TanStack AI that instruments `chat()` calls, including spans for tool calls. You can also control input/output recording and add span hooks per call.
+
+### Other Changes
+
+- feat(nextjs): Continue injected trace meta tags in Pages Router pageloads ([#26927](https://github.com/getsentry/sentry-javascript/pull/26927))
+- fix(bundler-plugins): Keep identifier names in component annotation source maps ([#26944](https://github.com/getsentry/sentry-javascript/pull/26944))
+- fix(bundler-plugins): Read a class's base through an assignment ([#26967](https://github.com/getsentry/sentry-javascript/pull/26967))
+- fix(cloudflare): Detect decorated Agent classes after Babel memoizes their superclass ([#26975](https://github.com/getsentry/sentry-javascript/pull/26975))
+- fix(cloudflare): strip vinext internal data from recorded requests ([#26798](https://github.com/getsentry/sentry-javascript/pull/26798))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- perf(ci): balance Next.js E2E tests and avoid development ISR cache checks ([#26964](https://github.com/getsentry/sentry-javascript/pull/26964))
+- test(e2e): Add Effect metrics E2E tests ([#26930](https://github.com/getsentry/sentry-javascript/pull/26930))
+- test(nextjs): Add a Pages Router page to the Next.js 16 standalone E2E app ([#26924](https://github.com/getsentry/sentry-javascript/pull/26924))
+- test(node): Skip the postgres v4 caller frame assertion on Bun ([#26979](https://github.com/getsentry/sentry-javascript/pull/26979))
+
+</details>
+
 Work in this release was contributed by @PCTEJA. Thank you for your contribution!
 
 ## 11.20.0
