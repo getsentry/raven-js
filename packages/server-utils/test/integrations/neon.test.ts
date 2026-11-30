@@ -5,6 +5,7 @@ import {
   DB_OPERATION_BATCH_SIZE,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_KIND,
@@ -238,7 +239,7 @@ describe('neonIntegration', () => {
 
       await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(async () => [{}, {}], ctx);
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
     });
 
     it('records `rowCount` of a `fullResults` query', async () => {
@@ -246,7 +247,7 @@ describe('neonIntegration', () => {
 
       await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(async () => ({ rowCount: 3, rows: [] }), ctx);
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 3);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
     });
 
     it('sums the statement results of a `transaction()` batch', async () => {
@@ -262,7 +263,7 @@ describe('neonIntegration', () => {
 
       await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(async () => [[{}], { rowCount: 4, rows: [] }], ctx);
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 5);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 5);
     });
 
     it('sets error status and ends the span when the request rejects', async () => {

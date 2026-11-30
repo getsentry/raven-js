@@ -2,6 +2,7 @@ import type { OrchestrionChannelContext } from '../../../src/orchestrion/types';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import { tracingChannel } from 'node:diagnostics_channel';
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import type { Client, Scope, Span } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import {
@@ -163,7 +164,7 @@ describe('postgresIntegration', () => {
     expect(span.end).toHaveBeenCalledTimes(1);
   });
 
-  describe('db.response.returned_rows', () => {
+  describe(DB_RESPONSE_RETURNED_ROWS, () => {
     const queryCtx = (): OrchestrionChannelContext => ({
       arguments: ['SELECT * FROM "User"'],
       self: { connectionParameters: CONNECTION },
@@ -175,7 +176,7 @@ describe('postgresIntegration', () => {
         queryCtx(),
       );
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 3);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
       expect(span.end).toHaveBeenCalledTimes(1);
     });
 
@@ -185,7 +186,7 @@ describe('postgresIntegration', () => {
         queryCtx(),
       );
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
     });
 
     it('sums the results of a multi-statement query', async () => {
@@ -198,7 +199,7 @@ describe('postgresIntegration', () => {
         queryCtx(),
       );
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 5);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 5);
     });
 
     it('records the count of a callback-style query', async () => {
@@ -212,7 +213,7 @@ describe('postgresIntegration', () => {
         );
       });
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
       expect(span.end).toHaveBeenCalledTimes(1);
     });
 
@@ -223,7 +224,7 @@ describe('postgresIntegration', () => {
       expect(span.end).not.toHaveBeenCalled();
       submittable.emit('end', { rowCount: 7, rows: [] });
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 7);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 7);
       expect(span.end).toHaveBeenCalledTimes(1);
     });
 

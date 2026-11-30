@@ -4,6 +4,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_ENVIRONMENT,
@@ -24,8 +25,6 @@ import { DB } from '@sentry/conventions/op';
 import { afterAll, describe, expect } from 'vitest';
 import { EXPECTED_SDK_NAME, supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
-
-const DB_RESPONSE_RETURNED_ROWS = 'db.response.returned_rows';
 
 const COMMON_DB_ATTRIBUTES = {
   [SENTRY_IS_LOCALHOST]: { type: 'boolean', value: false },
