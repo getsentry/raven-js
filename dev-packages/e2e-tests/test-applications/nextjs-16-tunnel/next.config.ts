@@ -1,3 +1,4 @@
+// Baseline for the Next.js tunnel Webpack build benchmark.
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 
