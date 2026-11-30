@@ -1,6 +1,6 @@
 {
   "name": "@sentry/profiling-node",
-  "version": "11.20.0",
+  "version": "11.21.0",
   "description": "Official Sentry SDK for Node.js Profiling",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/profiling-node",
@@ -48,13 +48,13 @@
     "test:watch": "vitest --watch"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.36.0",
+    "@sentry/conventions": "^0.37.0",
     "@sentry/node-cpu-profiler": "^2.4.4",
-    "@sentry/core": "11.20.0",
-    "@sentry/node": "11.20.0"
+    "@sentry/core": "11.21.0",
+    "@sentry/node": "11.21.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.20.0",
+    "@sentry-internal/rollup-utils": "11.21.0",
     "@types/node": "^20.19.0"
   },
   "sideEffects": false,

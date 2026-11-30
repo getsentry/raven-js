@@ -8,6 +8,6 @@
     "webpack": "5.105.4",
     "webpack-cli": "6.0.1",
     "@babel/preset-react": "7.23.3",
-    "@sentry/bundler-plugins": "11.20.0"
+    "@sentry/bundler-plugins": "11.21.0"
   }
 }
