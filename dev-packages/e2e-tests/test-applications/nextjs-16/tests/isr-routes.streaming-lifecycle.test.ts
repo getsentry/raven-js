@@ -78,8 +78,6 @@ test.describe('prerendered ISR pages', () => {
 test('should create unique traces for ISR pages on each visit', async ({ page, baseURL }) => {
   test.skip(!isProductionBuild, 'ISR cache behavior requires a production build');
 
-  test.slow();
-
   const traceIds: string[] = [];
   const url = '/isr-test/laptop?test=unique-isr-traces';
 
