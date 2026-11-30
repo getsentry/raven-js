@@ -1,5 +1,5 @@
 export { addFeedbackTool } from './addFeedbackTool';
-export type { AddFeedbackToolOptions } from './addFeedbackTool';
+export type { AddFeedbackToolOptions, FeedbackTool } from './addFeedbackTool';
 export { shouldHintFeedback } from './errorHints';
 export type { ErrorHintFilter } from './errorHints';
 export { captureAgentFeedback, feedbackHint, feedbackInputSchema, getFeedbackToolDescription } from './feedback';

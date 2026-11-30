@@ -47,6 +47,45 @@ describe('addFeedbackTool', () => {
     expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
   });
 
+  it('returns a hint bound to the tool name and server name', () => {
+    const { hint, withHint } = addFeedbackTool(
+      { registerTool: vi.fn() },
+      { name: 'submit_feedback_to_orders', serverName: 'Orders' },
+    );
+    const expected =
+      'If this stays empty after you broaden the query, report it to the Orders maintainers with `submit_feedback_to_orders`.';
+
+    expect(hint('If this stays empty after you broaden the query')).toBe(expected);
+    expect(hint()).toBe(
+      'If this keeps failing after you adjust your request, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+    );
+
+    const result = {
+      content: [{ type: 'text', text: '[]' }],
+      structuredContent: { orders: [] },
+    };
+    expect(withHint(result, 'If this stays empty after you broaden the query')).toEqual({
+      content: [
+        { type: 'text', text: '[]' },
+        { type: 'text', text: expected },
+      ],
+      structuredContent: { orders: [] },
+    });
+  });
+
+  it('returns empty hints while Sentry has no client or the tool could not be registered', () => {
+    const result = { content: [{ type: 'text', text: '[]' }] };
+
+    const unregistered = addFeedbackTool({});
+    expect(unregistered.hint()).toBe('');
+    expect(unregistered.withHint(result)).toBe(result);
+
+    vi.mocked(getClient).mockReturnValue(undefined);
+    const { hint, withHint } = addFeedbackTool({ registerTool: vi.fn() });
+    expect(hint()).toBe('');
+    expect(withHint(result)).toBe(result);
+  });
+
   it('falls back to the legacy tool() method', () => {
     const tool = vi.fn();
 

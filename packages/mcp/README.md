@@ -65,7 +65,9 @@ server.registerTool(
 
 Agents that are stuck rarely go looking for a feedback tool, so `addFeedbackTool` also adds a hint to the errors of
 your other tools: "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`." Thrown errors
-get the hint in their message, and Sentry still records the original message.
+get the hint in their message, and Sentry still records the original message. Error results get it as an extra text
+block, so `structuredContent` is never touched. Successful results are never modified, and errors that already mention
+the feedback tool don't get a second hint.
 
 By default, `shouldHintFeedback` skips failures that are not yours to fix: upstream HTTP 4xx errors (bad input, auth,
 rate limits) and JSON-RPC client errors such as invalid params. Build on it to skip more, or turn the hints off:
@@ -79,7 +81,27 @@ addFeedbackTool(server, {
 addFeedbackTool(server, { errorHints: false });
 ```
 
-If you register the tool yourself, append `feedbackHint()` to your own error messages.
+### Hints on other results
+
+Some results aren't errors but still suggest a problem, like a search that comes back empty. Add the hint to those
+yourself with the `withHint` or `hint` that `addFeedbackTool` returns. Both use the tool's name and `serverName`, and
+leave the result unchanged until Sentry has a client:
+
+```js
+const { withHint } = addFeedbackTool(server, { serverName: 'Orders' });
+
+server.registerTool('search_orders', { ... }, async ({ query }) => {
+  const orders = await searchOrders(query);
+  const result = { content: [{ type: 'text', text: JSON.stringify(orders) }], structuredContent: { orders } };
+
+  return orders.length ? result : withHint(result, 'If this stays empty after you broaden the query');
+});
+```
+
+`withHint` adds the hint as its own text block and leaves `structuredContent` and the existing content alone. `hint`
+returns just the sentence, for your own messages.
+
+If you register the tool yourself, use `feedbackHint()` instead.
 
 ## Support
 

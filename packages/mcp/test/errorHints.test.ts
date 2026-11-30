@@ -171,6 +171,35 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     });
   });
 
+  it('does not add a second hint to failures that already have one', async () => {
+    const server = createServer(callbackKey);
+    const { withHint, hint } = addFeedbackTool(server);
+    const ownHint = withHint(
+      { isError: true, content: [{ type: 'text', text: 'Index is rebuilding.' }] },
+      'If this keeps failing after the rebuild',
+    );
+    const error = new Error(`Upstream returned 500. ${hint('If retrying does not help')}`);
+    server.registerTool('hinted-result', {}, () => ownHint);
+    server.registerTool('hinted-throw', {}, () => {
+      throw error;
+    });
+
+    await expect(server.call('hinted-result')).resolves.toEqual(ownHint);
+    await expect(server.call('hinted-throw')).rejects.toBe(error);
+    expect(error.message).toBe(
+      "Upstream returned 500. If retrying does not help, report it to this server's maintainers with `submit_feedback`.",
+    );
+  });
+
+  it('never modifies successful results, structured or not', async () => {
+    const server = createServer(callbackKey);
+    const structured = { content: [{ type: 'text', text: '{"orders":[]}' }], structuredContent: { orders: [] } };
+    addFeedbackTool(server);
+    server.registerTool('structured', {}, () => structured);
+
+    await expect(server.call('structured')).resolves.toBe(structured);
+  });
+
   it('does not wrap tools when errorHints is false', async () => {
     const server = createServer(callbackKey);
     addFeedbackTool(server, { errorHints: false });

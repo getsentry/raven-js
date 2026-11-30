@@ -58,8 +58,11 @@ export function addErrorHints(
   addRestoreMessageProcessor();
 
   const filterFailure = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
+  // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
+  const hintMarker = `with \`${feedbackToolName}\``;
   // Checked per failure, since on Cloudflare the client only exists inside a request.
-  const shouldHint: ErrorHintFilter = (toolName, failure) => isFeedbackAvailable() && filterFailure(toolName, failure);
+  const shouldHint: ErrorHintFilter = (toolName, failure) =>
+    isFeedbackAvailable() && !mentions(failure, hintMarker) && filterFailure(toolName, failure);
   const hint = feedbackHint({ toolName: feedbackToolName, recipient, available: true });
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
@@ -133,6 +136,19 @@ async function callWithHint(
 
     throw error;
   }
+}
+
+function mentions(failure: unknown, text: string): boolean {
+  if (failure instanceof Error) {
+    return failure.message.includes(text);
+  }
+
+  return (
+    isErrorResult(failure) &&
+    failure.content.some(
+      block => isObjectLike(block) && typeof block['text'] === 'string' && block['text'].includes(text),
+    )
+  );
 }
 
 function isErrorResult(result: unknown): result is { isError: true; content: unknown[] } {
