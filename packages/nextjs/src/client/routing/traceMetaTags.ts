@@ -40,7 +40,8 @@ export function readTraceMetaTags(): TraceMetaTagValues | undefined {
   return document && sentryTrace ? { sentryTrace, baggage: lastMetaContent(document, 'baggage') } : undefined;
 }
 
-function getServerTimingEntry(name: string): PerformanceServerTiming | undefined {
+/** An entry of the `Server-Timing` header of the document, which a self-hosted server sends the trace in. */
+export function getServerTimingEntry(name: string): PerformanceServerTiming | undefined {
   // The cast is required for the declaration build, which resolves `getEntriesByType('navigation')`
   // to `PerformanceEntry[]` without `serverTiming`.
   const navigation = WINDOW.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
@@ -53,11 +54,6 @@ function getServerTimingEntry(name: string): PerformanceServerTiming | undefined
  */
 export function hasServerTimingTraceContext(): boolean {
   return !!getServerTimingEntry('sentry-trace');
-}
-
-/** The `sentry-trace` value of the `Server-Timing` header of the document, which a self-hosted server sends. */
-export function getServerTimingSentryTrace(): string | undefined {
-  return getServerTimingEntry('sentry-trace')?.description || undefined;
 }
 
 /**

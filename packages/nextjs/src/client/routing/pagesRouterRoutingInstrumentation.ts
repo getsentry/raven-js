@@ -12,7 +12,7 @@ import type { ParsedUrlQuery } from 'querystring';
 import { DEBUG_BUILD } from '../../common/debug-build';
 import { SENTRY_OP, SENTRY_SEGMENT_NAME_SOURCE, URL_TEMPLATE, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import { PAGELOAD } from '@sentry/conventions/op';
-import { getServerTimingSentryTrace } from './traceMetaTags';
+import { getServerTimingEntry } from './traceMetaTags';
 
 const globalObject = WINDOW;
 
@@ -121,7 +121,10 @@ export function pagesRouterInstrumentPageLoad(client: Client): void {
       },
     },
     // Turbopack does not wrap data fetchers, so `__NEXT_DATA__` has no trace and the header has to tell the tags apart.
-    getForeignTraceMetaTags(sentryTrace || getServerTimingSentryTrace()) ?? { sentryTrace, baggage },
+    getForeignTraceMetaTags(sentryTrace || getServerTimingEntry('sentry-trace')?.description) ?? {
+      sentryTrace,
+      baggage,
+    },
   );
 }
 
