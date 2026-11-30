@@ -49,7 +49,7 @@
 /packages/core/src/server-runtime-client.ts @getsentry/team-javascript-sdks-server
 /packages/core/src/integrations/http/ @getsentry/team-javascript-sdks-server
 /packages/core/src/integrations/mcp-server/ @getsentry/team-javascript-sdks-server
-/packages/mcp/                       @getsentry/team-javascript-sdks-server
+/packages/mcp/                       @logaretm @JPeer264 @RulaKhaled
 /dev-packages/e2e-tests/test-applications/node-*/ @getsentry/team-javascript-sdks-server
 /dev-packages/e2e-tests/test-applications/bun-*/ @getsentry/team-javascript-sdks-server
 /dev-packages/e2e-tests/test-applications/deno/ @getsentry/team-javascript-sdks-server
@@ -126,7 +126,6 @@
 +/packages/server-utils/src/orchestrion/config/openai-compatible.ts @RulaKhaled
 +/packages/cloudflare/src/instrumentations/agents/ @RulaKhaled
 +/packages/core/src/integrations/mcp-server/ @RulaKhaled
-+/packages/mcp/ @RulaKhaled
 +/packages/core/src/integrations/conversationId.ts @RulaKhaled
 +/packages/core/src/tracing/spans/extractGenAiSpans.ts @RulaKhaled
 +/packages/core/test/lib/tracing/spans/extractGenAiSpans.test.ts @RulaKhaled
