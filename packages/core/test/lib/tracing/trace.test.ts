@@ -3069,6 +3069,23 @@ describe('ignoreSpans (core path, streaming)', () => {
       });
     });
 
+    it('parents startSpan and its callback spans to the parent when an ignored child is passed as parentSpan', () => {
+      const [ignoredSpan, ignoredSpanParent] = startSpan({ name: 'queue.submit' }, parent => [
+        startInactiveSpan({ name: 'ignored' }),
+        parent,
+      ]);
+
+      startSpan({ name: 'GET /unrelated' }, () => {
+        const [span, childSpan] = startSpan({ name: 'db.query', parentSpan: ignoredSpan }, span => [
+          span,
+          startInactiveSpan({ name: 'db.fetch' }),
+        ]);
+
+        expect(spanToJSON(span).parent_span_id).toBe(ignoredSpanParent.spanContext().spanId);
+        expect(spanToJSON(childSpan).parent_span_id).toBe(span.spanContext().spanId);
+      });
+    });
+
     it('still activates an ignored root span so its subtree is dropped', () => {
       const ignoredRootSpan = startInactiveSpan({ name: 'ignored' });
 
