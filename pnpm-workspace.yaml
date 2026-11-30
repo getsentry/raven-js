@@ -10,6 +10,7 @@ packages:
   - 'packages/cloudflare'
   - 'packages/deno'
   - 'packages/effect'
+  - 'packages/mcp'
   - 'packages/ember'
   - 'packages/elysia'
   - 'packages/esbuild-plugin'
