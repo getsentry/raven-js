@@ -11,8 +11,6 @@ const nextConfig: NextConfig = {
   experimental: {
     authInterrupts: true,
     webpackBuildWorker: true,
-    parallelServerCompiles: true,
-    parallelServerBuildTraces: true,
     sri: {
       algorithm: 'sha256',
     },
