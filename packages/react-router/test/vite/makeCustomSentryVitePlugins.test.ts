@@ -75,9 +75,10 @@ describe('makeCustomSentryVitePlugins', () => {
     },
   );
 
-  // `sentryOnBuildEnd` uploads and deletes the maps. The plugin must not delete them, because
-  // that would remove them before `sentryOnBuildEnd` uploads. No user option may change this.
-  it('should never upload or delete in the plugin whatever the user configures', async () => {
+  // `makeEnableSourceMapsPlugin` turns the maps on and `sentryOnBuildEnd` uploads and deletes them.
+  // The plugin must not turn maps on that the SDK left off, nor delete them before the upload.
+  // No user option may change this.
+  it('should never upload or manage the source maps in the plugin whatever the user configures', async () => {
     await makeCustomSentryVitePlugins({
       sourcemaps: {
         disable: false,
@@ -94,7 +95,7 @@ describe('makeCustomSentryVitePlugins', () => {
         sourcemaps: {
           upload: false,
           injectDebugIds: true,
-          delete: false,
+          sdkDeleteSourceMaps: false,
           filesToDeleteAfterUpload: undefined,
         },
       }),

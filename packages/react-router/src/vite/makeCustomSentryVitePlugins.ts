@@ -54,12 +54,13 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
     },
     sourcemaps: {
       // React Router hashes the client files for Subresource Integrity before `sentryOnBuildEnd`
-      // runs, so the debug IDs must be in the files by then. `sentryOnBuildEnd` uploads, and the
-      // CLI inject it runs leaves files that already carry a debug ID unchanged.
+      // runs, so the debug IDs must be in the files by then. `sentryOnBuildEnd` uploads, and its
+      // CLI inject step leaves files that already carry a debug ID unchanged.
       upload: false,
       injectDebugIds: resolveSourceMapsFeatures(options.sourcemaps).injectDebugIds,
-      // `sentryOnBuildEnd` deletes the maps after it uploads them.
-      delete: false,
+      // `makeEnableSourceMapsPlugin` decides whether there are source maps, and `sentryOnBuildEnd`
+      // deletes them after the upload, so the plugin must neither turn them on nor remove them.
+      sdkDeleteSourceMaps: false,
       filesToDeleteAfterUpload: undefined,
     },
   }) as Plugin[];
