@@ -1594,14 +1594,13 @@ importers:
         version: link:../../dev-packages/rollup-utils
 
   packages/mcp:
-    dependencies:
-      '@sentry/core':
-        specifier: 11.21.0
-        version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.21.0
         version: link:../../dev-packages/rollup-utils
+      '@sentry/core':
+        specifier: 11.21.0
+        version: link:../core
       zod:
         specifier: ^4.6.7
         version: 4.6.7

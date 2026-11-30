@@ -16,9 +16,17 @@ function updateWorkspaceDeps(pkgPath, workspaceNames, newVersion, { bumpVersion 
     if (!pkg[depType]) continue;
 
     for (const [dep, ver] of Object.entries(pkg[depType])) {
-      if (workspaceNames.has(dep) && !ver.startsWith('workspace:')) {
-        pkg[depType][dep] = newVersion;
+      if (!workspaceNames.has(dep) || ver.startsWith('workspace:')) {
+        continue;
       }
+
+      // A peer range (e.g. `@sentry/mcp`'s `"@sentry/core": "^11.0.0"`) lets the package work with any SDK
+      // in that range, so only exact peer versions follow the release.
+      if (depType === 'peerDependencies' && !/^\d/.test(ver)) {
+        continue;
+      }
+
+      pkg[depType][dep] = newVersion;
     }
   }
 

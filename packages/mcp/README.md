@@ -17,6 +17,9 @@
 Helpers for MCP servers instrumented with a Sentry SDK. Works with `@modelcontextprotocol/sdk` v1 and
 `@modelcontextprotocol/server` v2.
 
+It uses the `@sentry/core` your Sentry SDK already installs, so it works with any 11.x SDK. With Yarn Plug'n'Play, add
+`@sentry/core` to your dependencies at the same version as your SDK.
+
 ## Feedback tool
 
 `addFeedbackTool` registers a tool that lets agents report friction with your server's tools: a missing tool, a tool
