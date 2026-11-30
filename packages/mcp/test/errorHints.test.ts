@@ -67,9 +67,9 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     }
   });
 
-  it('names the recipient and tool name given to addFeedbackTool', async () => {
+  it('names the server and tool name given to addFeedbackTool', async () => {
     const server = createServer(callbackKey);
-    addFeedbackTool(server, { name: 'submit_feedback_to_acme_team', recipient: 'the Acme team' });
+    addFeedbackTool(server, { name: 'submit_feedback_to_acme_team', serverName: 'Acme' });
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
 
     await expect(server.call('failed')).resolves.toEqual({
@@ -78,7 +78,7 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
         { type: 'text', text: 'nope' },
         {
           type: 'text',
-          text: 'If this keeps failing after you adjust your request, report it to the Acme team with `submit_feedback_to_acme_team`.',
+          text: 'If this keeps failing after you adjust your request, report it to the Acme maintainers with `submit_feedback_to_acme_team`.',
         },
       ],
     });

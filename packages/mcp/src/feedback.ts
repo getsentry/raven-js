@@ -1,4 +1,3 @@
-import type { Scope } from '@sentry/core';
 import { captureFeedback, getClient, getCombinedScopeData, getCurrentScope, getIsolationScope } from '@sentry/core';
 import * as z from 'zod/v4';
 
@@ -107,10 +106,6 @@ export interface CaptureAgentFeedbackOptions {
    * Runs after the built-in token and email scrubbing. Feedback events skip `beforeSend`, so remove sensitive data here.
    */
   scrub?: (message: string) => string;
-  /**
-   * Scope to capture the feedback on. Defaults to the current scope.
-   */
-  scope?: Scope;
 }
 
 /**
@@ -153,21 +148,16 @@ export function captureAgentFeedback(
     message = options.scrub(message);
   }
 
-  const scope = options.scope ?? getCurrentScope();
-  const feedbackId = captureFeedback(
-    {
-      source: 'mcp_agent',
-      name: getFeedbackName(options, scope),
-      message: message.slice(0, MAX_FEEDBACK_MESSAGE_LENGTH),
-      tags: {
-        'feedback.kind': feedback.kind,
-        'feedback.impact': feedback.impact,
-        ...(feedback.toolName ? { 'feedback.tool': feedback.toolName } : {}),
-      },
+  const feedbackId = captureFeedback({
+    source: 'mcp_agent',
+    name: getFeedbackName(options),
+    message: message.slice(0, MAX_FEEDBACK_MESSAGE_LENGTH),
+    tags: {
+      'feedback.kind': feedback.kind,
+      'feedback.impact': feedback.impact,
+      ...(feedback.toolName ? { 'feedback.tool': feedback.toolName } : {}),
     },
-    {},
-    scope,
-  );
+  });
 
   return { ok: true, feedbackId };
 }
@@ -219,13 +209,13 @@ function scrubSensitiveText(text: string): string {
 }
 
 // Without a name, the feedback list shows "Anonymous User".
-function getFeedbackName(options: CaptureAgentFeedbackOptions, scope: Scope): string {
+function getFeedbackName(options: CaptureAgentFeedbackOptions): string {
   const agent = options.clientName ? `MCP agent (${options.clientName})` : 'MCP agent';
   if (!getClient()?.getDataCollectionOptions().userInfo) {
     return agent;
   }
 
-  const userId = options.userId ?? getCombinedScopeData(getIsolationScope(), scope).user.id;
+  const userId = options.userId ?? getCombinedScopeData(getIsolationScope(), getCurrentScope()).user.id;
 
   return userId ? `${agent} for user ${userId}` : agent;
 }

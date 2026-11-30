@@ -4,7 +4,6 @@ export { shouldHintFeedback } from './errorHints';
 export type { ErrorHintFilter } from './errorHints';
 export {
   captureAgentFeedback,
-  DEFAULT_FEEDBACK_TOOL_NAME,
   feedbackHint,
   feedbackInputSchema,
   getFeedbackToolDescription,

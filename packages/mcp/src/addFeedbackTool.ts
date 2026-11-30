@@ -37,6 +37,11 @@ interface McpServerLike {
  */
 export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
   /**
+   * Names the server in the tool description and in the error hints, which then say
+   * "report it to the {serverName} maintainers". Defaults to "this MCP server".
+   */
+  serverName?: string;
+  /**
    * Name of the tool. Defaults to `submit_feedback`.
    */
   name?: string;
@@ -54,10 +59,6 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
    * Pass a function to choose per failure, or `false` to turn the hints off.
    */
   errorHints?: boolean | ErrorHintFilter;
-  /**
-   * Who the error hints tell the agent it reports to. Defaults to "this server's maintainers".
-   */
-  recipient?: string;
 }
 
 /**
@@ -107,7 +108,7 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     addErrorHints(
       mcpServer as Record<string, unknown>,
       name,
-      options.recipient,
+      options.serverName ? `the ${options.serverName} maintainers` : undefined,
       typeof options.errorHints === 'function' ? options.errorHints : undefined,
     );
   }

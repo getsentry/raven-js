@@ -37,17 +37,13 @@ describe('captureAgentFeedback', () => {
     );
 
     expect(result).toEqual({ ok: true, feedbackId: 'event-id' });
-    expect(captureFeedback).toHaveBeenCalledWith(
-      {
-        source: 'mcp_agent',
-        name: 'MCP agent (opencode) for user 123',
-        message:
-          'Task: find slow endpoints\nTool: search_traces\n\nNo tool returns p95 latency. Contact [REDACTED_EMAIL] with Bearer [REDACTED_TOKEN]',
-        tags: { 'feedback.kind': 'missing', 'feedback.impact': 'blocked', 'feedback.tool': 'search_traces' },
-      },
-      {},
-      expect.anything(),
-    );
+    expect(captureFeedback).toHaveBeenCalledWith({
+      source: 'mcp_agent',
+      name: 'MCP agent (opencode) for user 123',
+      message:
+        'Task: find slow endpoints\nTool: search_traces\n\nNo tool returns p95 latency. Contact [REDACTED_EMAIL] with Bearer [REDACTED_TOKEN]',
+      tags: { 'feedback.kind': 'missing', 'feedback.impact': 'blocked', 'feedback.tool': 'search_traces' },
+    });
   });
 
   it('applies the custom scrubber after the built-in one', () => {
@@ -58,8 +54,6 @@ describe('captureAgentFeedback', () => {
 
     expect(captureFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Task: read logs\n\nBucket [REDACTED_PATH] failed' }),
-      {},
-      expect.anything(),
     );
   });
 
@@ -68,11 +62,7 @@ describe('captureAgentFeedback', () => {
 
     captureAgentFeedback({ task: 'x', kind: 'idea', impact: 'friction', description: 'Add p95 latency.' });
 
-    expect(captureFeedback).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'MCP agent for user 42' }),
-      {},
-      expect.anything(),
-    );
+    expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent for user 42' }));
   });
 
   it('leaves the user out of the name when dataCollection.userInfo is false', () => {
@@ -83,11 +73,7 @@ describe('captureAgentFeedback', () => {
       { clientName: 'cursor', userId: '123' },
     );
 
-    expect(captureFeedback).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'MCP agent (cursor)' }),
-      {},
-      expect.anything(),
-    );
+    expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
   });
 
   it.each(['placeholder', 'N/A', ' noop ', 'TODO.', 'test'])('rejects the filler description %j', description => {
@@ -102,8 +88,6 @@ describe('captureAgentFeedback', () => {
 
     expect(captureFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ message: `Task: x\n\n${'a'.repeat(4096 - 'Task: x\n\n'.length)}` }),
-      {},
-      expect.anything(),
     );
   });
 });
