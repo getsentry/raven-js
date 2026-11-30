@@ -10,11 +10,44 @@ export type ErrorHintFilter = (toolName: string, failure: unknown) => boolean;
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
+// JSON-RPC reserves -32768 to -32000 for protocol errors, such as InvalidParams (-32602).
+const JSON_RPC_ERROR_MIN = -32768;
+const JSON_RPC_ERROR_MAX = -32000;
+
 const HINT_CONDITION = 'If this keeps failing';
 
 const originalMessages = new WeakMap<Error, string>();
 const wrappedTools = new WeakSet<object>();
 let processorAdded = false;
+
+/**
+ * The default `errorHints` filter. Returns `false` for failures that are not the server's to fix:
+ * upstream HTTP 4xx errors (bad input, auth, not found, rate limits) and JSON-RPC protocol errors.
+ * Everything else gets the hint, including failures it cannot classify.
+ *
+ * @example
+ * ```ts
+ * addFeedbackTool(server, {
+ *   errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof ValidationError),
+ * });
+ * ```
+ */
+export function shouldHintFeedback(failure: unknown): boolean {
+  if (!isObjectLike(failure)) {
+    return true;
+  }
+
+  const response = failure['response'];
+  const status =
+    failure['status'] ?? failure['statusCode'] ?? (isObjectLike(response) ? response['status'] : undefined);
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    return false;
+  }
+
+  const code = failure['code'];
+
+  return !(typeof code === 'number' && code >= JSON_RPC_ERROR_MIN && code <= JSON_RPC_ERROR_MAX);
+}
 
 /**
  * Adds a feedback hint to the errors of every tool on the server, the ones already registered
@@ -31,10 +64,11 @@ export function addErrorHints(
 ): void {
   addRestoreMessageProcessor();
 
+  const shouldHint = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
   const hint = feedbackHint(HINT_CONDITION, { toolName: feedbackToolName, available: true });
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
-      wrapRegisteredTool(name, tool, hint, filter);
+      wrapRegisteredTool(name, tool, hint, shouldHint);
     }
   };
 
@@ -64,7 +98,7 @@ export function addErrorHints(
 }
 
 // MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler`.
-function wrapRegisteredTool(name: string, tool: unknown, hint: string, filter?: ErrorHintFilter): void {
+function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHint: ErrorHintFilter): void {
   if (!isObjectLike(tool) || wrappedTools.has(tool)) {
     return;
   }
@@ -78,7 +112,7 @@ function wrapRegisteredTool(name: string, tool: unknown, hint: string, filter?: 
   wrappedTools.add(tool);
   const original = tool[key] as ToolCallback;
   tool[key] = function (this: unknown, ...args: unknown[]): Promise<unknown> {
-    return callWithHint(() => original.apply(this, args), name, hint, filter);
+    return callWithHint(() => original.apply(this, args), name, hint, shouldHint);
   };
 }
 
@@ -86,17 +120,17 @@ async function callWithHint(
   call: () => unknown,
   name: string,
   hint: string,
-  filter?: ErrorHintFilter,
+  shouldHint: ErrorHintFilter,
 ): Promise<unknown> {
   try {
     const result = await call();
-    if (!isErrorResult(result) || (filter && !filter(name, result))) {
+    if (!isErrorResult(result) || !shouldHint(name, result)) {
       return result;
     }
 
     return { ...result, content: [...result.content, { type: 'text', text: hint }] };
   } catch (error) {
-    if (error instanceof Error && (!filter || filter(name, error))) {
+    if (error instanceof Error && shouldHint(name, error)) {
       const message = originalMessages.get(error) ?? error.message;
       originalMessages.set(error, message);
       error.message = `${message}\n\n${hint}`;

@@ -61,10 +61,15 @@ Agents that are stuck rarely go looking for a feedback tool, so `addFeedbackTool
 your other tools: "If this keeps failing, report it to this server's maintainers with `submit_feedback`." Thrown errors
 get the hint in their message, and Sentry still records the original message.
 
-Skip errors that are not bugs in your server, such as invalid input, or turn the hints off:
+By default, `shouldHintFeedback` skips failures that are not yours to fix: upstream HTTP 4xx errors (bad input, auth,
+rate limits) and JSON-RPC protocol errors. Build on it to skip more, or turn the hints off:
 
 ```js
-addFeedbackTool(server, { errorHints: (toolName, failure) => !(failure instanceof ValidationError) });
+import { addFeedbackTool, shouldHintFeedback } from '@sentry/mcp';
+
+addFeedbackTool(server, {
+  errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof ValidationError),
+});
 addFeedbackTool(server, { errorHints: false });
 ```
 

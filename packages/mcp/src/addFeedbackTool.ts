@@ -51,8 +51,8 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
   scrub?: (message: string) => string;
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool.
-   * Pass a function to choose per failure, for example to skip input validation errors.
-   * Defaults to `true`.
+   * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC protocol errors.
+   * Pass a function to choose per failure, or `false` to turn the hints off.
    */
   errorHints?: boolean | ErrorHintFilter;
 }

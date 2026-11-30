@@ -2,6 +2,7 @@ import type { Event, EventProcessor } from '@sentry/core';
 import { getClient, getGlobalScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../src/addFeedbackTool';
+import { shouldHintFeedback } from '../src/errorHints';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -101,6 +102,24 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: expect.not.stringContaining(HINT) }] });
   });
 
+  it('skips upstream 4xx errors by default but hints on 5xx', async () => {
+    const server = createServer(callbackKey);
+    const rateLimited = Object.assign(new Error('Too many requests'), { status: 429 });
+    const upstreamDown = Object.assign(new Error('Bad gateway'), { status: 502 });
+    addFeedbackTool(server);
+    server.registerTool('rate-limited', {}, () => {
+      throw rateLimited;
+    });
+    server.registerTool('upstream-down', {}, () => {
+      throw upstreamDown;
+    });
+
+    await expect(server.call('rate-limited')).rejects.toBe(rateLimited);
+    await expect(server.call('upstream-down')).rejects.toBe(upstreamDown);
+    expect(rateLimited.message).toBe('Too many requests');
+    expect(upstreamDown.message).toBe(`Bad gateway\n\n${HINT}`);
+  });
+
   it('skips failures the errorHints filter rejects', async () => {
     const server = createServer(callbackKey);
     class ValidationError extends Error {}
@@ -120,5 +139,26 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
 
     await expect(server.call('failed')).resolves.toEqual({ isError: true, content: [{ type: 'text', text: 'nope' }] });
+  });
+});
+
+describe('shouldHintFeedback', () => {
+  it.each([
+    ['axios-style response status', { response: { status: 403 } }],
+    ['got-style statusCode', { statusCode: 404 }],
+    ['SDK-style status', Object.assign(new Error('Rate limited'), { status: 429 })],
+    ['JSON-RPC InvalidParams', Object.assign(new Error('Invalid params'), { code: -32602 })],
+  ])('skips %s', (_label, failure) => {
+    expect(shouldHintFeedback(failure)).toBe(false);
+  });
+
+  it.each([
+    ['5xx status', Object.assign(new Error('Bad gateway'), { status: 502 })],
+    ['plain error', new Error('Cannot read properties of undefined')],
+    ['Node system error code', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
+    ['error result', { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] }],
+    ['thrown string', 'boom'],
+  ])('hints on %s', (_label, failure) => {
+    expect(shouldHintFeedback(failure)).toBe(true);
   });
 });
