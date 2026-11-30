@@ -81,6 +81,20 @@ describe('detectAgentClasses', () => {
     expect(await detect(code)).toContain('Leaf');
   });
 
+  it('detects a class whose superclass Babel memoized into an assignment', async () => {
+    const code = [
+      "import { Agent } from 'agents';",
+      "import { MyBase } from './base';",
+      'var _Agent, _MyBase;',
+      'export class MyAgent extends (_Agent = Agent) {}',
+      'export class DerivedAgent extends (_MyBase = MyBase) {}',
+    ].join('\n');
+    const modules = {
+      '/app/src/base.js': ["import { Agent } from 'agents';", 'export class MyBase extends Agent {}'].join('\n'),
+    };
+    expect(await detect(code, modules)).toEqual(new Set(['MyAgent', 'DerivedAgent']));
+  });
+
   it('resolves a base class imported from another module', async () => {
     const code = ["import { MyBase } from './base';", 'export class MyAgent extends MyBase {}'].join('\n');
     const modules = {
