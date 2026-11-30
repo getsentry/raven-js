@@ -8,6 +8,8 @@ const variant = process.env.E2E_VARIANT;
 const nextConfig = {
   experimental: {
     webpackBuildWorker: true,
+    parallelServerCompiles: true,
+    parallelServerBuildTraces: true,
   },
   ...(variant === 'delete-option' ? { productionBrowserSourceMaps: true } : {}),
 };

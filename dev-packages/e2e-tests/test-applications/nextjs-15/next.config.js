@@ -7,6 +7,8 @@ process.env.VERCEL = '1';
 const nextConfig = {
   experimental: {
     webpackBuildWorker: true,
+    parallelServerCompiles: true,
+    parallelServerBuildTraces: true,
   },
 };
 
