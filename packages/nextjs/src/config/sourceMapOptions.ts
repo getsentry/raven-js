@@ -45,8 +45,10 @@ export function getSourceMapFeatureOptions(
   userSourcemaps: SourceMapsOptions,
   skipSourcemapsUpload: boolean,
 ): Pick<NonNullable<SentryBuildPluginOptions['sourcemaps']>, 'disable' | 'upload' | 'injectDebugIds'> {
+  // The upload runs after the compile, but Next.js computes the Subresource Integrity hashes during
+  // it, so the plugin still injects the debug IDs.
   if (skipSourcemapsUpload) {
-    return { disable: true };
+    return { upload: false, injectDebugIds: resolveSourceMapsFeatures(userSourcemaps).injectDebugIds };
   }
 
   const { disable, upload, injectDebugIds } = userSourcemaps ?? {};
