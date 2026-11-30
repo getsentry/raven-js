@@ -1,6 +1,6 @@
 {
   "name": "@sentry/aws-serverless",
-  "version": "11.19.0",
+  "version": "11.21.0",
   "description": "Official Sentry SDK for AWS Lambda and AWS Serverless Environments",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/aws-serverless",
@@ -66,15 +66,15 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.36.0",
-    "@sentry/core": "11.19.0",
-    "@sentry/node": "11.19.0",
-    "@sentry/server-runtime-injection": "11.19.0",
-    "@sentry/server-utils": "11.19.0",
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.21.0",
+    "@sentry/node": "11.21.0",
+    "@sentry/server-runtime-injection": "11.21.0",
+    "@sentry/server-utils": "11.21.0",
     "@types/aws-lambda": "^8.10.164"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.19.0",
+    "@sentry-internal/rollup-utils": "11.21.0",
     "@types/node": "^20.19.0",
     "@vercel/nft": "^1.11.0"
   },

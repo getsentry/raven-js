@@ -2,6 +2,6 @@ allowBuilds:
   esbuild: true
 minimumReleaseAge: 0
 overrides:
-  '@sentry/bundler-plugins': 'file:../../../../packages/bundler-plugins/sentry-bundler-plugins-11.19.0.tgz'
-  '@sentry/core': 'file:../../../../packages/core/sentry-core-11.19.0.tgz'
+  '@sentry/bundler-plugins': 'file:../../../../packages/bundler-plugins/sentry-bundler-plugins-11.21.0.tgz'
+  '@sentry/core': 'file:../../../../packages/core/sentry-core-11.21.0.tgz'
   'sentry': 'file:../sentry-stub'

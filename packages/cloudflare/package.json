@@ -1,6 +1,6 @@
 {
   "name": "@sentry/cloudflare",
-  "version": "11.19.0",
+  "version": "11.21.0",
   "description": "Official Sentry SDK for Cloudflare Workers and Pages",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/cloudflare",
@@ -53,10 +53,11 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/conventions": "^0.36.0",
-    "@sentry/core": "11.19.0",
-    "@sentry/opentelemetry": "11.19.0",
-    "@sentry/server-utils": "11.19.0",
+    "@sentry/bundler-plugins": "11.21.0",
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.21.0",
+    "@sentry/opentelemetry": "11.21.0",
+    "@sentry/server-utils": "11.21.0",
     "magic-string": "~0.30.21"
   },
   "peerDependencies": {
@@ -77,9 +78,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260710.1",
-    "@sentry-internal/rollup-utils": "11.19.0",
+    "@sentry-internal/rollup-utils": "11.21.0",
     "@types/node": "^20.19.0",
-    "acorn": "^8.14.0",
     "vite": "^8.3.6",
     "wrangler": "4.156.0"
   },
