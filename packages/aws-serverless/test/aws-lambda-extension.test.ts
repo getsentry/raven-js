@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -102,7 +103,7 @@ describe('AwsLambdaExtension.startSentryTunnel', () => {
   }
 
   async function setup(): Promise<{
-    sendEnvelope: (options?: { gzip: boolean }) => Promise<void>;
+    sendEnvelope: (options?: { gzip?: boolean; header?: Record<string, unknown> }) => Promise<void>;
     received: Promise<Received>;
     upstreamPort: number;
     proxyPort: number;
@@ -147,8 +148,8 @@ describe('AwsLambdaExtension.startSentryTunnel', () => {
     await once(tunnel, 'listening');
     const tunnelPort = (tunnel.address() as AddressInfo).port;
 
-    const envelope = `${JSON.stringify({ dsn })}\n${JSON.stringify({ type: 'event' })}\n{}`;
-    const sendEnvelope = async ({ gzip } = { gzip: false }): Promise<void> => {
+    const sendEnvelope: Awaited<ReturnType<typeof setup>>['sendEnvelope'] = async ({ gzip, header } = {}) => {
+      const envelope = `${JSON.stringify({ dsn, ...header })}\n${JSON.stringify({ type: 'event' })}\n{}`;
       const res = await fetch(`http://127.0.0.1:${tunnelPort}/envelope`, {
         method: 'POST',
         body: gzip ? new Uint8Array(gzipSync(envelope)) : envelope,
@@ -183,11 +184,15 @@ describe('AwsLambdaExtension.startSentryTunnel', () => {
     expect(connects).toEqual([]);
   });
 
-  test('forwards gzipped envelopes with their content encoding', async () => {
+  test.each([
+    ['a short header', {}],
+    // Random text compresses badly, so this header does not fit in the part the tunnel decompresses first.
+    ['a header above 4 KB', { trace: { transaction: randomBytes(6000).toString('base64') } }],
+  ])('forwards gzipped envelopes with %s', async (_name, header) => {
     vi.stubEnv('http_proxy', '');
     const { sendEnvelope, received } = await setup();
 
-    await sendEnvelope({ gzip: true });
+    await sendEnvelope({ gzip: true, header });
 
     await expect(received).resolves.toEqual(
       expect.objectContaining({ encoding: 'gzip', body: expect.stringContaining('"type":"event"') }),
