@@ -82,19 +82,6 @@ export function getDefaultIntegrations(options: CloudflareOptions): Integration[
  * disposal would otherwise be lost.
  */
 export function initBaseSdk(options: CloudflareOptions): CloudflareClient | undefined {
-  // The wrappers call this inside the user's handlers and Durable Object constructors, so a setup
-  // that throws (e.g. in a custom transport or integration) must not fail them.
-  try {
-    return setupClient(options);
-  } catch (error) {
-    DEBUG_BUILD && debug.error('[Sentry] Failed to initialize the SDK, continuing without Sentry:', error);
-    // A client whose setup did not complete can miss integrations, so it must not send events.
-    getCurrentScope().setClient(undefined);
-    return undefined;
-  }
-}
-
-function setupClient(options: CloudflareOptions): CloudflareClient {
   const cached = getCachedClient();
   // oxlint-disable-next-line typescript/no-deprecated
   const cacheEnabled = options.cacheClient !== false;

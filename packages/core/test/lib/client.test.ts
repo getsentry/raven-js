@@ -307,6 +307,17 @@ describe('Client', () => {
 
       expect(client.getTransport()).toBeUndefined();
     });
+
+    test('returns undefined when the transport factory throws', () => {
+      const options = getDefaultTestClientOptions({
+        dsn: PUBLIC_DSN,
+        transport: () => {
+          throw new Error('transport unavailable');
+        },
+      });
+
+      expect(new TestClient(options).getTransport()).toBeUndefined();
+    });
   });
 
   describe('getBreadcrumbs() / addBreadcrumb()', () => {

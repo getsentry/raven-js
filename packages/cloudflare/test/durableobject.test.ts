@@ -295,36 +295,6 @@ describe('instrumentDurableObjectWithSentry', () => {
     expect(constructorClient !== undefined).toBe(hasClient);
   });
 
-  it('constructs and runs handlers without Sentry when the SDK setup throws', async () => {
-    let alarmClient: unknown = 'alarm did not run';
-    const testClass = class {
-      alarm() {
-        alarmClient = SentryCore.getClient();
-      }
-    };
-    const obj = Reflect.construct(
-      instrumentDurableObjectWithSentry(
-        () => ({
-          dsn: 'https://public@dsn.ingest.sentry.io/1337',
-          integrations: [
-            {
-              name: 'ThrowingIntegration',
-              setup() {
-                throw new Error('setup failed');
-              },
-            },
-          ],
-        }),
-        testClass as any,
-      ),
-      [{ waitUntil: vi.fn() }, {}],
-    );
-
-    await obj.alarm();
-
-    expect(alarmClient).toBeUndefined();
-  });
-
   it('does not apply scope data set in the constructor to later invocations', async () => {
     const events: Event[] = [];
     const waits: Promise<unknown>[] = [];
