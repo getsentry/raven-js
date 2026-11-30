@@ -146,12 +146,13 @@ function getForeignTraceMetaTags(
 
   for (const sentryTrace of metaContents('sentry-trace')) {
     const traceId = extractTraceparentData(sentryTrace)?.traceId;
+    if (!traceId || traceId === serverTraceId) {
+      continue;
+    }
+
     // Without a baggage of its own, the browser SDK would fall back to the first `baggage` tag of the
     // document, which can be the one of the server trace, and combine two traces.
-    const baggage =
-      traceId && traceId !== serverTraceId
-        ? metaContents('baggage').find(value => parseBaggageHeader(value)?.['sentry-trace_id'] === traceId)
-        : undefined;
+    const baggage = metaContents('baggage').find(value => parseBaggageHeader(value)?.['sentry-trace_id'] === traceId);
     if (baggage) {
       return { sentryTrace, baggage };
     }
