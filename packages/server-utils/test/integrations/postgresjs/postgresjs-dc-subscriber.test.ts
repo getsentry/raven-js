@@ -4,6 +4,7 @@ import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_RESPONSE_STATUS_CODE,
   DB_SYSTEM_NAME,
   ERROR_TYPE,
@@ -269,6 +270,20 @@ describe('postgresjs diagnostics-channel subscriber', () => {
           end_timestamp: expect.any(Number),
         }),
       );
+    });
+
+    // A postgres v4 `Result`: the rows, with `count` and `command` set on it.
+    const createResult = (rows: unknown[], count: number) =>
+      Object.defineProperties([...rows], { count: { value: count }, command: { value: 'SELECT' } });
+
+    it('records the returned rows', () => {
+      let span: Span | undefined;
+
+      startSpan({ name: 'parent' }, () => {
+        span = publishQuery(newContext('SELECT * FROM "User"'), { result: createResult([{ id: 1 }, { id: 2 }], 2) });
+      });
+
+      expect(spanToJSON(span!).attributes[DB_RESPONSE_RETURNED_ROWS]).toBe(2);
     });
 
     it('marks a failed query as errored', () => {

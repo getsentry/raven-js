@@ -3,7 +3,13 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable max-lines */
-import { DB_OPERATION_NAME, DB_SYSTEM_NAME, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  DB_OPERATION_NAME,
+  DB_RESPONSE_RETURNED_ROWS,
+  DB_SYSTEM_NAME,
+  SENTRY_OP,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import { addBreadcrumb } from '../breadcrumbs';
 import { getClient } from '../currentScopes';
@@ -104,6 +110,7 @@ export interface PostgRESTFilterBuilder {
 
 export interface SupabaseResponse {
   status?: number;
+  data?: unknown;
   error?: {
     message: string;
     code?: string;
@@ -490,6 +497,10 @@ function instrumentPostgRESTFilterBuilder(
                   if (span) {
                     if (res && typeof res === 'object' && 'status' in res) {
                       setHttpStatus(span, res.status || 500);
+                    }
+                    // `data` is the rows, or a single row with `single()`. `count` would be the total match count.
+                    if (!res?.error && Array.isArray(res?.data)) {
+                      span.setAttribute(DB_RESPONSE_RETURNED_ROWS, res.data.length);
                     }
                     span.end();
                   }

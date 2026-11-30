@@ -1,4 +1,9 @@
-import { DB_OPERATION_NAME, DB_RESPONSE_STATUS_CODE, ERROR_TYPE } from '@sentry/conventions/attributes';
+import {
+  DB_OPERATION_NAME,
+  DB_RESPONSE_RETURNED_ROWS,
+  DB_RESPONSE_STATUS_CODE,
+  ERROR_TYPE,
+} from '@sentry/conventions/attributes';
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -120,6 +125,49 @@ describe('PostgresJs portable instrumentation', () => {
       query.resolve({});
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_OPERATION_NAME, 'SELECT');
+    });
+
+    // A postgres.js `Result`: the rows, with non-enumerable `count`/`command` like the real class.
+    const createResult = (rows: unknown[], count: number | null, command = 'SELECT') =>
+      Object.defineProperties([...rows], { count: { value: count }, command: { value: command } });
+
+    it.each([
+      ['a SELECT', createResult([{ id: 1 }, { id: 2 }], 2), 2],
+      ['a write without RETURNING, from the server count', createResult([], 3, 'UPDATE'), 3],
+      ['forEach(), which keeps no rows', createResult([], 4), 4],
+      ['a result without a count, from its rows', createResult([{ id: 1 }], null), 1],
+      ['a multi-statement simple() query, summed', [createResult([{ id: 1 }], 1), createResult([], 2, 'INSERT')], 3],
+    ])('records the returned rows of %s', (_, result, expected) => {
+      const span = createSpan();
+      const query = { resolve: vi.fn(), reject: vi.fn() };
+
+      _wrapQuerySettlement(query, span, 'SELECT');
+      query.resolve(result);
+
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expected);
+    });
+
+    it.each([
+      ['describe()', { string: 'SELECT 1', types: [], columns: [] }],
+      ['a copy stream', { count: 1, command: 'COPY' }],
+    ])('records no returned rows for %s', (_, result) => {
+      const span = createSpan();
+      const query = { resolve: vi.fn(), reject: vi.fn() };
+
+      _wrapQuerySettlement(query, span, 'SELECT');
+      query.resolve(result);
+
+      expect(span.setAttribute).not.toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expect.anything());
+    });
+
+    it('records no returned rows for a cursor, which resolves with its last batch only', () => {
+      const span = createSpan();
+      const query = { resolve: vi.fn(), reject: vi.fn(), cursorFn: vi.fn() };
+
+      _wrapQuerySettlement(query, span, 'SELECT');
+      query.resolve(createResult([], 5));
+
+      expect(span.setAttribute).not.toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expect.anything());
     });
 
     it('marks the span as errored and ends it on reject', () => {

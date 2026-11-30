@@ -17,6 +17,7 @@ import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
 import {
   _getConnectionAttributes,
   _isPostgresJsWrapperSpan,
+  _setPostgresJsReturnedRows,
   type PostgresConnectionContext,
   type PostgresJsSqlInstrumentationOptions,
 } from '../postgresjs-wrapper';
@@ -97,6 +98,11 @@ export function subscribePostgresJsDiagnosticChannels(
     {
       beforeSpanEnd(span, data) {
         span.setAttributes(getPostgresJsQueryEndAttributes(data));
+        // The channel context doesn't say whether the query was a cursor, so a cursor reports the count of
+        // its last batch. The postgres v3 wrapper sees the cursor and skips it.
+        if (!('error' in data)) {
+          _setPostgresJsReturnedRows(span, data.result);
+        }
       },
     },
   );

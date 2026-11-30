@@ -17,6 +17,7 @@ import { resolveDataCollectionOptions } from '../../../src/utils/data-collection
 const tracingMocks = vi.hoisted(() => {
   const createMockSpan = () => ({
     setStatus: vi.fn(),
+    setAttribute: vi.fn(),
     end: vi.fn(),
   });
 
@@ -322,6 +323,31 @@ describe('Supabase Integration', () => {
 
       expect(tracingMocks.startedSpans).toHaveLength(1);
       expect(tracingMocks.startedSpans[0]!.end).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['the rows', { status: 200, data: [{ id: 1 }, { id: 2 }] }, 2],
+      ['an empty result', { status: 200, data: [] }, 0],
+    ])('records %s as the returned rows', async (_, response, expected) => {
+      const client = createMockSupabaseClient(response);
+      instrumentSupabaseClient(client);
+
+      await (client as any).from('todos').select('*');
+
+      expect(tracingMocks.startedSpans[0]!.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', expected);
+    });
+
+    it.each([
+      ['a single row', { status: 200, data: { id: 1 } }],
+      ['a write without select()', { status: 201, data: null }],
+      ['an error', { status: 400, data: [], error: { message: 'Bad request' } }],
+    ])('records no returned rows for %s', async (_, response) => {
+      const client = createMockSupabaseClient(response);
+      instrumentSupabaseClient(client);
+
+      await (client as any).from('todos').select('*');
+
+      expect(tracingMocks.startedSpans[0]!.setAttribute).not.toHaveBeenCalled();
     });
 
     it('ends the PostgREST span exactly once when the query rejects', async () => {

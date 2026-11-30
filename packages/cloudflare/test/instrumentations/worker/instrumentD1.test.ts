@@ -508,6 +508,65 @@ describe('instrumentD1', () => {
     });
   });
 
+  describe('db.response.returned_rows', () => {
+    const MOCK_D1_RESULT = { ...MOCK_D1_RESPONSE, results: [{ id: 1 }, { id: 2 }] };
+
+    function spyOnSpan(): SentryCore.Span {
+      const span = { setAttribute: vi.fn(), setAttributes: vi.fn(), setStatus: vi.fn() } as unknown as SentryCore.Span;
+      startSpanSpy.mockImplementationOnce((_options, callback) => callback(span));
+      return span;
+    }
+
+    test.each(['run', 'all'] as const)('records the results of statement.%s()', async method => {
+      const db = createMockD1Database();
+      vi.mocked(db.prepare).mockImplementation(query => {
+        const statement = createMockD1Statement(query);
+        vi.mocked(statement[method]).mockResolvedValue(MOCK_D1_RESULT);
+        return statement;
+      });
+      const span = spyOnSpan();
+
+      await instrumentD1(db).prepare('SELECT * FROM users')[method]();
+
+      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+    });
+
+    test('records nothing for a response without results', async () => {
+      const span = spyOnSpan();
+
+      await instrumentD1(createMockD1Database()).prepare('SELECT * FROM users').run();
+
+      expect(span.setAttribute).not.toHaveBeenCalled();
+    });
+
+    test('records the rows of statement.raw()', async () => {
+      const span = spyOnSpan();
+
+      await instrumentD1(createMockD1Database()).prepare('SELECT * FROM users').raw();
+
+      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+    });
+
+    test('does not count the column names of statement.raw({ columnNames: true })', async () => {
+      const span = spyOnSpan();
+
+      await instrumentD1(createMockD1Database()).prepare('SELECT * FROM users').raw({ columnNames: true });
+
+      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 1);
+    });
+
+    test('sums the results of db.batch()', async () => {
+      const db = createMockD1Database();
+      vi.mocked(db.batch).mockResolvedValue([MOCK_D1_RESULT, MOCK_D1_RESPONSE, MOCK_D1_RESULT] as never);
+      const instrumentedDb = instrumentD1(db);
+      const span = spyOnSpan();
+
+      await instrumentedDb.batch([instrumentedDb.prepare('SELECT 1')]);
+
+      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 4);
+    });
+  });
+
   describe('double instrumentation prevention', () => {
     test('does not double-instrument the same database', async () => {
       const db = createMockD1Database();

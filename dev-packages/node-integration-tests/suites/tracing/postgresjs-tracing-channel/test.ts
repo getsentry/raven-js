@@ -3,6 +3,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_RESPONSE_STATUS_CODE,
   DB_SYSTEM_NAME,
   ERROR_TYPE,
@@ -311,6 +312,26 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
           for (const span of receivedSpans.filter(span => span.attributes[SENTRY_OP]?.value === DB)) {
             expect(span.attributes[DB_QUERY_SUMMARY]).toEqual({ type: 'string', value: span.name });
           }
+          // Writes report the rows they affected, like pg's `rowCount`.
+          expect(
+            receivedSpans
+              .filter(span => span.attributes[SENTRY_OP]?.value === DB)
+              .map(span => ({
+                text: span.attributes[DB_QUERY_TEXT]?.value,
+                status: span.status,
+                rows: span.attributes[DB_RESPONSE_RETURNED_ROWS]?.value,
+              })),
+          ).toEqual(
+            expect.arrayContaining([
+              { text: expect.stringMatching(/^CREATE TABLE/), status: 'ok', rows: 0 },
+              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?)', status: 'ok', rows: 1 },
+              { text: 'UPDATE "User" SET "name" = ? WHERE "email" = $1', status: 'ok', rows: 1 },
+              { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'ok', rows: 1 },
+              { text: 'DELETE FROM "User" WHERE "email" = $1', status: 'ok', rows: 1 },
+              { text: 'SELECT * FROM "User" LIMIT ?', status: 'ok', rows: 1 },
+              { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'error', rows: undefined },
+            ]),
+          );
           expect(errorEvent).toMatchObject(EXPECTED_ERROR_EVENT);
 
           const segmentSpanId = receivedSpans.find(span => span.is_segment)?.span_id;

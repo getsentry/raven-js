@@ -1,0 +1,48 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
+import type { Span } from '@sentry/core';
+import { describe, expect, it, vi } from 'vitest';
+import { setMysqlReturnedRows } from '../../src/utils/returned-rows';
+
+const createSpan = () => ({ setAttribute: vi.fn() }) as unknown as Span;
+
+class OkPacket {
+  public constructor(public affectedRows: number) {}
+}
+
+describe('setMysqlReturnedRows', () => {
+  it.each([
+    ['a read', [{ id: 1 }, { id: 2 }], 2],
+    ['an empty read', [], 0],
+    [
+      'a read with rowsAsArray',
+      [
+        [1, 'a'],
+        [2, 'b'],
+        [3, 'c'],
+      ],
+      3,
+    ],
+    ['a read with rowsAsArray and a date column', [[new Date(), 1]], 1],
+    ['a write, which returns no rows', new OkPacket(5), 0],
+    ['a multi-statement query, summed', [[{ id: 1 }, { id: 2 }], new OkPacket(4), [{ id: 3 }]], 3],
+    ['a multi-statement query with an empty read', [[], new OkPacket(1)], 0],
+    ['a multi-statement query with rowsAsArray', [[[1], [2]], [[3]]], 3],
+  ])('records the returned rows of %s', (_, result, expected) => {
+    const span = createSpan();
+
+    setMysqlReturnedRows(span, result);
+
+    expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expected);
+  });
+
+  it.each([
+    ['no result', undefined],
+    ['an unknown result', { foo: 'bar' }],
+  ])('records nothing for %s', (_, result) => {
+    const span = createSpan();
+
+    setMysqlReturnedRows(span, result);
+
+    expect(span.setAttribute).not.toHaveBeenCalled();
+  });
+});

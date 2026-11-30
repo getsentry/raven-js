@@ -1,6 +1,7 @@
 import {
   DB_OPERATION_NAME,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   SENTRY_OP,
   SENTRY_ORIGIN,
@@ -28,6 +29,7 @@ describe('mysql2 tracing channel Test', () => {
         [DB_SYSTEM_NAME]: { type: 'string', value: 'mysql' },
         [DB_OPERATION_NAME]: { type: 'string', value: 'SELECT' },
         [DB_QUERY_TEXT]: { type: 'string', value: queryText },
+        [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
         [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
         [SERVER_PORT]: { type: 'integer', value: 3308 },
         [SENTRY_OP]: { type: 'string', value: DB },

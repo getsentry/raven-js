@@ -17,6 +17,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_KIND,
@@ -196,7 +197,13 @@ function subscribeQuery(channelName: string, operation: string): void {
     if (typeof request.callback === 'function') {
       const originalCallback = request.callback;
       request.callback = function (this: unknown, ...args: unknown[]): unknown {
-        endSpan(args[0] as { message?: string } | undefined);
+        const [err, rowCount] = args;
+        // `rowCount` sums the counts SQL Server reports per statement: rows returned, or rows affected by
+        // a write. For a bulk load it's the rows inserted, and a prepare returns none.
+        if (!err && typeof rowCount === 'number' && operation !== 'execBulkLoad' && operation !== 'prepare') {
+          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, rowCount);
+        }
+        endSpan(err as { message?: string } | undefined);
 
         return originalCallback.apply(this, args);
       };

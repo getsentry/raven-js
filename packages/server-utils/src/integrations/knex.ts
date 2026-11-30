@@ -16,6 +16,7 @@ import {
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   NETWORK_TRANSPORT,
@@ -192,6 +193,13 @@ function subscribeQuery(): void {
           if (message !== undefined) {
             span.setStatus({ code: SPAN_STATUS_ERROR, message });
           }
+          return;
+        }
+        // knex resolves a `select`/`pluck` with one entry per row. Other methods resolve with ids, a
+        // single row, a count of affected rows, or the driver's raw response.
+        const method = data.arguments[0]?.method;
+        if ((method === 'select' || method === 'pluck') && Array.isArray(data.result)) {
+          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, data.result.length);
         }
       },
     },

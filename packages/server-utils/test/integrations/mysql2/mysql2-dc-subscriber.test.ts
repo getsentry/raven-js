@@ -310,6 +310,21 @@ describe('subscribeMysql2DiagnosticChannels', () => {
       expect(JSON.stringify(spanToJSON(span!).attributes)).not.toContain('secret');
     });
 
+    it.each([
+      ['the rows of a read', [{ solution: 2 }, { solution: 3 }], 2],
+      ['0 for a write, which returns no rows', { affectedRows: 3, insertId: 0 }, 0],
+    ])('records %s as the returned rows', async (_, result, expected) => {
+      const { span } = await traceOperation(MYSQL2_DC_CHANNEL_QUERY, { query: 'SELECT 1' }, { result });
+
+      expect(spanToJSON(span!).attributes['db.response.returned_rows']).toBe(expected);
+    });
+
+    it('records no returned rows for the streamed form, which settles without a result', async () => {
+      const { span } = await traceOperation(MYSQL2_DC_CHANNEL_QUERY, { query: 'SELECT 1' }, { result: undefined });
+
+      expect(spanToJSON(span!).attributes).not.toHaveProperty('db.response.returned_rows');
+    });
+
     it('sets error status and does NOT capture an exception on failure', async () => {
       const { span } = await traceOperation(
         MYSQL2_DC_CHANNEL_QUERY,

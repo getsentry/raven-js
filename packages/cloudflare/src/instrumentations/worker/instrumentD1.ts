@@ -10,6 +10,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
 } from '@sentry/conventions/attributes';
 import { DB_QUERY } from '@sentry/conventions/op';
@@ -71,8 +72,10 @@ function instrumentD1PreparedStatementQueries(statement: D1PreparedStatement, qu
   // eslint-disable-next-line @typescript-eslint/unbound-method
   statement.raw = new Proxy(statement.raw, {
     apply(target, thisArg, args: Parameters<typeof statement.raw>) {
-      return startSpan(createStartSpanOptions(queryText, 'raw'), async () => {
+      return startSpan(createStartSpanOptions(queryText, 'raw'), async span => {
         const res = await Reflect.apply(target, thisArg, args);
+        // With `columnNames`, the first entry is the column names rather than a row.
+        span.setAttribute(DB_RESPONSE_RETURNED_ROWS, args[0]?.columnNames ? Math.max(res.length - 1, 0) : res.length);
         createD1Breadcrumb(queryText, 'raw');
         return res;
       });
@@ -113,6 +116,9 @@ function applyD1ReturnObjectToSpan(span: Span, d1Result: D1Response): void {
   }
 
   span.setAttributes(getAttributesFromD1Response(d1Result));
+  if ('results' in d1Result && Array.isArray(d1Result.results)) {
+    span.setAttribute(DB_RESPONSE_RETURNED_ROWS, d1Result.results.length);
+  }
 }
 
 function getAttributesFromD1Response(d1Result: D1Response): SpanAttributes {
@@ -194,8 +200,12 @@ function instrumentBatch(
             [SENTRY_ORIGIN]: 'auto.db.cloudflare.d1',
           },
         },
-        async () => {
+        async span => {
           const res = await Reflect.apply(target, thisArg, args);
+          span.setAttribute(
+            DB_RESPONSE_RETURNED_ROWS,
+            res.reduce((sum, result) => sum + (Array.isArray(result.results) ? result.results.length : 0), 0),
+          );
           createD1Breadcrumb('D1 batch', 'batch');
           return res;
         },

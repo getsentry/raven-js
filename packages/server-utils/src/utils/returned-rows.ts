@@ -1,0 +1,67 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
+import type { Span } from '@sentry/core';
+import { isObjectLike, isPlainObject } from '@sentry/core';
+
+/**
+ * Sets `db.response.returned_rows` from a pg-style result (`{ rowCount, rows }`), or an array of them
+ * (one per statement of a multi-statement query), summed. Sets nothing when no count is known.
+ */
+export function setReturnedRows(span: Span, results: unknown): void {
+  const counts = (Array.isArray(results) ? results : [results])
+    .map(getRowCount)
+    .filter((count): count is number => count !== undefined);
+  if (counts.length) {
+    span.setAttribute(
+      DB_RESPONSE_RETURNED_ROWS,
+      counts.reduce((sum, count) => sum + count, 0),
+    );
+  }
+}
+
+function getRowCount(result: unknown): number | undefined {
+  if (!isObjectLike(result)) {
+    return undefined;
+  }
+  const { rowCount, rows } = result as { rowCount?: unknown; rows?: unknown };
+  if (typeof rowCount === 'number') {
+    return rowCount;
+  }
+  return Array.isArray(rows) ? rows.length : undefined;
+}
+
+/**
+ * Sets `db.response.returned_rows` from a mysql/mysql2 query result: the rows array of a read, or the
+ * `OkPacket`/`ResultSetHeader` of a write, which returns no rows. A multi-statement query results in
+ * an array of those, summed. Sets nothing for anything else.
+ */
+export function setMysqlReturnedRows(span: Span, result: unknown): void {
+  const statements = isMultiStatementResult(result) ? result : [result];
+  let total = 0;
+  for (const statement of statements) {
+    if (Array.isArray(statement)) {
+      total += statement.length;
+    } else if (!isMysqlWriteResult(statement)) {
+      return;
+    }
+  }
+  span.setAttribute(DB_RESPONSE_RETURNED_ROWS, total);
+}
+
+function isMysqlWriteResult(result: unknown): boolean {
+  return isObjectLike(result) && typeof (result as { affectedRows?: unknown }).affectedRows === 'number';
+}
+
+// A single read results in an array of row objects, or of row arrays with mysql2's `rowsAsArray`.
+// Rows are never empty arrays and rarely hold only objects, so an array whose entries are all write
+// results or arrays of rows is one result per statement.
+function isMultiStatementResult(result: unknown): result is unknown[] {
+  return (
+    Array.isArray(result) &&
+    result.length > 0 &&
+    result.every(
+      statement =>
+        (isMysqlWriteResult(statement) && !Array.isArray(statement)) ||
+        (Array.isArray(statement) && statement.every(row => isPlainObject(row) || Array.isArray(row))),
+    )
+  );
+}
