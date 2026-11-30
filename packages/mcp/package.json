@@ -29,8 +29,12 @@
   "dependencies": {
     "@sentry/core": "11.21.0"
   },
+  "peerDependencies": {
+    "zod": "^3.25.0 || ^4.0.0"
+  },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0"
+    "@sentry-internal/rollup-utils": "11.21.0",
+    "zod": "^4.6.7"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

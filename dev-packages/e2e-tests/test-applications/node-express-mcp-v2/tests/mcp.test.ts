@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
+import { waitForEnvelopeItem, waitForStreamedSpan, getSpanOp } from '@sentry-internal/test-utils';
 import { Client } from '@modelcontextprotocol/client';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
@@ -130,6 +130,65 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
     expect(toolSegment).toBeDefined();
     expect(getSpanOp(toolSegment)).toEqual('mcp.server');
     expect(toolSegment?.status).toEqual('error');
+  });
+
+  await test.step('lists the tool with its input schema', async () => {
+    const { tools } = await client.listTools();
+    const feedbackTool = tools.find(tool => tool.name === 'submit_feedback');
+
+    expect(feedbackTool?.description).toContain('Report friction with the Echo-V2 MCP server');
+    expect(feedbackTool?.inputSchema).toMatchObject({
+      type: 'object',
+      properties: {
+        kind: { enum: ['missing', 'broken', 'confusing', 'idea'] },
+        impact: { enum: ['blocked', 'worked_around', 'friction'] },
+      },
+      required: expect.arrayContaining(['task', 'kind', 'impact', 'description']),
+    });
+  });
+
+  await test.step('sends a report as user feedback', async () => {
+    const feedbackPromise = waitForEnvelopeItem('node-express-mcp-v2', item => item[0].type === 'feedback');
+
+    const result = await client.callTool({
+      name: 'submit_feedback',
+      arguments: {
+        task: 'echo a message',
+        kind: 'broken',
+        impact: 'worked_around',
+        description: 'echo dropped the trailing newline. Token Bearer abc.def leaked.',
+        toolName: 'echo',
+      },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toEqual([
+      { type: 'text', text: expect.stringMatching(/^Feedback sent \(ID [0-9a-f]{32}\)\.$/) },
+    ]);
+
+    const [, feedback] = await feedbackPromise;
+    expect(feedback).toMatchObject({
+      type: 'feedback',
+      contexts: {
+        feedback: {
+          source: 'mcp_agent',
+          name: 'MCP agent (test-client-v2)',
+          message:
+            'Task: echo a message\nTool: echo\n\necho dropped the trailing newline. Token Bearer [REDACTED_TOKEN] leaked.',
+        },
+      },
+      tags: { 'feedback.kind': 'broken', 'feedback.impact': 'worked_around', 'feedback.tool': 'echo' },
+    });
+  });
+
+  await test.step('rejects filler reports', async () => {
+    const result = await client.callTool({
+      name: 'submit_feedback',
+      arguments: { task: 'echo a message', kind: 'idea', impact: 'friction', description: 'N/A' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('`description` is a placeholder') }]);
   });
 
   await client.close();

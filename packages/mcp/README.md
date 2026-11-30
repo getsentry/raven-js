@@ -10,4 +10,64 @@
 
 # Sentry Helpers for MCP Servers
 
-Helpers for MCP servers instrumented with a Sentry SDK. Not released yet.
+[![npm version](https://img.shields.io/npm/v/@sentry/mcp.svg)](https://www.npmjs.com/package/@sentry/mcp)
+[![npm dm](https://img.shields.io/npm/dm/@sentry/mcp.svg)](https://www.npmjs.com/package/@sentry/mcp)
+[![npm dt](https://img.shields.io/npm/dt/@sentry/mcp.svg)](https://www.npmjs.com/package/@sentry/mcp)
+
+Helpers for MCP servers instrumented with a Sentry SDK. Works with `@modelcontextprotocol/sdk` v1 and
+`@modelcontextprotocol/server` v2.
+
+## Feedback tool
+
+`addFeedbackTool` registers a tool that lets agents report friction with your server's tools: a missing tool, a tool
+that failed, a confusing tool, or an idea. Each report is sent to Sentry as User Feedback, tagged with `feedback.kind`,
+`feedback.impact` and `feedback.tool`, and linked to the trace of the tool call.
+
+```js
+import * as Sentry from '@sentry/node';
+import { McpServer } from '@modelcontextprotocol/server';
+import { addFeedbackTool } from '@sentry/mcp';
+
+const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'acme', version: '1.0.0' }));
+
+addFeedbackTool(server, { serverName: 'Acme' });
+```
+
+The tool is called `submit_feedback` unless you pass `name`. It is not registered when Sentry has no DSN.
+
+### Registering the tool yourself
+
+If your server registers tools through its own catalog, use the parts instead:
+
+```js
+import { captureAgentFeedback, feedbackInputSchema, getFeedbackToolDescription } from '@sentry/mcp';
+
+server.registerTool(
+  'submit_feedback',
+  { description: getFeedbackToolDescription({ serverName: 'Acme' }), inputSchema: feedbackInputSchema },
+  args => {
+    const result = captureAgentFeedback(args, { clientName: 'cursor' });
+
+    return result.ok
+      ? { content: [{ type: 'text', text: 'Feedback sent.' }] }
+      : { isError: true, content: [{ type: 'text', text: result.error }] };
+  },
+);
+```
+
+### Pointing agents at the tool
+
+Agents that are stuck rarely go looking for a feedback tool. Append `feedbackHint` to errors that likely come from a bug
+in your server:
+
+```js
+return {
+  isError: true,
+  content: [{ type: 'text', text: `Upstream returned 500. ${feedbackHint('If this keeps failing')}` }],
+};
+```
+
+## Support
+
+- [Report a bug](https://github.com/getsentry/sentry-javascript/issues/new/choose)
+- [Contributing](https://github.com/getsentry/sentry-javascript/blob/develop/CONTRIBUTING.md)

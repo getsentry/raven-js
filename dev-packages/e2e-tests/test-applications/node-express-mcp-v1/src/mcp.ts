@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { addFeedbackTool } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -50,6 +51,8 @@ server.registerPrompt('echo', { description: 'Echo prompt', argsSchema: { messag
 server.registerTool('always-error', {}, async () => {
   throw new Error('intentional error for span status testing');
 });
+
+addFeedbackTool(server, { serverName: 'Echo-V1' });
 
 const transports: Record<string, StreamableHTTPServerTransport> = {};
 

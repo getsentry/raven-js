@@ -6,6 +6,5 @@ export default defineConfig({
   test: {
     ...baseConfig.test,
     include: ['test/**/*.test.ts'],
-    passWithNoTests: true,
   },
 });

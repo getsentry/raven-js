@@ -1602,6 +1602,9 @@ importers:
       '@sentry-internal/rollup-utils':
         specifier: 11.21.0
         version: link:../../dev-packages/rollup-utils
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/nestjs:
     dependencies:

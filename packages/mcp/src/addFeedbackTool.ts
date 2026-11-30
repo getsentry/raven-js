@@ -1,0 +1,109 @@
+import { debug } from '@sentry/core';
+import { DEBUG_BUILD } from './debug-build';
+import type { AgentFeedback, FeedbackToolDescriptionOptions } from './feedback';
+import {
+  captureAgentFeedback,
+  DEFAULT_FEEDBACK_TOOL_NAME,
+  feedbackInputSchema,
+  getFeedbackToolDescription,
+  isFeedbackAvailable,
+} from './feedback';
+
+type ToolResult = {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+};
+
+// The parts of `McpServer` we use. The public parameter is `object`, like `wrapMcpServerWithSentry`,
+// so a server from any MCP SDK version is accepted.
+interface McpServerLike {
+  registerTool?: (
+    name: string,
+    config: Record<string, unknown>,
+    handler: (args: AgentFeedback) => ToolResult,
+  ) => unknown;
+  tool?: (
+    name: string,
+    description: string,
+    inputSchema: Record<string, unknown>,
+    handler: (args: AgentFeedback) => ToolResult,
+  ) => unknown;
+  server?: { getClientVersion?: () => { name?: string } | undefined };
+}
+
+/**
+ * Options for `addFeedbackTool`.
+ */
+export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
+  /**
+   * Name of the tool. Defaults to `submit_feedback`.
+   */
+  name?: string;
+  /**
+   * Replaces the default tool description.
+   */
+  description?: string;
+  /**
+   * Extra scrubbing applied to each report's message. See `captureAgentFeedback`.
+   */
+  scrub?: (message: string) => string;
+}
+
+/**
+ * Registers a tool on an MCP server that lets agents report friction with the server's tools.
+ * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
+ *
+ * The tool is not registered when Sentry has no DSN, since it could not deliver anything.
+ *
+ * @example
+ * ```ts
+ * const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'acme', version: '1.0.0' }));
+ * addFeedbackTool(server, { serverName: 'Acme' });
+ * ```
+ */
+export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
+  const server = mcpServer as McpServerLike;
+
+  if (!isFeedbackAvailable()) {
+    DEBUG_BUILD && debug.log('[MCP] Not registering the feedback tool because Sentry has no DSN.');
+    return;
+  }
+
+  const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
+  const description = options.description ?? getFeedbackToolDescription(options);
+
+  const handler = (args: AgentFeedback): ToolResult => {
+    const result = captureAgentFeedback(args, {
+      clientName: server.server?.getClientVersion?.()?.name,
+      scrub: options.scrub,
+    });
+
+    if (!result.ok) {
+      return { isError: true, content: [{ type: 'text', text: result.error }] };
+    }
+
+    return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
+  };
+
+  if (typeof server.registerTool === 'function') {
+    server.registerTool(
+      name,
+      {
+        title: 'Submit Feedback',
+        description,
+        inputSchema: feedbackInputSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      },
+      handler,
+    );
+    return;
+  }
+
+  if (typeof server.tool === 'function') {
+    server.tool(name, description, feedbackInputSchema, handler);
+    return;
+  }
+
+  DEBUG_BUILD &&
+    debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
+}
