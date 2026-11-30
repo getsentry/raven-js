@@ -1,6 +1,7 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import {
   DB_NAMESPACE,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_KIND,
@@ -31,7 +32,6 @@ const ORIGIN = 'auto.db.postgres';
 const ATTR_PG_PLAN = 'db.postgresql.plan';
 const ATTR_PG_IDLE_TIMEOUT = 'db.postgresql.idle.timeout.millis';
 const ATTR_PG_MAX_CLIENT = 'db.postgresql.max.client';
-const ATTR_DB_RESPONSE_RETURNED_ROWS = 'db.response.returned_rows';
 const DB_SYSTEM_POSTGRESQL = 'postgresql';
 
 // We set the `db` op and the SQL description directly here (same as mysql
@@ -234,7 +234,7 @@ export function setReturnedRows(span: Span, results: unknown): void {
     .filter((count): count is number => count !== undefined);
   if (counts.length) {
     span.setAttribute(
-      ATTR_DB_RESPONSE_RETURNED_ROWS,
+      DB_RESPONSE_RETURNED_ROWS,
       counts.reduce((sum, count) => sum + count, 0),
     );
   }
