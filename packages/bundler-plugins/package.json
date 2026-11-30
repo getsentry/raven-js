@@ -1,6 +1,6 @@
 {
   "name": "@sentry/bundler-plugins",
-  "version": "11.15.0",
+  "version": "11.20.0",
   "description": "Sentry Bundler Plugins",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/main/packages/bundler-plugins",
@@ -59,6 +59,11 @@
       "import": "./build/esm/babel-plugin/index.js",
       "require": "./build/cjs/babel-plugin/index.js"
     },
+    "./rewriter": {
+      "types": "./build/types/rewriter/index.d.ts",
+      "import": "./build/esm/rewriter/index.js",
+      "require": "./build/cjs/rewriter/index.js"
+    },
     "./sentry-release-injection-file": {
       "import": "./sentry-release-injection-file.js",
       "require": "./sentry-release-injection-file.js"
@@ -108,12 +113,12 @@
     }
   },
   "dependencies": {
-    "@sentry/core": "11.15.0",
+    "@sentry/core": "11.20.0",
     "dotenv": "^17.4.2",
     "glob": "^14.0.3",
     "magic-string": "~0.30.8 || ^1.0.0",
     "oxc-parser": "^0.152.0",
-    "sentry": "^0.49.0"
+    "sentry": "^0.50.0"
   },
   "peerDependencies": {
     "rollup": ">=3.2.0",
@@ -131,8 +136,8 @@
     "@babel/core": "^7.18.5",
     "@babel/parser": "^8.0.10",
     "@babel/preset-react": "^7.23.3",
-    "@sentry-internal/rollup-utils": "11.15.0",
-    "@sentry-internal/test-utils": "11.15.0",
+    "@sentry-internal/rollup-utils": "11.20.0",
+    "@sentry-internal/test-utils": "11.20.0",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^20.19.0",
     "rolldown": "^1.0.0",

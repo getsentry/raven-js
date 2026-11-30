@@ -1,0 +1,57 @@
+{
+  "name": "solid-2-ssr",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "build:observe": "SOLID_OBSERVE=1 vite build",
+    "clean": "npx rimraf node_modules pnpm-lock.yaml dist",
+    "start": "PORT=3030 node dist/server/node.js",
+    "start:cloudflare": "wrangler dev --config ./dist/server/wrangler.json --port 3030",
+    "test:prod": "TEST_ENV=production playwright test",
+    "test:observe": "SOLID_OBSERVE=1 TEST_ENV=production playwright test",
+    "test:build": "pnpm install && pnpm build",
+    "test:build:observe": "pnpm install && pnpm build:observe",
+    "test:assert": "pnpm test:prod"
+  },
+  "dependencies": {
+    "@sentry/solid": "file:../../packed/sentry-solid-packed.tgz",
+    "@solidjs/router": "^2.0.0",
+    "@solidjs/web": "^2.0.0",
+    "graphql": "16.9.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.35.0",
+    "@playwright/test": "1.64.1",
+    "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "@sentry/conventions": "0.37.0",
+    "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "^5.4.5",
+    "vite": "^8.1.5",
+    "wrangler": "^4.120.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "sentryTest": {
+    "variants": [
+      {
+        "build-command": "pnpm test:build:observe",
+        "assert-command": "pnpm test:observe",
+        "label": "solid-2-ssr (observe build)"
+      },
+      {
+        "runtime": "cloudflare",
+        "label": "solid-2-ssr (cloudflare)"
+      }
+    ],
+    "baseVariant": {
+      "build-command": "pnpm test:build",
+      "assert-command": "pnpm test:prod",
+      "label": "solid-2-ssr (production)"
+    }
+  }
+}

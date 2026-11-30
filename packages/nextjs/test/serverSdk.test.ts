@@ -7,15 +7,12 @@ import {
   shouldIgnoreSpan,
   withIsolationScope,
 } from '@sentry/core';
+import * as SentryServerUtils from '@sentry/server-utils';
 import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
 import { close, getCurrentScope, getGlobalScope } from '@sentry/node';
 import * as SentryNode from '@sentry/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  _INTERNAL_resetTunnelDefaults,
-  handleTunnelRequestIfMatched,
-  serveTunnelIntegration,
-} from '@sentry/core/server';
+import { resetTunnelDefaults, handleTunnelRequestIfMatched, serveTunnelIntegration } from '@sentry/core/server';
 import { TRANSACTION_ATTR_SHOULD_DROP_TRANSACTION } from '../src/common/span-attributes-with-logic-attached';
 import { init } from '../src/server';
 import type * as NextSentryPropagatorModule from '../src/server/nextSentryPropagator';
@@ -126,7 +123,7 @@ describe('Server init()', () => {
     afterEach(() => {
       delete globalWithInjectedValues._sentryBasePath;
       delete globalWithInjectedValues._sentryTunnelRoute;
-      _INTERNAL_resetTunnelDefaults();
+      resetTunnelDefaults();
     });
 
     it('serves the fixed path of the `tunnelRoute` without `serveTunnelIntegration`', () => {
@@ -139,6 +136,24 @@ describe('Server init()', () => {
       expect(handleTunnelRequestIfMatched(post('/docs/monitoring'))).toBeInstanceOf(Promise);
       expect(handleTunnelRequestIfMatched(post(`/docs${getTunnelPath(TEST_DSN)}`))).toBeUndefined();
       fetchSpy.mockRestore();
+    });
+
+    it.each([
+      ['off Vercel', {}, 1],
+      ['in `vercel dev`', { VERCEL: '1', VERCEL_ENV: 'development' }, 1],
+      ['on a Vercel deployment', { VERCEL: '1', VERCEL_ENV: 'production' }, 0],
+    ])('installs the tunnel hooks %s only without the generated route', (_description, env, calls) => {
+      globalWithInjectedValues._sentryTunnelRoute = '/monitoring';
+      Object.entries(env).forEach(([name, value]) => vi.stubEnv(name, value));
+      const instrumentTunnelServers = vi
+        .spyOn(SentryServerUtils, 'instrumentTunnelServers')
+        .mockImplementation(() => {});
+
+      init({ dsn: TEST_DSN });
+
+      expect(instrumentTunnelServers).toHaveBeenCalledTimes(calls);
+      instrumentTunnelServers.mockRestore();
+      vi.unstubAllEnvs();
     });
 
     it("serves the path derived from the DSN under the app's `basePath` for `tunnelRoute: true`", () => {

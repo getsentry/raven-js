@@ -3,7 +3,7 @@ import { NETWORK_PROTOCOL_NAME, NETWORK_PROTOCOL_VERSION } from '@sentry/convent
 import type { SpanAttributes } from '@sentry/core';
 import { getIsolationScope, safeCallback } from '@sentry/core';
 import {
-  _INTERNAL_handleServedTunnelRequest as handleServedTunnelRequest,
+  handleServedTunnelRequest,
   _INTERNAL_setScopeFlushedByRuntime as setScopeFlushedByRuntime,
 } from '@sentry/core/server';
 import { wrapServerRequestHandler } from '@sentry/server-utils/request-handler';
@@ -25,6 +25,37 @@ function isDurableObjectContext(context: ExecutionContextCompat | undefined): bo
 
 function getRequestErrorMechanismType(context: ExecutionContextCompat | undefined): string {
   return isDurableObjectContext(context) ? 'auto.faas.cloudflare.durable_object' : 'auto.http.cloudflare';
+}
+
+/**
+ * vinext's Workers Cache adapter issues its response-stage request with internal data:
+ * `__vinext_*` query parameters and `x-vinext-internal-*` headers, which can carry unfiltered
+ * query values. The SDK must not record them. Returns the original request when it carries no
+ * vinext data, so non-vinext traffic is untouched.
+ */
+function stripVinextInternalData(
+  request: Request<unknown, IncomingRequestCfProperties<unknown> | CfProperties<unknown>>,
+): Request<unknown, IncomingRequestCfProperties<unknown> | CfProperties<unknown>> {
+  if (!request.url.includes('__vinext_cache_key=')) {
+    return request;
+  }
+
+  try {
+    const url = new URL(request.url);
+    url.searchParams.delete('__vinext_cache_key');
+
+    const headers = new Headers(request.headers);
+    for (const name of [...headers.keys()]) {
+      if (name.startsWith('x-vinext-internal-')) {
+        headers.delete(name);
+      }
+    }
+
+    // No body: the handler reads the body of the original request.
+    return new Request(url.toString(), { method: request.method, headers, cf: request.cf });
+  } catch {
+    return request;
+  }
 }
 
 export interface RequestHandlerWrapperOptions {
@@ -119,7 +150,7 @@ export function wrapRequestHandlerWithInit(
     // See: https://developers.cloudflare.com/workers/runtime-apis/performance/
     return wrapServerRequestHandler(
       {
-        request,
+        request: stripVinextInternalData(request),
         client,
         // Without `AsyncLocalStorage`, `withInvocationIsolationScope` does not fork, and the scope it
         // passes in is not the current one. The request data has to go on the current scope, where

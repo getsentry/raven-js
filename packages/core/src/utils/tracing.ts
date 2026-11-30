@@ -2,6 +2,7 @@ import type { Client } from '../client';
 import type { DynamicSamplingContext } from '../types/envelope';
 import type { PropagationContext } from '../types/tracing';
 import type { TraceparentData } from '../types/transaction';
+import { DEBUG_BUILD } from '../debug-build';
 import { debug } from '../utils/debug-logger';
 import { baggageHeaderToDynamicSamplingContext } from './baggage';
 import { extractOrgIdFromClient } from './dsn';
@@ -55,9 +56,9 @@ export function extractTraceparentData(traceparent?: string): TraceparentData | 
 /**
  * Whether a propagation context continues an incoming trace, rather than being the head of a new one.
  *
- * Both fields have to be checked. `parentSpanId` is unset when the incoming `sentry-trace` header
- * carried no span id, which the header format allows. `dsc` is unset when a remote parent arrived
- * without any incoming baggage. Either one on its own therefore misses a continued trace.
+ * A valid `sentry-trace` header always has a span id, so continuing it sets `parentSpanId`. A header
+ * with only a trace id is invalid and does not count. `dsc` is checked as well, because a frozen DSC
+ * carries the trace id, so the trace id must be kept even without a parent span id.
  */
 export function isContinuingTrace(propagationContext: PropagationContext): boolean {
   return !!propagationContext.parentSpanId || !!propagationContext.dsc;
@@ -94,7 +95,9 @@ export function propagationContextFromHeaders(
     traceId,
     parentSpanId,
     sampled: parentSampled,
-    dsc: dynamicSamplingContext || {}, // If we have traceparent data but no DSC it means we are not head of trace and we must freeze it
+    // Without incoming `sentry-` baggage values, the DSC stays unfrozen so it is created from our own segment span.
+    // See https://develop.sentry.dev/sdk/foundations/trace-propagation/dynamic-sampling-context/#incoming-trace-without-dsc
+    dsc: dynamicSamplingContext,
     sampleRand,
   };
 }
@@ -179,9 +182,10 @@ export function shouldContinueTrace(client: Client, baggageOrgId?: string): bool
 
   // Case: baggage orgID and Client orgID don't match - always start new trace
   if (baggageOrgId && clientOrgId && baggageOrgId !== clientOrgId) {
-    debug.log(
-      `Won't continue trace because org IDs don't match (incoming baggage: ${baggageOrgId}, SDK options: ${clientOrgId})`,
-    );
+    DEBUG_BUILD &&
+      debug.log(
+        `Won't continue trace because org IDs don't match (incoming baggage: ${baggageOrgId}, SDK options: ${clientOrgId})`,
+      );
     return false;
   }
 
@@ -192,9 +196,10 @@ export function shouldContinueTrace(client: Client, baggageOrgId?: string): bool
     // - Baggage has orgID, but Client doesn't have one
     // - Client has orgID, but baggage doesn't have one
     if ((baggageOrgId && !clientOrgId) || (!baggageOrgId && clientOrgId)) {
-      debug.log(
-        `Starting a new trace because strict trace continuation is enabled but one org ID is missing (incoming baggage: ${baggageOrgId}, Sentry client: ${clientOrgId})`,
-      );
+      DEBUG_BUILD &&
+        debug.log(
+          `Starting a new trace because strict trace continuation is enabled but one org ID is missing (incoming baggage: ${baggageOrgId}, Sentry client: ${clientOrgId})`,
+        );
       return false;
     }
   }

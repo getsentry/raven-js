@@ -1,6 +1,6 @@
 {
   "name": "@sentry-internal/bun-integration-tests",
-  "version": "11.15.0",
+  "version": "11.20.0",
   "license": "MIT",
   "engines": {
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
@@ -14,10 +14,11 @@
     "test:watch": "pnpm run test --watch"
   },
   "devDependencies": {
-    "@sentry-internal/node-integration-tests": "11.15.0",
-    "@sentry/bun": "11.15.0",
-    "@sentry/core": "11.15.0",
-    "@sentry/hono": "11.15.0",
+    "@sentry-internal/node-integration-tests": "11.20.0",
+    "@sentry/bun": "11.20.0",
+    "@sentry/conventions": "0.37.0",
+    "@sentry/core": "11.20.0",
+    "@sentry/hono": "11.20.0",
     "@types/mysql": "^2.15.27",
     "@types/pg": "^8.23.1",
     "bun-types": "^1.2.9",

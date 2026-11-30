@@ -4,16 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _getUpdatedSourceMapSettings, sentryAstro } from '../../src/integration';
 import type { SentryOptions } from '../../src/integration/types';
 
-const sentryVitePluginSpy = vi.fn(() => 'sentryVitePlugin');
+type CapturedSourcemapsOptions = {
+  deleteSourcemapsAfterUpload?: boolean;
+  sdkDeleteSourceMaps?: (environment?: string) => boolean | undefined;
+};
+
+let capturedSourcemapsOptions: CapturedSourcemapsOptions | undefined;
+
+const sentryVitePluginSpy = vi.fn((options: { sourcemaps?: CapturedSourcemapsOptions }) => {
+  capturedSourcemapsOptions = options.sourcemaps;
+  return 'sentryVitePlugin';
+});
 
 vi.mock('@sentry/bundler-plugins/vite', () => ({
-  // @ts-expect-error - just mocking around
-  sentryVitePlugin: vi.fn(args => sentryVitePluginSpy(args)),
+  sentryVitePlugin: vi.fn((args: { sourcemaps?: CapturedSourcemapsOptions }) => sentryVitePluginSpy(args)),
 }));
 
 // Without a configured name, the real resolver falls back to the git revision of this checkout.
 const resolveReleaseName = vi.fn((name?: string) => name);
-vi.mock('@sentry/bundler-plugins/core', () => ({
+vi.mock('@sentry/bundler-plugins/core', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   resolveReleaseName: (name?: string) => resolveReleaseName(name),
 }));
 
@@ -89,7 +99,7 @@ describe('sentryAstro integration', () => {
     expect(integration.name).toBe('@sentry/astro');
   });
 
-  it('enables "hidden" source maps, adds filesToDeleteAfterUpload and adds the sentry vite plugin if an auth token is detected', async () => {
+  it('enables "hidden" source maps, asks for their deletion and adds the sentry vite plugin if an auth token is detected', async () => {
     const integration = sentryAstro({
       org: 'my-org',
       project: 'my-project',
@@ -107,7 +117,7 @@ describe('sentryAstro integration', () => {
         build: {
           sourcemap: 'hidden',
         },
-        plugins: ['sentryVitePlugin'],
+        plugins: [expect.objectContaining({ name: 'sentry-astro-vite-build-state' }), 'sentryVitePlugin'],
       },
     });
     expect(updateConfig).toHaveBeenCalledWith({
@@ -127,12 +137,7 @@ describe('sentryAstro integration', () => {
         bundleSizeOptimizations: {},
         sourcemaps: {
           assets: ['out/**/*', 'out/**/.prerender/**/*'],
-          filesToDeleteAfterUpload: [
-            './dist/**/client/**/*.map',
-            './dist/**/server/**/*.map',
-            './dist/**/_astro/**/*.map',
-            './dist/**/.prerender/**/*.map',
-          ],
+          sdkDeleteSourceMaps: expect.any(Function),
         },
         _metaOptions: {
           telemetry: {
@@ -163,12 +168,7 @@ describe('sentryAstro integration', () => {
         bundleSizeOptimizations: {},
         sourcemaps: {
           assets: ['dist/**/*', 'dist/**/.prerender/**/*'],
-          filesToDeleteAfterUpload: [
-            './dist/**/client/**/*.map',
-            './dist/**/server/**/*.map',
-            './dist/**/_astro/**/*.map',
-            './dist/**/.prerender/**/*.map',
-          ],
+          sdkDeleteSourceMaps: expect.any(Function),
         },
         _metaOptions: {
           telemetry: {
@@ -207,12 +207,7 @@ describe('sentryAstro integration', () => {
         bundleSizeOptimizations: {},
         sourcemaps: {
           assets: ['{.vercel,dist}/**/*', '{.vercel,dist}/**/.prerender/**/*'],
-          filesToDeleteAfterUpload: [
-            './dist/**/client/**/*.map',
-            './dist/**/server/**/*.map',
-            './dist/**/_astro/**/*.map',
-            './dist/**/.prerender/**/*.map',
-          ],
+          sdkDeleteSourceMaps: expect.any(Function),
         },
         _metaOptions: {
           telemetry: {
@@ -251,12 +246,7 @@ describe('sentryAstro integration', () => {
         bundleSizeOptimizations: {},
         sourcemaps: {
           assets: ['dist/server/**/*, dist/client/**/*'],
-          filesToDeleteAfterUpload: [
-            './dist/**/client/**/*.map',
-            './dist/**/server/**/*.map',
-            './dist/**/_astro/**/*.map',
-            './dist/**/.prerender/**/*.map',
-          ],
+          sdkDeleteSourceMaps: expect.any(Function),
         },
         _metaOptions: {
           telemetry: {
@@ -267,7 +257,7 @@ describe('sentryAstro integration', () => {
     );
   });
 
-  it('prefers user-specified filesToDeleteAfterUpload over the default values', async () => {
+  it('lets user-specified filesToDeleteAfterUpload replace the SDK deletion', async () => {
     const integration = sentryAstro({
       org: 'my-org',
       project: 'my-project',
@@ -289,9 +279,193 @@ describe('sentryAstro integration', () => {
       expect.objectContaining({
         sourcemaps: expect.objectContaining({
           filesToDeleteAfterUpload: ['./custom/path/**/*'],
+          sdkDeleteSourceMaps: undefined,
         }),
       }),
     );
+  });
+
+  describe('deleteSourcemapsAfterUpload', () => {
+    async function runSetup(options: SentryOptions, astroConfig: Partial<AstroConfig> = {}): Promise<void> {
+      const integration = sentryAstro({ org: 'my-org', project: 'my-project', ...options });
+      // @ts-expect-error - the hook exists, and we only need to pass what we actually use
+      await integration.hooks['astro:config:setup']({
+        ...baseConfigHookObject,
+        updateConfig,
+        injectScript,
+        config: astroConfig as AstroConfig,
+      });
+    }
+
+    function expectSourcemapsOptions({ sdkDeleteSourceMaps, ...sourcemaps }: Record<string, unknown>): void {
+      expect(sentryVitePluginSpy).toHaveBeenCalledTimes(1);
+      expect(sentryVitePluginSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sourcemaps: expect.objectContaining(sourcemaps) }),
+      );
+      expect(capturedSourcemapsOptions?.sdkDeleteSourceMaps?.()).toBe(sdkDeleteSourceMaps);
+    }
+
+    // The bundler plugin calls `sdkDeleteSourceMaps` in its `config` hook, after the build state
+    // plugin ran.
+    function runBuildStatePlugin(viteConfig: { build?: { outDir?: string } }): void {
+      const plugin = updateConfig.mock.calls
+        .flatMap(([astroConfigUpdate]) => astroConfigUpdate.vite?.plugins ?? [])
+        .find(plugin => plugin?.name === 'sentry-astro-vite-build-state');
+      plugin.config(viteConfig);
+    }
+
+    // Like the bundler plugin, the user's `deleteSourcemapsAfterUpload` wins over the SDK's value.
+    function expectDeleteOption(value: boolean | undefined): void {
+      expect(sentryVitePluginSpy).toHaveBeenCalledTimes(1);
+      const { deleteSourcemapsAfterUpload, sdkDeleteSourceMaps } = capturedSourcemapsOptions ?? {};
+      expect(deleteSourcemapsAfterUpload ?? sdkDeleteSourceMaps?.()).toBe(value);
+    }
+
+    it('is `true` when the SDK enabled the source maps', async () => {
+      await runSetup({});
+      runBuildStatePlugin({ build: { outDir: 'dist/' } });
+      expectDeleteOption(true);
+    });
+
+    // Older Cloudflare adapters write the Worker there, and wrangler reads its maps.
+    it.each(['dist/_worker.js/', '/path/to/project/dist/_worker.js', 'C:\\project\\dist\\_worker.js\\'])(
+      'is not set for a build into `%s`',
+      async outDir => {
+        await runSetup({});
+        runBuildStatePlugin({ build: { outDir } });
+        expectDeleteOption(undefined);
+
+        runBuildStatePlugin({ build: { outDir: 'dist/' } });
+        expectDeleteOption(true);
+      },
+    );
+
+    it('passes a user-set `true` through, but asks for no SDK deletion of a Cloudflare `_worker.js` build', async () => {
+      await runSetup({ sourcemaps: { deleteSourcemapsAfterUpload: true } });
+      runBuildStatePlugin({ build: { outDir: 'dist/_worker.js/' } });
+      expect(capturedSourcemapsOptions?.deleteSourcemapsAfterUpload).toBe(true);
+      expect(capturedSourcemapsOptions?.sdkDeleteSourceMaps?.()).toBeUndefined();
+    });
+
+    it.each(['hidden', true] as const)('is not set when the user set `vite.build.sourcemap: %s`', async sourcemap => {
+      await runSetup({}, { vite: { build: { sourcemap } } });
+      expectDeleteOption(undefined);
+    });
+
+    it.each([
+      [true, undefined],
+      [false, undefined],
+      [true, 'hidden'],
+      [false, 'hidden'],
+    ] as const)('passes a user-set `%s` through when `vite.build.sourcemap` is `%s`', async (value, sourcemap) => {
+      await runSetup({ sourcemaps: { deleteSourcemapsAfterUpload: value } }, { vite: { build: { sourcemap } } });
+      expectDeleteOption(value);
+    });
+
+    it('is not set when the user set `filesToDeleteAfterUpload`', async () => {
+      await runSetup({ sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] } });
+      expectDeleteOption(undefined);
+    });
+
+    it('passes a user-set `true` through, but asks for no SDK deletion with a user glob', async () => {
+      await runSetup({
+        sourcemaps: { deleteSourcemapsAfterUpload: true, filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+      });
+      expectSourcemapsOptions({ deleteSourcemapsAfterUpload: true, sdkDeleteSourceMaps: undefined });
+      expect(capturedSourcemapsOptions?.sdkDeleteSourceMaps).toBeUndefined();
+    });
+
+    // Then the plugin removes all of these maps, also those of chunks outside the user's
+    // `assets` or `ignore`.
+    it('asks for SDK deletion when the user narrowed the upload', async () => {
+      await runSetup({ sourcemaps: { assets: ['./dist/client/**/*'], ignore: ['**/vendor/**'] } });
+      expectSourcemapsOptions({
+        assets: ['./dist/client/**/*'],
+        ignore: ['**/vendor/**'],
+        sdkDeleteSourceMaps: true,
+      });
+    });
+
+    // The output setting overrides `vite.build.sourcemap`, so these maps are the user's.
+    it.each([
+      { rollupOptions: { output: { sourcemap: true } } },
+      { rollupOptions: { output: [{}, { sourcemap: 'hidden' }] } },
+      { rolldownOptions: { output: { sourcemap: false } } },
+    ] as const)('leaves the source maps to the user with the output options %j', async build => {
+      await runSetup({}, { vite: { build } } as Partial<AstroConfig>);
+      expectViteSourceMapSetting(undefined);
+      expectSourcemapsOptions({ sdkDeleteSourceMaps: undefined });
+    });
+
+    // Astro copies the top-level setting into the `client` environment.
+    it('asks for SDK deletion of the `client` environment', async () => {
+      await runSetup({});
+      runBuildStatePlugin({ build: { outDir: 'dist/' } });
+      expect(capturedSourcemapsOptions?.sdkDeleteSourceMaps?.('client')).toBe(true);
+    });
+
+    it('asks for no SDK deletion of an environment the user set', async () => {
+      await runSetup({}, {
+        vite: { environments: { client: { build: { sourcemap: true } } } },
+      } as Partial<AstroConfig>);
+      runBuildStatePlugin({ build: { outDir: 'dist/' } });
+      expect(capturedSourcemapsOptions?.sdkDeleteSourceMaps?.('client')).toBeUndefined();
+      expectSourcemapsOptions({ sdkDeleteSourceMaps: true });
+    });
+
+    it.each(['hidden', true, false] as const)(
+      'asks for no SDK deletion when the user set `vite.build.sourcemap: %s`',
+      async sourcemap => {
+        await runSetup({}, { vite: { build: { sourcemap } } });
+        expectSourcemapsOptions({ sdkDeleteSourceMaps: undefined });
+      },
+    );
+
+    // The maps are removed in this mode too, after the plugin stamps the debug IDs.
+    it("is `true` with `disable: 'disable-upload'`", async () => {
+      await runSetup({ sourcemaps: { disable: 'disable-upload' } });
+      expectSourcemapsOptions({ disable: 'disable-upload', sdkDeleteSourceMaps: true });
+    });
+
+    function expectViteSourceMapSetting(sourcemap: 'hidden' | undefined): void {
+      const viteConfigUpdate = updateConfig.mock.calls
+        .map(([astroConfigUpdate]) => astroConfigUpdate.vite)
+        .find(vite =>
+          vite?.plugins?.some((plugin: { name?: string }) => plugin?.name === 'sentry-astro-vite-build-state'),
+        );
+      expect(viteConfigUpdate?.build?.sourcemap).toBe(sourcemap);
+    }
+
+    it.each([{ upload: false }, { injectDebugIds: false }])(
+      'adds the plugin, turns no source maps on and asks for no deletion with %j',
+      async sourcemaps => {
+        await runSetup({ sourcemaps });
+        expectSourcemapsOptions({ ...sourcemaps, sdkDeleteSourceMaps: undefined });
+        expectViteSourceMapSetting(undefined);
+      },
+    );
+
+    // The bundler plugin must only see the `deleteSourcemapsAfterUpload` the user set, because it
+    // warns when both options are set.
+    it.each([
+      [{ delete: true }, 'hidden', undefined],
+      [{ delete: false }, 'hidden', undefined],
+      [{ upload: false, delete: false }, 'hidden', undefined],
+      [{ upload: false, delete: true }, undefined, undefined],
+      [{ injectDebugIds: false, delete: false }, undefined, undefined],
+      [{ delete: false, deleteSourcemapsAfterUpload: true }, 'hidden', true],
+    ] as const)('with %j it sets the source map setting to %s', async (sourcemaps, setting, deleteAfterUpload) => {
+      await runSetup({ sourcemaps });
+      expectSourcemapsOptions({ ...sourcemaps, sdkDeleteSourceMaps: undefined });
+      expect(capturedSourcemapsOptions?.deleteSourcemapsAfterUpload).toBe(deleteAfterUpload);
+      expectViteSourceMapSetting(setting);
+    });
+
+    it('enables hidden source maps when `upload: true` replaces `disable: true`', async () => {
+      await runSetup({ sourcemaps: { disable: true, upload: true } });
+      expectSourcemapsOptions({ sdkDeleteSourceMaps: true });
+      expectViteSourceMapSetting('hidden');
+    });
   });
 
   it('ignores the removed `sourceMapsUploadOptions` when computing the vite plugin options', async () => {
@@ -872,7 +1046,7 @@ describe('_getUpdatedSourceMapSettings', () => {
 
   beforeEach(() => {
     astroConfig = { vite: { build: {} } } as Omit<AstroConfig, 'vite'> & { vite: { build: { sourcemap?: any } } };
-    sentryOptions = {};
+    sentryOptions = { org: 'my-org', project: 'my-project' };
     logger = {
       info: vi.fn(),
       warn: vi.fn(),
@@ -901,11 +1075,57 @@ describe('_getUpdatedSourceMapSettings', () => {
     });
   });
 
+  it.each([
+    [{ rollupOptions: { output: { sourcemap: true } } }, 'enabled'],
+    [{ rolldownOptions: { output: [{ sourcemap: 'hidden' }, { sourcemap: false }] } }, 'enabled'],
+    [{ rollupOptions: { output: { sourcemap: false } } }, 'disabled'],
+  ] as const)('keeps the output options %j as a user setting', (build, expected) => {
+    astroConfig = { vite: { build } } as unknown as typeof astroConfig;
+    const result = _getUpdatedSourceMapSettings(astroConfig, sentryOptions, logger);
+    expect(result.previousUserSourceMapSetting).toBe(expected);
+    expect(result.updatedSourceMapSetting).toBeUndefined();
+  });
+
   it('should enable "hidden" source maps when unset', () => {
     astroConfig.vite.build.sourcemap = undefined;
     const result = _getUpdatedSourceMapSettings(astroConfig, sentryOptions, logger);
     expect(result.previousUserSourceMapSetting).toBe('unset');
     expect(result.updatedSourceMapSetting).toBe('hidden');
+  });
+
+  it.each([
+    [{ upload: false }, undefined],
+    [{ injectDebugIds: false }, undefined],
+    [{ delete: true }, 'hidden'],
+    [{ delete: false }, 'hidden'],
+    [{ upload: false, delete: false }, 'hidden'],
+    [{ upload: false, delete: true }, undefined],
+    [{ injectDebugIds: false, delete: false }, undefined],
+    [{ upload: true }, 'hidden'],
+    [{ disable: 'disable-upload' }, 'hidden'],
+  ] as const)('with unset source maps and %j it returns %s', (sourcemaps, expected) => {
+    const result = _getUpdatedSourceMapSettings(astroConfig, { ...sentryOptions, sourcemaps }, logger);
+    expect(result.previousUserSourceMapSetting).toBe('unset');
+    expect(result.updatedSourceMapSetting).toBe(expected);
+  });
+
+  it.each<[SentryOptions, 'hidden' | undefined]>([
+    [{ project: 'my-project' }, undefined],
+    [{ org: 'my-org' }, undefined],
+    [{ project: 'my-project', authToken: 'sntrys_token' }, 'hidden'],
+    [{ org: 'my-org', project: ['my-project'] }, 'hidden'],
+    [{ project: 'my-project', sourcemaps: { delete: false } }, 'hidden'],
+    [{ project: 'my-project', sourcemaps: { disable: 'disable-upload' } }, 'hidden'],
+  ])('with unset source maps and the options %j it returns %s', (options, expected) => {
+    const result = _getUpdatedSourceMapSettings(astroConfig, options, logger);
+    expect(result.updatedSourceMapSetting).toBe(expected);
+  });
+
+  it('returns undefined for unset source maps without an auth token', () => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', '');
+    const result = _getUpdatedSourceMapSettings(astroConfig, sentryOptions, logger);
+    vi.unstubAllEnvs();
+    expect(result.updatedSourceMapSetting).toBeUndefined();
   });
 
   it('should log warnings and messages when debug is enabled', () => {

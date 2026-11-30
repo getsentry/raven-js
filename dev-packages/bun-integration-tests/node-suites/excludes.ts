@@ -21,6 +21,7 @@ const NODE_ONLY = [
 // so the `@sentry/bun` project runs these suites, except the ones in `SENTRY_BUN_EXCLUDE`.
 const NO_HTTP_SERVER_SPANS = [
   'suites/sessions/**',
+  'suites/tracing/envelope-header/incoming-trace-without-dsc/test.ts',
   'suites/tracing/envelope-header/sampleRate-propagation/test.ts',
   'suites/tracing/httpIntegration-streamed/test.ts',
   'suites/tracing/httpIntegration/test.ts',
@@ -81,6 +82,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/anthropic/v0.129/test.ts',
   'suites/tracing/anthropic/v1/test.ts',
   'suites/tracing/apollo-graphql/**',
+  'suites/tracing/clickhouse/test.ts',
   'suites/tracing/dataloader/test.ts',
   'suites/tracing/fastify/test.ts',
   'suites/tracing/genericPool-v2/test.ts',
@@ -88,7 +90,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/is-localhost/test.ts',
   'suites/tracing/google-genai-v2/test.ts',
   'suites/tracing/google-genai-v3/test.ts',
-  'suites/tracing/google-genai/test.ts',
+  'suites/tracing/google-genai/**',
   'suites/tracing/groq/test.ts',
   'suites/tracing/hapi/test.ts',
   'suites/tracing/ioredis-dc/test.ts',
@@ -123,7 +125,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/openai/v7/test.ts',
   'suites/tracing/orchestrion-lazy-registration/test.ts',
   'suites/tracing/pi-ai/test.ts',
-  'suites/tracing/pi-durable/test.ts',
+  'suites/tracing/pi-durable/**',
   'suites/tracing/postgres/test.ts',
   'suites/tracing/postgresjs/test.ts',
   'suites/tracing/prisma-orm-v5/test.ts',
@@ -133,6 +135,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/redis-cache/test.ts',
   'suites/tracing/redis-dc/test.ts',
   'suites/tracing/redis/test.ts',
+  'suites/tracing/tanstack-ai/test.ts',
   'suites/tracing/tedious/test.ts',
   'suites/tracing/together-ai/test.ts',
   'suites/tracing/together-ai/v1/test.ts',
@@ -144,31 +147,12 @@ export const NO_AUTO_INSTRUMENTATION = [
 // `new`, and the top-level frame of a CommonJS module is `<anonymous>`, not `Object.?`.
 const BUN_STACK_FRAMES_DIFFER = ['suites/contextLines/filename-with-spaces/test.ts'];
 
-// The CJS and ESM cases need Express to capture the route error, which `bun run` does not
-// instrument. A bundled app does not help: it has no `require.cache`, and the isolated packages
-// are inlined, so the module versions do not match.
-const MODULES_NEED_UNBUNDLED_EXPRESS = ['suites/modules/test.ts'];
-
 // The scenario configures `nativeNodeFetchIntegration`, which `@sentry/bun` does not export.
 const NO_NATIVE_NODE_FETCH_INTEGRATION = [
   'suites/tracing/http-client-spans/fetch-forward-request-hook/test.ts',
   'suites/tracing/http-client-spans/fetch-headers-to-span-attributes/test.ts',
   'suites/tracing/requests/fetch-no-trace-propagation/test.ts',
   'suites/tracing/requests/fetch-no-tracing-no-spans/test.ts',
-];
-
-// The `fetchIntegration` of `@sentry/bun` comes from `@sentry/core`. Its spans, breadcrumbs and
-// `sentry-trace` headers differ from the ones `@sentry/node` creates, for example the span origin
-// is `auto.http.fetch`, not `auto.http.node_fetch`, and the spans have no `url.path`, so
-// `ignoreSpans` cannot match them on it.
-const FETCH_INTEGRATION_DIFFERS = [
-  'suites/tracing/double-baggage/spans-parent/test.ts',
-  'suites/tracing/http-client-spans/fetch-basic/test.ts',
-  'suites/tracing/http-client-spans/fetch-error/test.ts',
-  'suites/tracing/http-client-spans/fetch-strip-query/test.ts',
-  'suites/tracing/ignoreSpans/continued-trace-http-client/test.ts',
-  'suites/tracing/requests/fetch-breadcrumbs/test.ts',
-  'suites/tracing/requests/fetch-sampled-no-active-span/test.ts',
 ];
 
 // `@sentry/bun` creates `http.server` spans with `bunHttpServerIntegration`, not `httpIntegration`.
@@ -201,7 +185,6 @@ export const NODE_SUITES_EXCLUDE = [
   ...NODE_ONLY,
   ...NO_AUTO_INSTRUMENTATION,
   ...BUN_STACK_FRAMES_DIFFER,
-  ...MODULES_NEED_UNBUNDLED_EXPRESS,
 ];
 
 // Excluded only in the `node-suites` project, which runs the suites with `@sentry/node`.
@@ -213,17 +196,22 @@ export const SENTRY_NODE_EXCLUDE = [...NO_HTTP_SERVER_SPANS, ...NO_FETCH_INSTRUM
 // servers without those.
 const BUN_DROPS_PIPELINED_REQUESTS = ['suites/tunnel/hardening/test.ts'];
 
-// Before Bun 1.4, `require('../package.json')` in an ES module of `proxy` fails with `Cannot find
-// module '../package.json' from ''` when `alias-sentry-bun.ts` wraps `Module._resolveFilename`.
 // Excluded in `node-suites-sentry-bun` only before Bun 1.4.
-export const SENTRY_BUN_BEFORE_1_4_EXCLUDE = ['suites/proxy/test.ts'];
+// - `proxy`: `require('../package.json')` in an ES module fails with `Cannot find module
+//   '../package.json' from ''` when `alias-sentry-bun.ts` wraps `Module._resolveFilename`.
+// - The other two make an outgoing `node:http` request, which gets no `sentry-trace` or `baggage`
+//   header before Bun 1.4 (see `BUN_1_3_NO_HTTP_CLIENT_CHANNEL`).
+export const SENTRY_BUN_BEFORE_1_4_EXCLUDE = [
+  'suites/proxy/test.ts',
+  'suites/tracing/double-baggage/spans-parent/test.ts',
+  'suites/tracing/ignoreSpans/continued-trace-http-client/test.ts',
+];
 
 export const SENTRY_BUN_EXCLUDE = [
   ...BUN_DROPS_PIPELINED_REQUESTS,
   ...HTTP_SERVER_SPANS_DIFFER,
   ...NO_EXPRESS_INSTRUMENTATION,
   ...NO_NATIVE_NODE_FETCH_INTEGRATION,
-  ...FETCH_INTEGRATION_DIFFERS,
 ];
 
 // The build project (`node-suites-bun-build`) runs the suites of `NO_AUTO_INSTRUMENTATION` with the

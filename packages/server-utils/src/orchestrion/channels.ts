@@ -1,6 +1,7 @@
 import { amqplibChannels } from './config/amqplib';
 import { anthropicAiChannels } from './config/anthropic-ai';
 import { awsSdkChannels } from './config/aws-sdk';
+import { clickhouseChannels } from './config/clickhouse';
 import { cronChannels } from './config/cron';
 import { dataloaderChannels } from './config/dataloader';
 import { expressChannels } from './config/express';
@@ -37,6 +38,7 @@ import { postgresJsChannels } from './config/postgres';
 import { prismaChannels } from './config/prisma';
 import { redisChannels } from './config/redis';
 import { remixChannels } from './config/remix';
+import { tanstackAiChannels } from './config/tanstack-ai';
 import { tediousChannels } from './config/tedious';
 import { togetherAiChannels } from './config/together-ai';
 import { typesafeChannels } from './config/typesafe';
@@ -62,6 +64,7 @@ export const CHANNELS = {
   ...amqplibChannels,
   ...anthropicAiChannels,
   ...awsSdkChannels,
+  ...clickhouseChannels,
   ...cronChannels,
   ...dataloaderChannels,
   ...expressChannels,
@@ -98,6 +101,7 @@ export const CHANNELS = {
   ...prismaChannels,
   ...redisChannels,
   ...remixChannels,
+  ...tanstackAiChannels,
   ...tediousChannels,
   ...togetherAiChannels,
   ...typesafeChannels,

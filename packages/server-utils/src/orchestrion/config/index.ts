@@ -5,6 +5,7 @@ import { uniq } from '@sentry/core';
 import { awsSdkConfig } from './aws-sdk';
 import { amqplibConfig } from './amqplib';
 import { anthropicAiConfig } from './anthropic-ai';
+import { clickhouseConfig } from './clickhouse';
 import { cronConfig } from './cron';
 import { dataloaderConfig } from './dataloader';
 import { expressConfig } from './express';
@@ -44,6 +45,7 @@ import { prismaConfig } from './prisma';
 import { redisConfig } from './redis';
 import { remixConfig } from './remix';
 import { remixV3Config } from './remix-v3';
+import { tanstackAiConfig } from './tanstack-ai';
 import { tediousConfig } from './tedious';
 import { togetherAiConfig } from './together-ai';
 import { typesafeConfig } from './typesafe';
@@ -68,6 +70,7 @@ export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
   ...amqplibConfig,
   ...anthropicAiConfig,
   ...awsSdkConfig,
+  ...clickhouseConfig,
   ...cronConfig,
   ...dataloaderConfig,
   ...expressConfig,
@@ -107,6 +110,7 @@ export const SENTRY_INSTRUMENTATIONS: InstrumentationConfig[] = [
   ...redisConfig,
   ...remixConfig,
   ...remixV3Config,
+  ...tanstackAiConfig,
   ...tediousConfig,
   ...togetherAiConfig,
   ...typesafeConfig,

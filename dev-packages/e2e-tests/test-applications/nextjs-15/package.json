@@ -20,7 +20,7 @@
     "@types/react": "18.0.26",
     "@types/react-dom": "18.0.9",
     "ai": "^3.0.0",
-    "next": "15.5.24",
+    "next": "15.5.29",
     "react": "latest",
     "react-dom": "latest",
     "typescript": "^5.8.2",
@@ -29,7 +29,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
-    "@sentry/conventions": "0.33.0"
+    "@sentry/conventions": "0.37.0"
   },
   "sentryTest": {
     "optionalVariants": [
@@ -52,7 +52,8 @@
       {
         "build-command": "pnpm install",
         "label": "nextjs-15 (development)",
-        "assert-command": "pnpm test:dev"
+        "assert-command": "pnpm test:dev",
+        "test-shards": 2
       },
       {
         "build-command": "E2E_RELEASE_NOT_INJECTED=1 pnpm test:build",

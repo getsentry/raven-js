@@ -1,13 +1,15 @@
 import type { Client } from '../client';
 import { DEBUG_BUILD } from '../debug-build';
 import { defineIntegration } from '../integration';
-import { _INTERNAL_flushMetricsBuffer } from '../metrics/internal';
+import { flushMetricsBuffer } from '../metrics/internal';
 import { count } from '../metrics/public-api';
 import { Scope } from '../scope';
 import type { Integration, IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
+import { fingerprintFunction } from '../utils/fingerprintFunction';
 import { fnv1a32 } from '../utils/hash';
 import { isPlainObject } from '../utils/is';
+import { isBrowser } from '../utils/isBrowser';
 import { safeUnref } from '../utils/timer';
 
 const _experimentalReportSdkConfigIntegration = (() => ({
@@ -38,7 +40,7 @@ const _experimentalReportSdkConfigIntegration = (() => ({
     client.on('flush', () => {
       report();
       // Capturing can register the metrics flusher too late for this flush, or after an existing flusher.
-      _INTERNAL_flushMetricsBuffer(client);
+      flushMetricsBuffer(client);
     });
   },
 })) satisfies IntegrationFn;
@@ -54,12 +56,17 @@ export const experimentalReportSdkConfigIntegration = defineIntegration(_experim
 // and unsupported values with fingerprints before hashing the config.
 function serialize(value: unknown, ancestors = new Set<object>()): unknown {
   if (typeof value === 'function') {
-    return `[Function:${fnv1a32(Function.prototype.toString.call(value))}]`;
+    return `[Function:${fingerprintFunction(value as (...args: never[]) => unknown)}]`;
   }
 
-  // initialScope extras can contain bigints or symbols; JSON throws on bigints and omits symbols.
+  // JSON throws on bigints and omits symbols.
   if (typeof value === 'bigint' || typeof value === 'symbol') {
     return `[${typeof value}:${fnv1a32(String(value))}]`;
+  }
+
+  // JSON turns these into null, which would make them look like an explicit null.
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return `[${value}]`;
   }
 
   // Pass through primitives and null unchanged.
@@ -94,35 +101,55 @@ function serialize(value: unknown, ancestors = new Set<object>()): unknown {
   return result;
 }
 
-// Integrations are reported at the top level; serverName would split configurations by host.
-const EXCLUDED_OPTIONS = new Set(['integrations', 'serverName']);
+// Integrations hold the SDK defaults by the time the client has them; serverName would split configurations by host.
+const EXCLUDED_OPTIONS = new Set(['dist', 'dsn', 'environment', 'integrations', 'release', 'serverName']);
 
 function buildConfigAttributes(client: Client): Record<string, string> {
-  const { sdk, optionsSetByUser = [] } = client.getSdkMetadata() || {};
+  const {
+    sdk,
+    optionsSetByUser = [],
+    integrationsSetByUser,
+    removedDefaultIntegrations,
+  } = client.getSdkMetadata() || {};
   const clientOptions = client.getOptions();
-  const { release, environment, dist } = clientOptions;
-  const runtime = 'runtime' in clientOptions ? clientOptions.runtime : undefined;
+  // Server clients set their runtime as an option; browser clients have none.
+  const runtime = 'runtime' in clientOptions ? clientOptions.runtime : isBrowser() ? { name: 'browser' } : undefined;
 
   // Only what the user passed, so SDK defaults never show up as config.
   const options: Record<string, unknown> = Object.fromEntries(
     Object.entries(clientOptions).filter(([key]) => optionsSetByUser.includes(key) && !EXCLUDED_OPTIONS.has(key)),
   );
 
+  if (integrationsSetByUser) {
+    options.integrations = integrationsSetByUser.map(name => {
+      const integration: (Integration & { isDefaultInstance?: true }) | undefined = client.getIntegrationByName(name);
+      // A default instance kept by an `integrations` function got its options from the SDK, not the user.
+      return describeIntegration(
+        name,
+        integration?.isDefaultInstance ? undefined : integration?._options,
+        integration?._libraryOptions,
+      );
+    });
+  }
+
+  if (isPlainObject(options.initialScope)) {
+    options.initialScope = describeShape(options.initialScope);
+  }
+
   if (Array.isArray(options.defaultIntegrations)) {
-    options.defaultIntegrations = options.defaultIntegrations.map((integration: Integration) => ({
-      name: integration.name,
-    }));
+    // `getIntegrationsToSetup` flags these as default instances, but the user passed them.
+    options.defaultIntegrations = options.defaultIntegrations.map((integration: Integration) =>
+      describeIntegration(integration.name, integration._options, integration._libraryOptions),
+    );
   }
 
   // The hash covers the whole payload, so a payload cached by its hash is never stale.
   const payload = JSON.stringify({
-    version: 2,
+    version: 4,
     sdk: serialize(sdk),
     runtime: serialize(runtime),
-    release,
-    environment,
-    dist,
-    integrations: client.getIntegrationNames().map(name => ({ name })),
+    // Not an init() option, so it stays out of `options`.
+    ...(removedDefaultIntegrations && { removed_default_integrations: removedDefaultIntegrations }),
     options: serialize(options),
   });
 
@@ -130,4 +157,69 @@ function buildConfigAttributes(client: Client): Record<string, string> {
     'sentry.sdk_config.hash': fnv1a32(payload),
     'sentry.sdk_config.payload': payload,
   };
+}
+
+/**
+ * Keeps the keys of nested plain objects and replaces every value with a placeholder.
+ * `initialScope` holds data such as the user's ID, which would make the hash unique per user.
+ */
+function describeShape(value: unknown, ancestors = new Set<object>()): unknown {
+  if (!isPlainObject(value) || ancestors.has(value)) {
+    return '[value]';
+  }
+
+  const nextAncestors = new Set(ancestors).add(value);
+
+  const shape: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    shape[key] = describeShape(value[key], nextAncestors);
+  }
+
+  return shape;
+}
+
+function describeIntegration(
+  name: string,
+  options: unknown,
+  libraryOptions: readonly string[] = [],
+): { name: string; options?: unknown } {
+  if (options === undefined) {
+    return { name };
+  }
+
+  if (!isPlainObject(options)) {
+    return { name, options: describeOptionValue(options) };
+  }
+
+  const keys = Object.keys(options);
+  // `fooIntegration()` and `fooIntegration({})` both mean no options were passed.
+  if (!keys.length) {
+    return { name };
+  }
+
+  const described: Record<string, unknown> = {};
+  for (const key of keys) {
+    const value = options[key];
+    described[key] = libraryOptions.includes(key) ? describeLibraryValue(value) : describeOptionValue(value);
+  }
+
+  return { name, options: described };
+}
+
+/**
+ * Library functions and objects change with the library build and the engine, not with the config, so only their kind
+ * is reported. Primitives are stable, so they are kept.
+ */
+function describeLibraryValue(value: unknown): unknown {
+  return typeof value === 'function' ? '[Function]' : redactObject(value);
+}
+
+// Options can hold live objects such as a router, a store or an SDK client, which carry URLs, app state or keys.
+// Arrays are kept, since lists like `levels` or `tracePropagationTargets` are configuration.
+function describeOptionValue(value: unknown): unknown {
+  return Array.isArray(value) ? value.map(redactObject) : redactObject(value);
+}
+
+function redactObject(value: unknown): unknown {
+  return value === null || typeof value !== 'object' || value instanceof RegExp ? value : '[Object]';
 }
