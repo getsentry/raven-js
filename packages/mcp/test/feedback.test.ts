@@ -124,6 +124,14 @@ describe('feedbackHint', () => {
     );
   });
 
+  it('names a custom recipient', () => {
+    mockClient();
+
+    expect(feedbackHint('If this keeps failing', { recipient: 'the Sentry MCP team' })).toBe(
+      'If this keeps failing, report it to the Sentry MCP team with `submit_feedback`.',
+    );
+  });
+
   it('returns an empty string when Sentry has no DSN', () => {
     mockClient({ dsn: '' });
 

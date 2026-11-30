@@ -60,12 +60,13 @@ export function shouldHintFeedback(failure: unknown): boolean {
 export function addErrorHints(
   server: Record<string, unknown>,
   feedbackToolName: string,
+  recipient: string | undefined,
   filter?: ErrorHintFilter,
 ): void {
   addRestoreMessageProcessor();
 
   const shouldHint = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
-  const hint = feedbackHint(HINT_CONDITION, { toolName: feedbackToolName, available: true });
+  const hint = feedbackHint(HINT_CONDITION, { toolName: feedbackToolName, recipient, available: true });
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
       wrapRegisteredTool(name, tool, hint, shouldHint);

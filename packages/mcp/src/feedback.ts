@@ -189,6 +189,10 @@ export interface FeedbackHintOptions {
    * Whether the agent can call the feedback tool. Defaults to `isFeedbackAvailable()`.
    */
   available?: boolean;
+  /**
+   * Who the agent reports to. Defaults to "this server's maintainers".
+   */
+  recipient?: string;
 }
 
 /**
@@ -204,7 +208,9 @@ export function feedbackHint(condition: string, options: FeedbackHintOptions = {
     return '';
   }
 
-  return `${condition}, report it to this server's maintainers with \`${options.toolName ?? DEFAULT_FEEDBACK_TOOL_NAME}\`.`;
+  const recipient = options.recipient ?? "this server's maintainers";
+
+  return `${condition}, report it to ${recipient} with \`${options.toolName ?? DEFAULT_FEEDBACK_TOOL_NAME}\`.`;
 }
 
 function isPlaceholder(text: string): boolean {

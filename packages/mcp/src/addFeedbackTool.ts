@@ -55,6 +55,10 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
    * Pass a function to choose per failure, or `false` to turn the hints off.
    */
   errorHints?: boolean | ErrorHintFilter;
+  /**
+   * Who the error hints tell the agent it reports to. Defaults to "this server's maintainers".
+   */
+  recipient?: string;
 }
 
 /**
@@ -104,6 +108,7 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     addErrorHints(
       mcpServer as Record<string, unknown>,
       name,
+      options.recipient,
       typeof options.errorHints === 'function' ? options.errorHints : undefined,
     );
   }

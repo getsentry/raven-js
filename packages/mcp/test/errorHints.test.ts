@@ -66,6 +66,23 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     }
   });
 
+  it('names the recipient and tool name given to addFeedbackTool', async () => {
+    const server = createServer(callbackKey);
+    addFeedbackTool(server, { name: 'submit_feedback_to_acme_team', recipient: 'the Acme team' });
+    server.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
+
+    await expect(server.call('failed')).resolves.toEqual({
+      isError: true,
+      content: [
+        { type: 'text', text: 'nope' },
+        {
+          type: 'text',
+          text: 'If this keeps failing, report it to the Acme team with `submit_feedback_to_acme_team`.',
+        },
+      ],
+    });
+  });
+
   it('leaves successful results alone', async () => {
     const server = createServer(callbackKey);
     addFeedbackTool(server);
