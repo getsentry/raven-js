@@ -11,8 +11,9 @@ const VERSION_RANGE = '>=8.0.0-rc.15 <9';
 export const PRISMA_ASYNC_TERMINALS = [
   'aggregate',
   'first',
-  // Added in rc.18. orchestrion's range check can't tell RC numbers apart, so on rc.15-rc.17 the missing method
-  // gets its constructor fallback: an own `firstOrThrow` that throws when called, as the missing method would.
+  // Added in rc.18. orchestrion's range check can't order RC numbers, so older RCs get its constructor fallback:
+  // every collection gains an own async `firstOrThrow` that rejects when called, and a custom collection's own
+  // `firstOrThrow` is wrapped as async. We only support the latest RC.
   'firstOrThrow',
   'create',
   'createAndCount',
