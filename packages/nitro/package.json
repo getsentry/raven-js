@@ -1,6 +1,6 @@
 {
   "name": "@sentry/nitro",
-  "version": "11.21.0",
+  "version": "11.22.0",
   "description": "Official Sentry SDK for Nitro",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/nitro",
@@ -40,15 +40,15 @@
     "nitro": ">=3.0.0-0 <4.0.0 || 3.0.260311-beta || 3.0.260415-beta || 3.0.260429-beta || 3.0.260522-beta || 3.0.260603-beta || 3.0.260610-beta || 3.0.260903-beta"
   },
   "dependencies": {
-    "@sentry/bundler-plugins": "11.21.0",
+    "@sentry/bundler-plugins": "11.22.0",
     "@sentry/conventions": "^0.37.0",
-    "@sentry/core": "11.21.0",
-    "@sentry/node": "11.21.0",
-    "@sentry/server-runtime-injection": "11.21.0",
-    "@sentry/server-utils": "11.21.0"
+    "@sentry/core": "11.22.0",
+    "@sentry/node": "11.22.0",
+    "@sentry/server-runtime-injection": "11.22.0",
+    "@sentry/server-utils": "11.22.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry-internal/rollup-utils": "11.22.0",
     "h3": "^2.0.1-rc.20",
     "nitro": "^3.0.260903-beta",
     "srvx": "^0.11.22"
