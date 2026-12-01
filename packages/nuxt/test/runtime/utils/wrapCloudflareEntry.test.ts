@@ -63,7 +63,7 @@ describe('wrapNitroCloudflareEntryWithSentry', () => {
     expect(cloudflareWorkers.getEnv()).toBeUndefined();
   });
 
-  it('does not set an `env` that reads from the `env` of `cloudflare:workers` as that `env`', () => {
+  it('lets a handler read a binding when it is called with the `env` of `cloudflare:workers`', () => {
     const handler = { fetch: (_event: unknown, env: { DB: string }) => env.DB };
     // `withSentry` passes a proxy of the `env` that the handler gets.
     const instrumentedWorkersEnv = new Proxy(cloudflareWorkers.env, {});
