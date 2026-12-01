@@ -4,11 +4,20 @@ import {
   _INTERNAL_CACHE_ORIGIN_META_TAG_NAME,
   _INTERNAL_RENDER_START_META_TAG_NAME,
   extractTraceparentData,
+  GLOBAL_OBJ,
   timestampInSeconds,
 } from '@sentry/core';
 import { _INTERNAL_getRenderStart } from '@sentry/core/server';
 import { SentryPropagator } from '@sentry/opentelemetry';
 import { isPrerenderContext, markPrerendersOnTracerProvider } from './prerenderContext';
+
+const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryDeterministicPrerenders?: string };
+
+function hasDeterministicPrerenders(): boolean {
+  return (
+    (process.env._sentryDeterministicPrerenders || globalWithInjectedValues._sentryDeterministicPrerenders) === 'true'
+  );
+}
 
 /**
  * A `SentryPropagator` that does not hand out the trace meta tags of a document while Next.js
@@ -19,8 +28,8 @@ import { isPrerenderContext, markPrerendersOnTracerProvider } from './prerenderC
  *
  * Both values change with every prerender, and a platform such as Vercel bills an ISR regeneration only
  * if its output changed. So the shell only gets them when the client can link the prerender, which is
- * when the prerender is sampled. Otherwise it gets an empty `sentry-cache-origin` tag, which still
- * marks the pageload as served from a prerender.
+ * when the prerender is sampled and the `deterministicPrerenders` build option is off. Otherwise it gets
+ * an empty `sentry-cache-origin` tag, which still marks the pageload as served from a prerender.
  *
  * The SDK registers it when it sets up OpenTelemetry. An app that sets up OpenTelemetry itself
  * registers it in place of `SentryPropagator` and calls `markPrerendersOnTracerProvider` with its
@@ -43,7 +52,7 @@ export class NextSentryPropagator extends SentryPropagator {
       return;
     }
 
-    if (!extractTraceparentData(sentryTrace)?.parentSampled) {
+    if (hasDeterministicPrerenders() || !extractTraceparentData(sentryTrace)?.parentSampled) {
       setter.set(carrier, _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, '');
     } else {
       setter.set(carrier, _INTERNAL_CACHE_ORIGIN_META_TAG_NAME, sentryTrace);

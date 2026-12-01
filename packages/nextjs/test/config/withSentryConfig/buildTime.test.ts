@@ -58,6 +58,26 @@ describe('setUpBuildTimeVariables', () => {
     });
   });
 
+  describe('_sentryDeterministicPrerenders', () => {
+    it('is set to "true" with `deterministicPrerenders`', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, { deterministicPrerenders: true }, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({ env: expect.objectContaining({ _sentryDeterministicPrerenders: 'true' }) });
+    });
+
+    it('is left unset by default', () => {
+      const nextConfig = {};
+
+      setUpBuildTimeVariables(nextConfig, {}, undefined, makeProject(['app/page.tsx']));
+
+      expect(nextConfig).toEqual({
+        env: expect.not.objectContaining({ _sentryDeterministicPrerenders: expect.anything() }),
+      });
+    });
+  });
+
   describe('_sentryRelease', () => {
     it('is set by default', () => {
       const nextConfig = {};

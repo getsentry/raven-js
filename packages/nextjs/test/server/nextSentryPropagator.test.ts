@@ -1,5 +1,5 @@
 import { context, propagation, trace } from '@opentelemetry/api';
-import { getCurrentScope, setCurrentClient, startSpan } from '@sentry/core';
+import { getCurrentScope, GLOBAL_OBJ, setCurrentClient, startSpan } from '@sentry/core';
 import { NodeClient, getDefaultIntegrations } from '@sentry/node';
 import { SentryPropagator, SentryTracerProvider } from '@sentry/opentelemetry';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +65,9 @@ describe('NextSentryPropagator', () => {
     context.disable();
     propagation.disable();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    delete (GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryDeterministicPrerenders?: string })
+      ._sentryDeterministicPrerenders;
   });
 
   it('replaces the registered global propagator', () => {
@@ -133,6 +136,29 @@ describe('NextSentryPropagator', () => {
       span.end();
     });
   });
+
+  it.each([
+    ['the env variable', () => vi.stubEnv('_sentryDeterministicPrerenders', 'true')],
+    [
+      'the injected global',
+      () => {
+        (GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryDeterministicPrerenders?: string })._sentryDeterministicPrerenders =
+          'true';
+      },
+    ],
+  ])(
+    'hands out only an empty cache origin for a sampled prerender with `deterministicPrerenders` from %s',
+    (_, enable) => {
+      enable();
+
+      trace.getTracer('next.js').startActiveSpan('prerender route (app) /[id]', PRERENDER_SPAN_OPTIONS, span => {
+        expect(span.isRecording()).toBe(true);
+        expect(inject()).toEqual({ 'sentry-cache-origin': '' });
+        expect(injectHeaders()['sentry-trace']).toBe(`${span.spanContext().traceId}-${span.spanContext().spanId}-1`);
+        span.end();
+      });
+    },
+  );
 
   it('recognizes a prerender span that was started inactive and activated by the caller', () => {
     const span = trace.getTracer('next.js').startSpan('prerender route (app) /[id]', PRERENDER_SPAN_OPTIONS);

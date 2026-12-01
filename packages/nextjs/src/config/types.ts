@@ -408,6 +408,19 @@ export type SentryBuildOptions = Omit<
   useRunAfterProductionCompileHook?: boolean;
 
   /**
+   * Keeps the HTML of a prerendered page identical between regenerations whose content did not change, so that a
+   * platform which bills ISR writes by changed output, such as Vercel, does not bill for them.
+   *
+   * By default, a page that a sampled request prerenders carries the trace and the start time of that prerender. The
+   * pageload of a visitor links the trace and reports the age of the page as `page.server_rendering.age`. With this
+   * option, prerendered pages carry neither, so their pageloads have no such link and no age. They are still marked
+   * with `page.server_rendering.type`.
+   *
+   * @default false
+   */
+  deterministicPrerenders?: boolean;
+
+  /**
    * Contains a set of experimental flags that might change in future releases. These flags enable
    * features that are still in development and may be modified, renamed, or removed without notice.
    * Use with caution in production environments.
