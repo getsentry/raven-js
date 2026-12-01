@@ -4,10 +4,10 @@ import { defineIntegration, dirname, join } from '@sentry/core';
 import { collectInstalledModules } from '@sentry/server-utils';
 
 /** Reads only with granted permission, so it never prompts. */
-function readFile(path?: string): string | undefined {
+function readFile(path: string): string | undefined {
   try {
     if (Deno.permissions.querySync({ name: 'read', path }).state === 'granted') {
-      return path ? Deno.readTextFileSync(path) : Deno.cwd();
+      return Deno.readTextFileSync(path);
     }
   } catch {
     // not readable
@@ -42,9 +42,9 @@ function getDenoLockModules(startDir: string): Record<string, string> {
 
 function collectModules(): Record<string, string> {
   const entryPath = Deno.mainModule.startsWith('file:') ? fileURLToPath(Deno.mainModule) : undefined;
-  const cwd = readFile();
+  const cwd = Deno.cwd();
   const modules = collectInstalledModules({ readFile, entryPath, cwd });
-  const startDir = (entryPath ? dirname(entryPath.replace(/\\/g, '/')) : cwd?.replace(/\\/g, '/')) || '.';
+  const startDir = (entryPath ? dirname(entryPath.replace(/\\/g, '/')) : cwd.replace(/\\/g, '/')) || '.';
   // Without `node_modules`, `modules` only has declared ranges, so the exact versions from `deno.lock` win.
   return { ...modules, ...getDenoLockModules(startDir) };
 }
