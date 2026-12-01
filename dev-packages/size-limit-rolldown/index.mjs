@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { constants, brotliCompressSync, gzipSync } from 'node:zlib';
+import * as esbuild from 'esbuild';
 import { build } from 'rolldown';
 
 /**
@@ -12,10 +13,19 @@ import { build } from 'rolldown';
 const EMPTY_IMPORT_ENTRY = { raw: 14, gzip: 34, brotli: 18 };
 
 /**
+ * The same overhead for esbuild, with the values `@size-limit/esbuild` subtracts, so esbuild
+ * checks report what they reported before. An `ignore` that esbuild turns into a `require`
+ * polyfill costs more.
+ */
+const ESBUILD_EMPTY_IMPORT_ENTRY = { raw: 34, gzip: 46, brotli: 30 };
+const ESBUILD_EMPTY_IMPORT_ENTRY_WITH_REQUIRE = { raw: 331, gzip: 182, brotli: 182 };
+
+/**
  * Bundles and measures every check in a size-limit style config, in order.
  *
  * Each check takes `name`, `path`, `import`, `ignore`, `gzip`, `brotli`, `define`
- * and `modifyRolldownConfig(config)`.
+ * and `modifyRolldownConfig(config)`. A check with `bundler: 'esbuild'` is bundled with
+ * esbuild instead and takes `modifyEsbuildConfig(config)`.
  */
 export async function measure(checks, configDir) {
   const results = [];
@@ -28,37 +38,83 @@ export async function measure(checks, configDir) {
 }
 
 /**
- * Builds one check with rolldown into a temp dir and returns its compressed size in bytes.
+ * Builds one check into a temp dir and returns its compressed size in bytes.
  */
 async function measureCheck(check, configDir) {
   const outDir = await mkdtemp(join(tmpdir(), 'size-limit-rolldown-'));
 
   try {
     const paths = [check.path].flat().map(p => (isAbsolute(p) ? p : resolve(configDir, p)));
-    const input = check.import ? await writeImportEntry(outDir, getImports(check, configDir, paths)) : paths;
-
-    let config = {
-      input,
-      external: createExternal(check.ignore),
-      platform: 'browser',
-      logLevel: 'silent',
-      transform: { define: createDefine(check.define) },
-      output: { format: 'esm', minify: true },
-    };
-
-    if (check.modifyRolldownConfig) {
-      config = check.modifyRolldownConfig(config);
-    }
-
-    const { output } = await build({ ...config, write: false });
-    const code = output.filter(file => file.type === 'chunk').map(chunk => Buffer.from(chunk.code));
+    const input = check.import ? [await writeImportEntry(outDir, getImports(check, configDir, paths))] : paths;
+    const isEsbuild = check.bundler === 'esbuild';
+    const code = isEsbuild ? await bundleWithEsbuild(check, input, outDir) : await bundleWithRolldown(check, input);
     const compression = getCompression(check);
     const size = code.reduce((total, buffer) => total + compress(buffer, compression), 0);
 
-    return check.import ? size - EMPTY_IMPORT_ENTRY[compression] : size;
+    if (!check.import) {
+      return size;
+    }
+
+    if (!isEsbuild) {
+      return size - EMPTY_IMPORT_ENTRY[compression];
+    }
+
+    const hasRequirePolyfill = check.ignore?.length && code.some(buffer => buffer.includes('Dynamic require of '));
+    const overhead = hasRequirePolyfill ? ESBUILD_EMPTY_IMPORT_ENTRY_WITH_REQUIRE : ESBUILD_EMPTY_IMPORT_ENTRY;
+
+    return size - overhead[compression];
   } finally {
     await rm(outDir, { force: true, recursive: true });
   }
+}
+
+/**
+ * Bundles with rolldown and returns the code of each output chunk.
+ */
+async function bundleWithRolldown(check, input) {
+  let config = {
+    input,
+    external: createExternal(check.ignore),
+    platform: 'browser',
+    logLevel: 'silent',
+    transform: { define: createDefine(check.define) },
+    output: { format: 'esm', minify: true },
+  };
+
+  if (check.modifyRolldownConfig) {
+    config = check.modifyRolldownConfig(config);
+  }
+
+  const { output } = await build({ ...config, write: false });
+
+  return output.filter(file => file.type === 'chunk').map(chunk => Buffer.from(chunk.code));
+}
+
+/**
+ * Bundles with esbuild, starting from the config `@size-limit/esbuild` used, and returns the
+ * code of each output file.
+ */
+async function bundleWithEsbuild(check, input, outDir) {
+  let config = {
+    bundle: true,
+    entryPoints: input,
+    external: check.ignore,
+    define: createDefine(check.define),
+    minifyIdentifiers: true,
+    minifySyntax: true,
+    minifyWhitespace: true,
+    treeShaking: true,
+    outdir: join(outDir, 'out'),
+    logLevel: 'silent',
+  };
+
+  if (check.modifyEsbuildConfig) {
+    config = check.modifyEsbuildConfig(config);
+  }
+
+  const { outputFiles } = await esbuild.build({ ...config, write: false });
+
+  return outputFiles.map(file => Buffer.from(file.contents));
 }
 
 /**

@@ -388,10 +388,14 @@ module.exports = [
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
     gzip: false,
     brotli: false,
-    modifyRolldownConfig: function (config) {
+    // Wrangler bundles with esbuild
+    bundler: 'esbuild',
+    modifyEsbuildConfig: function (config) {
+      config.keepNames = true;
       // Match wrangler's build settings
-      config.resolve = { conditionNames: ['workerd', 'worker', 'browser'] };
-      config.output.keepNames = true;
+      config.conditions = ['workerd', 'worker', 'browser'];
+      config.platform = 'browser';
+      config.format = 'esm';
 
       return config;
     },
@@ -404,13 +408,18 @@ module.exports = [
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
     gzip: false,
     brotli: false,
-    modifyRolldownConfig: function (config) {
+    // Wrangler bundles with esbuild
+    bundler: 'esbuild',
+    modifyEsbuildConfig: function (config) {
+      config.minify = false;
+      config.minifyIdentifiers = false;
+      config.minifySyntax = false;
+      config.minifyWhitespace = false;
+      config.keepNames = true;
       // Match wrangler's build settings
-      config.resolve = { conditionNames: ['workerd', 'worker', 'browser'] };
-      config.output.keepNames = true;
-      config.output.minify = false;
-      // esbuild (and so wrangler) drops JSDoc comments; rolldown keeps them by default
-      config.output.comments = { jsdoc: false };
+      config.conditions = ['workerd', 'worker', 'browser'];
+      config.platform = 'browser';
+      config.format = 'esm';
 
       return config;
     },
@@ -435,10 +444,14 @@ module.exports = [
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
     gzip: false,
     brotli: false,
-    modifyRolldownConfig: function (config) {
+    // Wrangler bundles with esbuild
+    bundler: 'esbuild',
+    modifyEsbuildConfig: function (config) {
+      config.keepNames = true;
       // Match wrangler's build settings
-      config.resolve = { conditionNames: ['workerd', 'worker', 'browser'] };
-      config.output.keepNames = true;
+      config.conditions = ['workerd', 'worker', 'browser'];
+      config.platform = 'browser';
+      config.format = 'esm';
 
       return config;
     },
@@ -452,10 +465,14 @@ module.exports = [
     ignore: [...builtinModules, ...nodePrefixedBuiltinModules],
     gzip: false,
     brotli: false,
-    modifyRolldownConfig: function (config) {
+    // Wrangler bundles with esbuild
+    bundler: 'esbuild',
+    modifyEsbuildConfig: function (config) {
+      config.keepNames = true;
       // Match wrangler's build settings
-      config.resolve = { conditionNames: ['workerd', 'worker', 'browser'] };
-      config.output.keepNames = true;
+      config.conditions = ['workerd', 'worker', 'browser'];
+      config.platform = 'browser';
+      config.format = 'esm';
 
       return config;
     },
