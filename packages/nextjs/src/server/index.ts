@@ -39,6 +39,7 @@ export * from '@sentry/node';
 
 // Explicitly re-export so these are statically detectable by turbopack
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
+export { serveTunnelIntegration } from './serveTunnel';
 
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
