@@ -79,10 +79,11 @@ describe('createFeedbackTool', () => {
   ])(
     "adds error hints to the server's other tools when given the server (errorHints: %s)",
     async (errorHints, hinted) => {
-      const tools: Record<string, { handler: () => unknown }> = {};
+      type Handler = (...args: never[]) => unknown;
+      const tools: Record<string, { handler: Handler }> = {};
       const server = {
         _registeredTools: tools,
-        registerTool: (name: string, _config: unknown, handler: () => unknown) => (tools[name] = { handler }),
+        registerTool: (name: string, _config: unknown, handler: Handler) => (tools[name] = { handler }),
       };
       const failed = { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
 
