@@ -10,12 +10,6 @@ interface McpServerLike {
     config: FeedbackToolDefinition['config'],
     handler: FeedbackToolDefinition['handler'],
   ) => unknown;
-  tool?: (
-    name: string,
-    description: string,
-    inputSchema: FeedbackToolDefinition['config']['inputSchema'],
-    handler: FeedbackToolDefinition['handler'],
-  ) => unknown;
 }
 
 /**
@@ -42,19 +36,11 @@ export type AddFeedbackToolOptions = Omit<CreateFeedbackToolOptions, 'server'>;
  */
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
   const server: McpServerLike = mcpServer;
-  if (typeof server.registerTool !== 'function' && typeof server.tool !== 'function') {
-    DEBUG_BUILD &&
-      debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
+  if (typeof server.registerTool !== 'function') {
+    DEBUG_BUILD && debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` method.');
     return;
   }
 
   const tool = createFeedbackTool({ ...options, server: mcpServer });
-
-  if (typeof server.registerTool === 'function') {
-    server.registerTool(tool.name, tool.config, tool.handler);
-
-    return;
-  }
-
-  server.tool?.(tool.name, tool.config.description, tool.config.inputSchema, tool.handler);
+  server.registerTool(tool.name, tool.config, tool.handler);
 }

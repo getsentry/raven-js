@@ -90,17 +90,12 @@ describe('addFeedbackTool', () => {
     );
   });
 
-  it('falls back to the legacy tool() method', () => {
+  it('does not register the tool on servers without registerTool', () => {
     const tool = vi.fn();
 
-    addFeedbackTool({ tool }, { name: 'submit_feedback_to_acme_team', description: 'Custom.' });
+    addFeedbackTool({ tool });
 
-    expect(tool).toHaveBeenCalledWith(
-      'submit_feedback_to_acme_team',
-      'Custom.',
-      feedbackInputSchema,
-      expect.any(Function),
-    );
+    expect(tool).not.toHaveBeenCalled();
   });
 
   it('returns a tool error for filler reports', () => {
