@@ -23,8 +23,18 @@ function createServer(callbackKey: 'executor' | 'handler' | 'callback') {
   const server = {
     _registeredTools,
     registerTool(name: string, _config: unknown, callback: Callback) {
-      _registeredTools[name] = { [callbackKey]: callback };
-      return _registeredTools[name];
+      const tool: Record<string, Callback> = {
+        [callbackKey]: callback,
+        // Like the SDKs, `update({ callback })` puts the new function under the same key
+        update: (updates: unknown) => {
+          const { callback: next } = updates as { callback?: Callback };
+          if (next) {
+            tool[callbackKey] = next;
+          }
+        },
+      };
+      _registeredTools[name] = tool;
+      return tool;
     },
     call(name: string, ...args: unknown[]) {
       return Promise.resolve(_registeredTools[name]![callbackKey]!(...args));
@@ -211,6 +221,25 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
       isError: true,
       content: [
         { type: 'text', text: 'nope' },
+        { type: 'text', text: HINT },
+      ],
+    });
+  });
+
+  it('keeps the hint after the tool callback is updated', async () => {
+    const server = createServer(callbackKey);
+    addFeedbackTool(server);
+    const tool = server.registerTool('failed', {}, () => ({
+      isError: true,
+      content: [{ type: 'text', text: 'first' }],
+    }));
+    tool.update!({ callback: () => ({ isError: true, content: [{ type: 'text', text: 'second' }] }) });
+    tool.update!({ enabled: false });
+
+    await expect(server.call('failed')).resolves.toEqual({
+      isError: true,
+      content: [
+        { type: 'text', text: 'second' },
         { type: 'text', text: HINT },
       ],
     });

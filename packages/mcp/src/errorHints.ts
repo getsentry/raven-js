@@ -24,6 +24,7 @@ const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32
 
 const originalMessages = new WeakMap<Error, string>();
 const wrappedTools = new WeakSet<object>();
+const hintCallbacks = new WeakSet<ToolCallback>();
 let processorAdded = false;
 
 /**
@@ -112,16 +113,42 @@ function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHin
     return;
   }
 
-  const key = TOOL_CALLBACK_KEYS.find(candidate => typeof tool[candidate] === 'function');
-  if (!key) {
+  if (!TOOL_CALLBACK_KEYS.some(candidate => typeof tool[candidate] === 'function')) {
     return;
   }
 
   wrappedTools.add(tool);
-  const original = tool[key] as ToolCallback;
-  tool[key] = function (this: unknown, ...args: unknown[]): Promise<unknown> {
-    return callWithHint(() => original.apply(this, args), name, hint, shouldHint);
+  let toolName = name;
+  const wrapCallback = (): void => {
+    const key = TOOL_CALLBACK_KEYS.find(candidate => typeof tool[candidate] === 'function');
+    const original = key ? (tool[key] as ToolCallback) : undefined;
+    if (!key || !original || hintCallbacks.has(original)) {
+      return;
+    }
+
+    const wrapped = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+      return callWithHint(() => original.apply(this, args), toolName, hint, shouldHint);
+    };
+    hintCallbacks.add(wrapped);
+    tool[key] = wrapped;
   };
+
+  wrapCallback();
+
+  // `update({ callback })` replaces the function we wrapped (v2 rebuilds `executor`), so wrap the new one.
+  if (typeof tool['update'] === 'function') {
+    fill(tool, 'update', (originalUpdate: ToolCallback) => {
+      return function (this: unknown, updates: unknown, ...rest: unknown[]): unknown {
+        const result = originalUpdate.call(this, updates, ...rest);
+        if (isObjectLike(updates) && typeof updates['name'] === 'string') {
+          toolName = updates['name'];
+        }
+        wrapCallback();
+
+        return result;
+      };
+    });
+  }
 }
 
 async function callWithHint(
