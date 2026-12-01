@@ -267,7 +267,10 @@ export function addRuntimeInjectionTraceDep(nuxt: Nuxt, isNitroV3: boolean): voi
  * Generates the module that sets the runtime flags `Sentry.init` and the server plugins read. Import it
  * before the Sentry server config: a statement above the config import would not survive import hoisting.
  */
-export function addRuntimeFlagsTemplate(getPublicFilePaths: () => string[] = () => []): ResolvedNuxtTemplate {
+export function addRuntimeFlagsTemplate(
+  getPublicFilePaths: () => string[] = () => [],
+  vercelCronsJson?: string,
+): ResolvedNuxtTemplate {
   return addTemplate({
     filename: 'sentry-runtime-flags.mjs',
     write: true,
@@ -280,6 +283,9 @@ export function addRuntimeFlagsTemplate(getPublicFilePaths: () => string[] = () 
         `globalThis.${NUXT_BASE_PATH_GLOBAL} = ${stringifyForCodeInjection(nuxt.options.app.baseURL)};`,
         `globalThis.${NUXT_BUILD_ASSETS_DIR_GLOBAL} = ${stringifyForCodeInjection(nuxt.options.app.buildAssetsDir)};`,
         `globalThis.${NUXT_PUBLIC_FILES_GLOBAL} = ${stringifyForCodeInjection(getPublicFilePaths())};`,
+        ...(vercelCronsJson
+          ? [`globalThis._sentryVercelCronsConfig = ${stringifyForCodeInjection(vercelCronsJson)};`]
+          : []),
         '',
       ].join('\n'),
   });

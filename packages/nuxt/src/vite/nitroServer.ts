@@ -13,6 +13,7 @@ import {
 import { addDatabaseInstrumentation } from './databaseConfig';
 import { addMiddlewareImports, addMiddlewareInstrumentation } from './middlewareConfig';
 import { addCacheStorageInstrumentation, addStorageInstrumentation } from './storageConfig';
+import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 import { addRuntimeInjectionTraceDep, type ServerApi } from './utils';
 
 type NitroModuleOptions = Omit<SentryNuxtModuleOptions, 'experimental_entrypointWrappedFunctions'> &
@@ -41,7 +42,10 @@ export function setupNitroServer(
     injectMode === 'top-level-import' || injectMode === 'experimental_dynamic-import' ? injectMode : undefined;
 
   if (serverConfigFile && !deprecatedInjectMode) {
-    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile);
+    const vercelCronsJson = moduleOptions._experimental?.vercelCronsMonitoring
+      ? readVercelCronsJson(nuxt.options.rootDir)
+      : undefined;
+    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile, vercelCronsJson);
   }
 
   if (isNitroV3) {

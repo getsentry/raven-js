@@ -239,6 +239,23 @@ describe('Nuxt Server SDK', () => {
       });
     });
 
+    describe('Vercel Crons integration', () => {
+      it('adds the Vercel Crons integration to the default integrations', () => {
+        const client = init({ dsn: 'https://public@dsn.ingest.sentry.io/1337' });
+
+        expect(client?.getIntegrationByName('VercelCrons')).toBeDefined();
+      });
+
+      it('adds no Vercel Crons integration when the default integrations are off', () => {
+        const client = init({
+          dsn: 'https://public@dsn.ingest.sentry.io/1337',
+          defaultIntegrations: false,
+        });
+
+        expect(client?.getIntegrationByName('VercelCrons')).toBeUndefined();
+      });
+    });
+
     describe('environment option', () => {
       const originalEnv = process.env.SENTRY_ENVIRONMENT;
 
