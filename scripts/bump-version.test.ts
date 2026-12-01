@@ -140,6 +140,45 @@ describe('bump-version', () => {
     expect(mcp.peerDependencies['@sentry/core']).toBe('^10.0.0');
   });
 
+  it.each([
+    ['11.0.0', '^11.0.0'],
+    ['11.0.0-alpha.0', '^11.0.0-0'],
+  ])('moves range peerDependencies to the new major (%s)', (newVersion, expected) => {
+    const rootDir = tracked(
+      setupFixture({
+        packages: {
+          'packages/core': { name: '@sentry/core', version: '10.1.0' },
+          'packages/mcp': {
+            name: '@sentry/mcp',
+            version: '10.1.0',
+            peerDependencies: { '@sentry/core': '^10.0.0' },
+          },
+        },
+      }),
+    );
+
+    bumpVersions(rootDir, newVersion);
+    expect(readPackageJson(path.join(rootDir, 'packages/mcp')).peerDependencies['@sentry/core']).toBe(expected);
+  });
+
+  it('throws for a range peerDependency it cannot move to a new major', () => {
+    const rootDir = tracked(
+      setupFixture({
+        packages: {
+          'packages/core': { name: '@sentry/core', version: '10.1.0' },
+          'packages/mcp': {
+            name: '@sentry/mcp',
+            version: '10.1.0',
+            peerDependencies: { '@sentry/core': '>=10.0.0' },
+          },
+        },
+      }),
+    );
+
+    expect(() => bumpVersions(rootDir, '11.0.0')).toThrow("Can't move the peer range @sentry/core");
+    expect(readPackageJson(path.join(rootDir, 'packages/core')).version).toBe('10.1.0');
+  });
+
   it('does not modify external (non-workspace) dependencies', () => {
     const rootDir = tracked(
       setupFixture({
