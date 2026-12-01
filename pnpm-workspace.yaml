@@ -77,6 +77,9 @@ overrides:
   nx>minimatch: 10.2.5
   postcss-url>minimatch: 3.1.5
   '@angular-devkit/build-angular>minimatch': 5.1.9
+  # Angular 14 pins 5.3.3, which has no security fix. We only run `ng build`, so the dev server never loads this.
+  '@angular-devkit/build-angular>webpack-dev-middleware': 7.4.6
+  webpack-dev-server@4.11.0>webpack-dev-middleware: 7.4.6
   nitropack>rollup-plugin-visualizer: ^6.0.3
 
 # Dependencies that import packages without declaring them. pnpm links these peers to the versions of the importer.
