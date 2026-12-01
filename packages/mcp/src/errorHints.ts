@@ -1,6 +1,7 @@
 import type { Event, EventHint } from '@sentry/core';
 import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
-import { formatFeedbackHint, isFeedbackAvailable } from './feedback';
+import type { RegisteredFeedbackTool } from './feedback';
+import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible } from './feedback';
 
 /**
  * A tool result with `isError: true`.
@@ -57,23 +58,28 @@ export function shouldHintFeedback(failure: unknown): boolean {
 /**
  * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
  * Thrown errors carry it in their message because MCP SDKs build the error result from the message alone;
- * an event processor restores the original message for Sentry.
+ * an event processor restores the original message for Sentry. Does nothing without a server.
  */
-export function addErrorHints(
-  server: Record<string, unknown>,
-  feedbackToolName: string,
-  recipient: string | undefined,
-  filter?: ErrorHintFilter,
-): void {
+export function addErrorHints(feedbackTool: RegisteredFeedbackTool, filter?: ErrorHintFilter): void {
+  const server = feedbackTool.server as Record<string, unknown> | undefined;
+  if (!server) {
+    return;
+  }
+
   addRestoreMessageProcessor();
 
+  const feedbackToolName = feedbackTool.name;
   const filterFailure: ErrorHintFilter = filter ?? ((_toolName, failure) => shouldHintFeedback(failure));
   // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
   const hintMarker = `with \`${feedbackToolName}\``;
-  // Checked per failure, since on Cloudflare the client only exists inside a request.
+  // Checked per failure, since on Cloudflare the client only exists inside a request, and the feedback tool can be
+  // registered or disabled after this runs.
   const shouldHint: ErrorHintFilter = (toolName, failure) =>
-    isFeedbackAvailable() && !mentions(failure, hintMarker) && filterFailure(toolName, failure);
-  const hint = formatFeedbackHint(feedbackToolName, recipient);
+    isFeedbackAvailable() &&
+    isFeedbackToolVisible(server, feedbackToolName) &&
+    !mentions(failure, hintMarker) &&
+    filterFailure(toolName, failure);
+  const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
       wrapRegisteredTool(name, tool, hint, shouldHint);
