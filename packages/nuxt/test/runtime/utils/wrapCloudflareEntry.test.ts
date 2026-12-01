@@ -23,6 +23,8 @@ const cloudflareWorkers = vi.hoisted(() => {
       }
     },
     getEnv: (): unknown => currentEnv,
+    // Like the `env` of workerd, it reads from the value of `withEnv`.
+    env: new Proxy({}, { get: (_target, prop) => (currentEnv as Record<PropertyKey, unknown> | undefined)?.[prop] }),
   };
 });
 
@@ -59,6 +61,21 @@ describe('wrapNitroCloudflareEntryWithSentry', () => {
     expect(wrapped.handler.fetch?.({}, env, {})).toBe(env);
     expect(wrapped.handler.queue?.({ messages: [] }, env, {})).toBe(env);
     expect(cloudflareWorkers.getEnv()).toBeUndefined();
+  });
+
+  it('does not set an `env` that reads from the `env` of `cloudflare:workers` as that `env`', () => {
+    const handler = { fetch: (_event: unknown, env: { DB: string }) => env.DB };
+    // `withSentry` passes a proxy of the `env` that the handler gets.
+    const instrumentedWorkersEnv = new Proxy(cloudflareWorkers.env, {});
+
+    const wrapped = wrapNitroCloudflareEntryWithSentry(
+      () => ({}),
+      handler as unknown as ExportedHandler,
+    ) as unknown as WrappedHandler;
+
+    expect(
+      cloudflareWorkers.withEnv({ DB: 'D1 binding' }, () => wrapped.handler.fetch?.({}, instrumentedWorkersEnv, {})),
+    ).toBe('D1 binding');
   });
 
   it('passes the options of the app with the Nuxt SDK metadata to `withSentry`', () => {

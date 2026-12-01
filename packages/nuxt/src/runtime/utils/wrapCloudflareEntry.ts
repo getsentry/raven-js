@@ -75,7 +75,18 @@ export function wrapNitroDurableObjectWithSentry(
 }
 
 function runWithEnv(env: unknown, callback: () => unknown): unknown {
-  return cloudflareWorkers.withEnv && env !== undefined ? cloudflareWorkers.withEnv(env, callback) : callback();
+  const { withEnv } = cloudflareWorkers;
+  return withEnv && env !== undefined && !readsFromWorkersEnv(env, withEnv) ? withEnv(env, callback) : callback();
+}
+
+/**
+ * `@cloudflare/vitest-plugin` calls the handlers with the `env` of `cloudflare:workers`, and `withSentry` passes on a
+ * proxy of it, so an identity check does not find it. That `env` reads from the value of `withEnv`. As that value, it
+ * would read from itself without end.
+ */
+function readsFromWorkersEnv(env: unknown, withEnv: NonNullable<typeof cloudflareWorkers.withEnv>): boolean {
+  const probe = Symbol();
+  return withEnv({ [probe]: true }, () => (env as Record<symbol, unknown>)[probe] === true);
 }
 
 function withNuxtSdkMetadata(optionsCallback: OptionsCallback): OptionsCallback {
