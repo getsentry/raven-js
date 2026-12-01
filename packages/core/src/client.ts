@@ -234,12 +234,17 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
         options.tunnel,
         options._metadata ? options._metadata.sdk : undefined,
       );
-      this._transport = options.transport({
-        tunnel: this._options.tunnel,
-        recordDroppedEvent: this.recordDroppedEvent.bind(this),
-        ...options.transportOptions,
-        url,
-      });
+      this._transport = safeCallback<Transport | undefined>(
+        DEBUG_BUILD ? 'Failed to create the transport, client will not send events:' : '',
+        () =>
+          options.transport({
+            tunnel: this._options.tunnel,
+            recordDroppedEvent: this.recordDroppedEvent.bind(this),
+            ...options.transportOptions,
+            url,
+          }),
+        () => undefined,
+      );
     }
   }
 
