@@ -1,6 +1,6 @@
 {
   "name": "@sentry-internal/replay-worker",
-  "version": "11.21.0",
+  "version": "11.22.0",
   "description": "Worker for @sentry/replay",
   "main": "build/esm/index.js",
   "module": "build/esm/index.js",
@@ -55,7 +55,7 @@
     "fflate": "0.8.3"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0"
+    "@sentry-internal/rollup-utils": "11.22.0"
   },
   "engines": {
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"

@@ -1,6 +1,6 @@
 {
   "name": "@sentry/vercel-edge",
-  "version": "11.21.0",
+  "version": "11.22.0",
   "description": "Official Sentry SDK for the Vercel Edge Runtime",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/vercel-edge",
@@ -33,13 +33,13 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/core": "11.21.0",
-    "@sentry/server-utils": "11.21.0"
+    "@sentry/core": "11.22.0",
+    "@sentry/server-utils": "11.22.0"
   },
   "devDependencies": {
     "@edge-runtime/types": "4.0.0",
-    "@sentry-internal/rollup-utils": "11.21.0",
-    "@sentry/opentelemetry": "11.21.0"
+    "@sentry-internal/rollup-utils": "11.22.0",
+    "@sentry/opentelemetry": "11.22.0"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",
