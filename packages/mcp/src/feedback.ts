@@ -167,6 +167,10 @@ export function captureAgentFeedback(
  */
 export interface FeedbackHintOptions {
   /**
+   * When the agent should report it. Defaults to "If this keeps failing after you adjust your request".
+   */
+  condition?: string;
+  /**
    * Name of the registered feedback tool. Defaults to the name from the last `addFeedbackTool` call, or `submit_feedback`.
    */
   toolName?: string;
@@ -196,16 +200,19 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
 /**
  * Returns the sentence that points the agent at the feedback tool, for tool errors.
  * Empty when the tool is unavailable, so agents are never sent to a tool they cannot call.
+ * Takes the condition, the condition and options, or just the options.
  *
  * @example
  * ```ts
  * throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
  * ```
  */
-export function feedbackHint(
-  condition = 'If this keeps failing after you adjust your request',
-  options: FeedbackHintOptions = {},
-): string {
+export function feedbackHint(condition?: string, options?: Omit<FeedbackHintOptions, 'condition'>): string;
+export function feedbackHint(options: FeedbackHintOptions): string;
+export function feedbackHint(conditionOrOptions?: string | FeedbackHintOptions, rest?: FeedbackHintOptions): string {
+  const options =
+    typeof conditionOrOptions === 'object' ? conditionOrOptions : { ...rest, condition: conditionOrOptions };
+  const condition = options.condition ?? 'If this keeps failing after you adjust your request';
   const available = options.available ?? isFeedbackAvailable();
   if (!available) {
     return '';

@@ -85,7 +85,7 @@ describe('addFeedbackTool', () => {
     expect(feedbackHint('If retrying does not help')).toBe(
       'If retrying does not help, report it to the Orders maintainers with `submit_feedback_to_orders`.',
     );
-    expect(feedbackHint(undefined, { toolName: 'report_issue', recipient: 'the Sentry MCP team' })).toBe(
+    expect(feedbackHint({ toolName: 'report_issue', recipient: 'the Sentry MCP team' })).toBe(
       'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `report_issue`.',
     );
   });

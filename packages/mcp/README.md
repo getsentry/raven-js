@@ -107,7 +107,8 @@ For just the sentence, such as in an error you throw, use `feedbackHint`, which 
 throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
 ```
 
-If you register the tool yourself, pass `toolName` and `recipient` as the second argument to `feedbackHint`.
+If you register the tool yourself, pass `toolName` and `recipient` to `feedbackHint`, either after the condition or in
+one object with it.
 
 ## Support
 
