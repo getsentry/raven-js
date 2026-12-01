@@ -33,7 +33,6 @@ On Nuxt >= 4.7, the module turns on the `nuxt` group of Nuxt's `tracingChannel` 
 ### Other Changes
 
 - feat(deno): Add modulesIntegration ([#26689](https://github.com/getsentry/sentry-javascript/pull/26689))
-- feat(deps): bump glob from 14.0.3 to 14.0.6 ([#27001](https://github.com/getsentry/sentry-javascript/pull/27001))
 - feat(server-utils): Instrument Prisma 8 firstOrThrow ([#26992](https://github.com/getsentry/sentry-javascript/pull/26992))
 - feat(server-utils): Record returned rows on pg and Neon query spans ([#26666](https://github.com/getsentry/sentry-javascript/pull/26666))
 - fix: Unref fetch and react-router timeout timers, require unref'd server timers ([#26881](https://github.com/getsentry/sentry-javascript/pull/26881))
@@ -59,6 +58,7 @@ On Nuxt >= 4.7, the module turns on the `nuxt` group of Nuxt's `tracingChannel` 
 - ci(deps): bump getsentry/craft from 3.12.0 to 3.14.1 ([#27026](https://github.com/getsentry/sentry-javascript/pull/27026))
 - ci(size-limit): Compare stacked PRs against their base PR ([#26758](https://github.com/getsentry/sentry-javascript/pull/26758))
 - feat(deps): bump cross-spawn from 7.0.6 to 7.1.2 ([#27006](https://github.com/getsentry/sentry-javascript/pull/27006))
+- feat(deps): bump glob from 14.0.3 to 14.0.6 ([#27001](https://github.com/getsentry/sentry-javascript/pull/27001))
 - feat(deps): bump http-proxy-middleware from 2.0.10 to 2.0.12 ([#27031](https://github.com/getsentry/sentry-javascript/pull/27031))
 - feat(deps): bump node-forge from 1.4.3 to 1.4.4 ([#27032](https://github.com/getsentry/sentry-javascript/pull/27032))
 - feat(deps): bump ws from 8.22.2 to 8.23.0 ([#27030](https://github.com/getsentry/sentry-javascript/pull/27030))
