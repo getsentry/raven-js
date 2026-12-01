@@ -73,7 +73,7 @@
   "dependencies": {
     "@sentry/conventions": "^0.37.0",
     "express": "^4.22.3",
-    "ws": "^8.20.1"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
