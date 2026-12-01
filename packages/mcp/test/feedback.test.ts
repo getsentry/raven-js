@@ -103,7 +103,7 @@ describe('feedbackHint', () => {
     expect(feedbackHint()).toBe(
       "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.",
     );
-    expect(feedbackHint({ condition: 'If no tool can do this', toolName: 'submit_feedback_to_acme_team' })).toBe(
+    expect(feedbackHint('If no tool can do this', { toolName: 'submit_feedback_to_acme_team' })).toBe(
       "If no tool can do this, report it to this server's maintainers with `submit_feedback_to_acme_team`.",
     );
   });
@@ -111,7 +111,7 @@ describe('feedbackHint', () => {
   it('names a custom recipient', () => {
     mockClient();
 
-    expect(feedbackHint({ recipient: 'the Sentry MCP team' })).toBe(
+    expect(feedbackHint(undefined, { recipient: 'the Sentry MCP team' })).toBe(
       'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `submit_feedback`.',
     );
   });

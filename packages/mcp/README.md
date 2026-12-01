@@ -104,10 +104,10 @@ server.registerTool('search_orders', { ... }, async ({ query }) => {
 For just the sentence, such as in an error you throw, use `feedbackHint`, which takes the same defaults:
 
 ```js
-throw new Error(`Index is rebuilding. ${feedbackHint({ condition: 'If this keeps failing after the rebuild' })}`);
+throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
 ```
 
-If you register the tool yourself, pass `toolName` and `recipient` to `feedbackHint`.
+If you register the tool yourself, pass `toolName` and `recipient` as the second argument to `feedbackHint`.
 
 ## Support
 

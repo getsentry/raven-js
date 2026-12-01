@@ -167,10 +167,6 @@ export function captureAgentFeedback(
  */
 export interface FeedbackHintOptions {
   /**
-   * When the agent should report it. Defaults to "If this keeps failing after you adjust your request".
-   */
-  condition?: string;
-  /**
    * Name of the registered feedback tool. Defaults to the name from the last `addFeedbackTool` call, or `submit_feedback`.
    */
   toolName?: string;
@@ -200,14 +196,21 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
 /**
  * Returns the sentence that points the agent at the feedback tool, for tool errors.
  * Empty when the tool is unavailable, so agents are never sent to a tool they cannot call.
+ *
+ * @example
+ * ```ts
+ * throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
+ * ```
  */
-export function feedbackHint(options: FeedbackHintOptions = {}): string {
+export function feedbackHint(
+  condition = 'If this keeps failing after you adjust your request',
+  options: FeedbackHintOptions = {},
+): string {
   const available = options.available ?? isFeedbackAvailable();
   if (!available) {
     return '';
   }
 
-  const condition = options.condition ?? 'If this keeps failing after you adjust your request';
   const recipient = options.recipient ?? registeredTool?.recipient ?? "this server's maintainers";
   const toolName = options.toolName ?? registeredTool?.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
 
@@ -227,7 +230,7 @@ export function feedbackHint(options: FeedbackHintOptions = {}): string {
  * ```
  */
 export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, condition?: string): T {
-  const text = registeredTool ? feedbackHint({ condition }) : '';
+  const text = registeredTool ? feedbackHint(condition) : '';
 
   return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }

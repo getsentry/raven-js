@@ -204,7 +204,7 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
       { isError: true, content: [{ type: 'text', text: 'Index is rebuilding.' }] },
       'If this keeps failing after the rebuild',
     );
-    const error = new Error(`Upstream returned 500. ${feedbackHint({ condition: 'If retrying does not help' })}`);
+    const error = new Error(`Upstream returned 500. ${feedbackHint('If retrying does not help')}`);
     server.registerTool('hinted-result', {}, () => ownHint);
     server.registerTool('hinted-throw', {}, () => {
       throw error;
