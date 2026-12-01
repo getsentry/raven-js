@@ -16,8 +16,9 @@ const HINT =
 
 type Callback = (...args: unknown[]) => unknown;
 
-// Mirrors where each MCP SDK keeps a registered tool's callback: `executor` in v2, `handler` in v1.
-function createServer(callbackKey: 'executor' | 'handler') {
+// Mirrors where each MCP SDK keeps a registered tool's callback: `executor` in v2, `handler` in v1, and `callback` in
+// v1 before 1.24.0.
+function createServer(callbackKey: 'executor' | 'handler' | 'callback') {
   const _registeredTools: Record<string, Record<string, Callback>> = {};
   const server = {
     _registeredTools,
@@ -42,7 +43,7 @@ function runEventProcessors(event: Event, originalException: unknown): Event {
   );
 }
 
-describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbackKey => {
+describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %s)', callbackKey => {
   beforeEach(() => {
     vi.mocked(getClient).mockReturnValue({
       getDsn: () => ({}),

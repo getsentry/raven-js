@@ -104,14 +104,15 @@ export function addErrorHints(
   }
 }
 
-// MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler`.
+// MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
+const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
+
 function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHint: ErrorHintFilter): void {
   if (!isObjectLike(tool) || wrappedTools.has(tool)) {
     return;
   }
 
-  const key =
-    typeof tool['executor'] === 'function' ? 'executor' : typeof tool['handler'] === 'function' ? 'handler' : undefined;
+  const key = TOOL_CALLBACK_KEYS.find(candidate => typeof tool[candidate] === 'function');
   if (!key) {
     return;
   }
