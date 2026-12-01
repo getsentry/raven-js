@@ -1,6 +1,6 @@
 import type { Event, EventHint } from '@sentry/core';
 import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
-import { feedbackHint, isFeedbackAvailable } from './feedback';
+import { formatFeedbackHint, isFeedbackAvailable } from './feedback';
 
 /**
  * A tool result with `isError: true`.
@@ -72,7 +72,7 @@ export function addErrorHints(
   // Checked per failure, since on Cloudflare the client only exists inside a request.
   const shouldHint: ErrorHintFilter = (toolName, failure) =>
     isFeedbackAvailable() && !mentions(failure, hintMarker) && filterFailure(toolName, failure);
-  const hint = feedbackHint({ toolName: feedbackToolName, recipient, available: true });
+  const hint = formatFeedbackHint(feedbackToolName, recipient);
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
       wrapRegisteredTool(name, tool, hint, shouldHint);

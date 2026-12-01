@@ -5,9 +5,4 @@ export type { CreateFeedbackToolOptions, FeedbackToolDefinition, FeedbackToolRes
 export { shouldHintFeedback } from './errorHints';
 export type { ErrorHintFilter, ToolErrorResult } from './errorHints';
 export { captureAgentFeedback, feedbackHint, withFeedbackHint } from './feedback';
-export type {
-  AgentFeedback,
-  CaptureAgentFeedbackOptions,
-  CaptureAgentFeedbackResult,
-  FeedbackHintOptions,
-} from './feedback';
+export type { AgentFeedback, CaptureAgentFeedbackOptions, CaptureAgentFeedbackResult } from './feedback';

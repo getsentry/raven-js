@@ -163,29 +163,6 @@ export function captureAgentFeedback(
 }
 
 /**
- * Options for `feedbackHint`.
- */
-export interface FeedbackHintOptions {
-  /**
-   * When the agent should report it. Defaults to "If this keeps failing after you adjust your request".
-   */
-  condition?: string;
-  /**
-   * Name of the registered feedback tool. Defaults to the name from the last `addFeedbackTool` call, or `submit_feedback`.
-   */
-  toolName?: string;
-  /**
-   * Whether the agent can call the feedback tool. Defaults to whether Sentry has a client with a DSN.
-   */
-  available?: boolean;
-  /**
-   * Who the agent reports to. Defaults to "the {serverName} maintainers" from the last `addFeedbackTool` call,
-   * or "this server's maintainers".
-   */
-  recipient?: string;
-}
-
-/**
  * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
  */
 let registeredTool: { name: string; recipient: string | undefined } | undefined;
@@ -198,29 +175,31 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
 }
 
 /**
- * Returns the sentence that points the agent at the feedback tool, for tool errors.
- * Empty when the tool is unavailable, so agents are never sent to a tool they cannot call.
- * Takes the condition, the condition and options, or just the options.
+ * Returns the sentence that points the agent at the tool `addFeedbackTool` or `createFeedbackTool` made, for tool errors.
+ * Empty while Sentry has no client, so agents are never sent to a tool they cannot call.
+ * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
  * ```ts
  * throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
  * ```
  */
-export function feedbackHint(condition?: string, options?: Omit<FeedbackHintOptions, 'condition'>): string;
-export function feedbackHint(options: FeedbackHintOptions): string;
-export function feedbackHint(conditionOrOptions?: string | FeedbackHintOptions, rest?: FeedbackHintOptions): string {
-  const options =
-    typeof conditionOrOptions === 'object' ? conditionOrOptions : { ...rest, condition: conditionOrOptions };
-  const condition = options.condition ?? 'If this keeps failing after you adjust your request';
-  const available = options.available ?? isFeedbackAvailable();
-  if (!available) {
+export function feedbackHint(condition?: string): string {
+  if (!isFeedbackAvailable()) {
     return '';
   }
 
-  const recipient = options.recipient ?? registeredTool?.recipient ?? "this server's maintainers";
-  const toolName = options.toolName ?? registeredTool?.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
+  return formatFeedbackHint(registeredTool?.name ?? DEFAULT_FEEDBACK_TOOL_NAME, registeredTool?.recipient, condition);
+}
 
+/**
+ * Builds the hint for a given tool, without checking that feedback is available.
+ */
+export function formatFeedbackHint(
+  toolName: string,
+  recipient = "this server's maintainers",
+  condition = 'If this keeps failing after you adjust your request',
+): string {
   return `${condition}, report it to ${recipient} with \`${toolName}\`.`;
 }
 

@@ -1,6 +1,6 @@
 import { captureFeedback, getClient, getIsolationScope } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureAgentFeedback, feedbackHint, getFeedbackToolDescription } from '../src/feedback';
+import { captureAgentFeedback, feedbackHint, formatFeedbackHint, getFeedbackToolDescription } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -103,19 +103,14 @@ describe('feedbackHint', () => {
     expect(feedbackHint()).toBe(
       "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.",
     );
-    expect(feedbackHint('If no tool can do this', { toolName: 'submit_feedback_to_acme_team' })).toBe(
-      "If no tool can do this, report it to this server's maintainers with `submit_feedback_to_acme_team`.",
-    );
-    expect(feedbackHint({ condition: 'If no tool can do this', toolName: 'submit_feedback_to_acme_team' })).toBe(
-      "If no tool can do this, report it to this server's maintainers with `submit_feedback_to_acme_team`.",
+    expect(feedbackHint('If no tool can do this')).toBe(
+      "If no tool can do this, report it to this server's maintainers with `submit_feedback`.",
     );
   });
 
-  it('names a custom recipient', () => {
-    mockClient();
-
-    expect(feedbackHint({ recipient: 'the Sentry MCP team' })).toBe(
-      'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `submit_feedback`.',
+  it('formats a hint for a given tool and recipient', () => {
+    expect(formatFeedbackHint('report_issue', 'the Sentry MCP team')).toBe(
+      'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `report_issue`.',
     );
   });
 

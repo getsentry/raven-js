@@ -177,6 +177,24 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     expect(failures).toEqual([thrown, returned]);
   });
 
+  it('names its own server and tool, not the ones from the last addFeedbackTool call', async () => {
+    const orders = createServer(callbackKey);
+    addFeedbackTool(orders, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
+    orders.registerTool('failed', {}, () => ({ isError: true, content: [{ type: 'text', text: 'nope' }] }));
+    addFeedbackTool(createServer(callbackKey), { serverName: 'Billing' });
+
+    await expect(orders.call('failed')).resolves.toEqual({
+      isError: true,
+      content: [
+        { type: 'text', text: 'nope' },
+        {
+          type: 'text',
+          text: 'If this keeps failing after you adjust your request, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+        },
+      ],
+    });
+  });
+
   it('skips the hint while Sentry has no client and adds it once it has one', async () => {
     const client = getClient();
     vi.mocked(getClient).mockReturnValue(undefined);
