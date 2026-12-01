@@ -63,22 +63,6 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
 }
 
 /**
- * What `addFeedbackTool` returns, for pointing agents at the feedback tool from results that are not errors.
- */
-export interface FeedbackTool {
-  /**
-   * Returns the sentence that points the agent at the feedback tool, using its name and `serverName`.
-   * Empty while Sentry has no client. `condition` defaults to "If this keeps failing after you adjust your request".
-   */
-  hint(condition?: string): string;
-  /**
-   * Returns a copy of `result` with the hint as an extra text block. `structuredContent` and the existing
-   * content are left as they are, and the result is returned unchanged while Sentry has no client.
-   */
-  withHint<T extends { content?: unknown[] }>(result: T, condition?: string): T;
-}
-
-/**
  * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
  */
 let registeredTool: { name: string; recipient: string | undefined } | undefined;
@@ -100,7 +84,7 @@ export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, c
     ? feedbackHint({ condition, toolName: registeredTool.name, recipient: registeredTool.recipient })
     : '';
 
-  return appendHint(result, text);
+  return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }
 
 /**
@@ -108,7 +92,7 @@ export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, c
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
- * Successful results are never modified; use `withFeedbackHint`, or the returned `hint` or `withHint`, to add the hint to those yourself.
+ * Successful results are never modified; use `withFeedbackHint` to add the hint to those yourself.
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  *
  * @example
@@ -120,7 +104,7 @@ export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, c
  * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
  * ```
  */
-export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): FeedbackTool {
+export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
   const server = mcpServer as McpServerLike;
 
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
@@ -144,16 +128,10 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
   };
 
-  const registered = registerTool(server, name, description, handler);
-  const hint = (condition?: string): string =>
-    registered ? feedbackHint({ condition, toolName: name, recipient }) : '';
-  const withHint = <T extends { content?: unknown[] }>(result: T, condition?: string): T =>
-    appendHint(result, hint(condition));
-
-  if (!registered) {
+  if (!registerTool(server, name, description, handler)) {
     DEBUG_BUILD &&
       debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
-    return { hint, withHint };
+    return;
   }
 
   registeredTool = { name, recipient };
@@ -166,12 +144,6 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
       typeof options.errorHints === 'function' ? options.errorHints : undefined,
     );
   }
-
-  return { hint, withHint };
-}
-
-function appendHint<T extends { content?: unknown[] }>(result: T, text: string): T {
-  return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }
 
 function registerTool(

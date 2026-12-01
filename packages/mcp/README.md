@@ -101,8 +101,6 @@ server.registerTool('search_orders', { ... }, async ({ query }) => {
 ```
 
 `withFeedbackHint` adds the hint as its own text block and leaves `structuredContent` and the existing content alone.
-`addFeedbackTool` also returns `withHint`, the same function bound to that call, and `hint`, which returns just the
-sentence for your own messages.
 
 If you register the tool yourself, use `feedbackHint()` instead.
 

@@ -1,9 +1,10 @@
 import type { Event, EventProcessor } from '@sentry/core';
 import { getClient, getGlobalScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool } from '../src/addFeedbackTool';
+import { addFeedbackTool, withFeedbackHint } from '../src/addFeedbackTool';
 import type { ToolErrorResult } from '../src/errorHints';
 import { shouldHintFeedback } from '../src/errorHints';
+import { feedbackHint } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -198,12 +199,12 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
 
   it('does not add a second hint to failures that already have one', async () => {
     const server = createServer(callbackKey);
-    const { withHint, hint } = addFeedbackTool(server);
-    const ownHint = withHint(
+    addFeedbackTool(server);
+    const ownHint = withFeedbackHint(
       { isError: true, content: [{ type: 'text', text: 'Index is rebuilding.' }] },
       'If this keeps failing after the rebuild',
     );
-    const error = new Error(`Upstream returned 500. ${hint('If retrying does not help')}`);
+    const error = new Error(`Upstream returned 500. ${feedbackHint({ condition: 'If retrying does not help' })}`);
     server.registerTool('hinted-result', {}, () => ownHint);
     server.registerTool('hinted-throw', {}, () => {
       throw error;
