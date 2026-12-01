@@ -208,7 +208,7 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
       {
         type: 'text',
         text: expect.stringContaining(
-          'intentional error for span status testing\n\nIf this keeps failing after you adjust your request, report it to the Echo-V2 maintainers with `submit_feedback`.',
+          'intentional error for span status testing\n\nIf this keeps failing after you adjust your request, report it to the Echo-V2 team with `submit_feedback`.',
         ),
       },
     ]);

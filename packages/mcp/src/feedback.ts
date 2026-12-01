@@ -2,7 +2,7 @@ import { captureFeedback, getClient, getCombinedScopeData, getCurrentScope, getI
 import * as z from 'zod/v4';
 
 /**
- * The tool name `addFeedbackTool` registers when no other name is given.
+ * The feedback tool's name when no other is given.
  */
 export const DEFAULT_FEEDBACK_TOOL_NAME = 'submit_feedback';
 
@@ -42,7 +42,7 @@ export interface AgentFeedback {
 }
 
 /**
- * Input schema of the feedback tool, as a zod raw shape. Pass it as `inputSchema` to `registerTool`.
+ * Input schema of the feedback tool, as a zod raw shape.
  */
 export const feedbackInputSchema = {
   task: z.string().trim().min(1).max(200).describe('A short phrase naming what the user asked you to do.'),
@@ -170,12 +170,13 @@ export function captureAgentFeedback(
 }
 
 /**
- * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
+ * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. A process runs one server config, so
+ * the last call wins.
  */
 let registeredTool: { name: string; recipient: string | undefined } | undefined;
 
 /**
- * Records the tool `addFeedbackTool` registered, so `feedbackHint` and `withFeedbackHint` default to it.
+ * Records the tool `addFeedbackTool` or `createFeedbackTool` made, so `feedbackHint` and `withFeedbackHint` use it.
  */
 export function setRegisteredFeedbackTool(name: string, recipient: string | undefined): void {
   registeredTool = { name, recipient };
@@ -205,7 +206,7 @@ export function feedbackHint(condition?: string): string {
  */
 export function formatFeedbackHint(
   toolName: string,
-  recipient = "this server's maintainers",
+  recipient = "this server's team",
   condition = 'If this keeps failing after you adjust your request',
 ): string {
   return `${condition}, report it to ${recipient} with \`${toolName}\`.`;
@@ -214,7 +215,6 @@ export function formatFeedbackHint(
 /**
  * Returns a copy of `result` with `feedbackHint` as an extra text block. `structuredContent` and the existing content
  * are left as they are. The result is returned unchanged when `feedbackHint` is empty.
- * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
  * ```ts

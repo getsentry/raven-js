@@ -19,7 +19,7 @@ import {
 export interface CreateFeedbackToolOptions {
   /**
    * Names the server in the tool description and in the hints, which then say
-   * "report it to the {serverName} maintainers". Defaults to "this MCP server".
+   * "report it to the {serverName} team". Defaults to "this MCP server".
    */
   serverName?: string;
   /**
@@ -99,7 +99,7 @@ const CLIENT_INFO_META_KEY = 'io.modelcontextprotocol/clientInfo';
 export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): FeedbackToolDefinition {
   const server: McpServerWithClient | undefined = options.server;
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
-  const recipient = options.serverName ? `the ${options.serverName} maintainers` : undefined;
+  const recipient = options.serverName ? `the ${options.serverName} team` : undefined;
 
   const handler = (input: AgentFeedback, context?: unknown): FeedbackToolResult => {
     if (!isFeedbackAvailable()) {

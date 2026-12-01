@@ -65,7 +65,7 @@ describe('createFeedbackTool', () => {
 
   it('makes its name and serverName the defaults for the hints', () => {
     createFeedbackTool({ name: 'submit_feedback_to_orders', serverName: 'Orders' });
-    const hint = 'If retrying does not help, report it to the Orders maintainers with `submit_feedback_to_orders`.';
+    const hint = 'If retrying does not help, report it to the Orders team with `submit_feedback_to_orders`.';
 
     expect(feedbackHint('If retrying does not help')).toBe(hint);
     expect(withFeedbackHint({ content: [] }, 'If retrying does not help')).toEqual({
@@ -95,7 +95,7 @@ describe('createFeedbackTool', () => {
             ...failed.content,
             {
               type: 'text',
-              text: 'If this keeps failing after you adjust your request, report it to the Orders maintainers with `submit_feedback`.',
+              text: 'If this keeps failing after you adjust your request, report it to the Orders team with `submit_feedback`.',
             },
           ]
         : failed.content;

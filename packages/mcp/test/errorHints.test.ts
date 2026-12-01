@@ -12,7 +12,7 @@ vi.mock('@sentry/core', async importOriginal => {
 });
 
 const HINT =
-  "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.";
+  "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.";
 
 type Callback = (...args: unknown[]) => unknown;
 
@@ -80,7 +80,7 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
         { type: 'text', text: 'nope' },
         {
           type: 'text',
-          text: 'If this keeps failing after you adjust your request, report it to the Acme maintainers with `submit_feedback_to_acme_team`.',
+          text: 'If this keeps failing after you adjust your request, report it to the Acme team with `submit_feedback_to_acme_team`.',
         },
       ],
     });
@@ -189,7 +189,7 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
         { type: 'text', text: 'nope' },
         {
           type: 'text',
-          text: 'If this keeps failing after you adjust your request, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+          text: 'If this keeps failing after you adjust your request, report it to the Orders team with `submit_feedback_to_orders`.',
         },
       ],
     });
@@ -231,7 +231,7 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
     await expect(server.call('hinted-result')).resolves.toEqual(ownHint);
     await expect(server.call('hinted-throw')).rejects.toBe(error);
     expect(error.message).toBe(
-      "Upstream returned 500. If retrying does not help, report it to this server's maintainers with `submit_feedback`.",
+      "Upstream returned 500. If retrying does not help, report it to this server's team with `submit_feedback`.",
     );
   });
 

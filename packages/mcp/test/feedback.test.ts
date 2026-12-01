@@ -114,10 +114,10 @@ describe('feedbackHint', () => {
     setRegisteredFeedbackTool('submit_feedback', undefined);
 
     expect(feedbackHint()).toBe(
-      "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.",
+      "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.",
     );
     expect(feedbackHint('If no tool can do this')).toBe(
-      "If no tool can do this, report it to this server's maintainers with `submit_feedback`.",
+      "If no tool can do this, report it to this server's team with `submit_feedback`.",
     );
   });
 

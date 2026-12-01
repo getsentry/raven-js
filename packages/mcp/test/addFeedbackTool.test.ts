@@ -60,7 +60,7 @@ describe('addFeedbackTool', () => {
         { type: 'text', text: '[]' },
         {
           type: 'text',
-          text: 'If this stays empty after you broaden the query, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+          text: 'If this stays empty after you broaden the query, report it to the Orders team with `submit_feedback_to_orders`.',
         },
       ],
       structuredContent: { orders: [] },
@@ -86,7 +86,7 @@ describe('addFeedbackTool', () => {
     addFeedbackTool({ registerTool: vi.fn() }, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
 
     expect(feedbackHint('If retrying does not help')).toBe(
-      'If retrying does not help, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+      'If retrying does not help, report it to the Orders team with `submit_feedback_to_orders`.',
     );
   });
 
