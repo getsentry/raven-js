@@ -2,7 +2,7 @@ import { channel } from 'node:diagnostics_channel';
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
 import type { Span } from '@sentry/core';
-import { setCurrentClient, spanToJSON } from '@sentry/core';
+import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
@@ -45,6 +45,11 @@ function createRequest(): any {
   return { method: 'GET', url: '/users/1', routeOptions: { url: '/users/:id' } };
 }
 
+// Fastify handles a request within the `http.server` span of the HTTP integration.
+function withServerSpan<T>(callback: () => T): T {
+  return startSpan({ name: 'GET' }, callback);
+}
+
 // Runs the request lifecycle the way Fastify does: every later hook runs within the `onRequest`
 // callback, and the instrumentation's own `onResponse` hook ends the request span before user ones.
 function handleRequest(): void {
@@ -77,11 +82,11 @@ describe('Fastify instrumentation', () => {
     it('does not start spans for hooks or the route handler', () => {
       const startedSpans = setUpClient(0);
 
-      handleRequest();
+      withServerSpan(handleRequest);
 
-      expect(startedSpans).toHaveLength(1);
-      expect(spanToJSON(startedSpans[0]!).name).toBe('GET /users/:id');
-      expect(startedSpans[0]!.isRecording()).toBe(false);
+      // The server span and the request span.
+      expect(startedSpans).toHaveLength(2);
+      expect(startedSpans[1]!.isRecording()).toBe(false);
     });
 
     it('calls hooks with the original `this` and arguments and returns their result', () => {
@@ -90,7 +95,7 @@ describe('Fastify instrumentation', () => {
       const hook = vi.fn(() => 'hook result');
       instance.addHook('preHandler', hook);
       const request = createRequest();
-      registeredHooks.onRequest![0]!.call(instance, request, {}, () => {});
+      withServerSpan(() => registeredHooks.onRequest![0]!.call(instance, request, {}, () => {}));
       const reply = {};
       const done = (): void => {};
 
@@ -113,7 +118,7 @@ describe('Fastify instrumentation', () => {
         throw asyncError;
       });
       const request = createRequest();
-      registeredHooks.onRequest![0]!.call(instance, request, {}, () => {});
+      withServerSpan(() => registeredHooks.onRequest![0]!.call(instance, request, {}, () => {}));
 
       expect(() => registeredHooks.preHandler![0]!.call(instance, request, {}, () => {})).toThrow(syncError);
       await expect(registeredHooks.onSend![0]!.call(instance, request, {}, 'payload', () => {})).rejects.toBe(
@@ -126,9 +131,9 @@ describe('Fastify instrumentation', () => {
     it('starts spans for hooks and the route handler as children of the request span', () => {
       const startedSpans = setUpClient(1);
 
-      handleRequest();
+      withServerSpan(handleRequest);
 
-      const [requestSpan, ...childSpans] = startedSpans.map(span => spanToJSON(span));
+      const [, requestSpan, ...childSpans] = startedSpans.map(span => spanToJSON(span));
       expect(requestSpan).toMatchObject({ name: 'GET /users/:id' });
       expect(childSpans).toEqual([
         expect.objectContaining({
@@ -151,6 +156,16 @@ describe('Fastify instrumentation', () => {
           attributes: expect.objectContaining({ [SENTRY_OP]: MIDDLEWARE }),
         }),
       ]);
+    });
+  });
+
+  describe('on requests without an active span', () => {
+    it('does not start spans', () => {
+      const startedSpans = setUpClient(1);
+
+      handleRequest();
+
+      expect(startedSpans).toEqual([]);
     });
   });
 });
