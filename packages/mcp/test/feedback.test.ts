@@ -1,6 +1,12 @@
 import { captureFeedback, getClient, getIsolationScope } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureAgentFeedback, feedbackHint, formatFeedbackHint, getFeedbackToolDescription } from '../src/feedback';
+import {
+  captureAgentFeedback,
+  feedbackHint,
+  formatFeedbackHint,
+  getFeedbackToolDescription,
+  setRegisteredFeedbackTool,
+} from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -97,8 +103,15 @@ describe('feedbackHint', () => {
     vi.clearAllMocks();
   });
 
+  it('returns an empty string until a feedback tool is made', () => {
+    mockClient();
+
+    expect(feedbackHint()).toBe('');
+  });
+
   it('points the agent at the feedback tool', () => {
     mockClient();
+    setRegisteredFeedbackTool('submit_feedback', undefined);
 
     expect(feedbackHint()).toBe(
       "If this keeps failing after you adjust your request, report it to this server's maintainers with `submit_feedback`.",

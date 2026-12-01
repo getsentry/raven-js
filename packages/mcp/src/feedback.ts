@@ -176,7 +176,8 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
 
 /**
  * Returns the sentence that points the agent at the tool `addFeedbackTool` or `createFeedbackTool` made, for tool errors.
- * Empty while Sentry has no client, so agents are never sent to a tool they cannot call.
+ * Empty until one of them made the tool, and while Sentry has no client, so agents are never sent to a tool they
+ * cannot call.
  * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
@@ -185,11 +186,11 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
  * ```
  */
 export function feedbackHint(condition?: string): string {
-  if (!isFeedbackAvailable()) {
+  if (!registeredTool || !isFeedbackAvailable()) {
     return '';
   }
 
-  return formatFeedbackHint(registeredTool?.name ?? DEFAULT_FEEDBACK_TOOL_NAME, registeredTool?.recipient, condition);
+  return formatFeedbackHint(registeredTool.name, registeredTool.recipient, condition);
 }
 
 /**
@@ -204,9 +205,8 @@ export function formatFeedbackHint(
 }
 
 /**
- * Returns a copy of `result` with a hint that points the agent at the tool `addFeedbackTool` registered, as an extra
- * text block. `structuredContent` and the existing content are left as they are. The result is returned unchanged
- * before `addFeedbackTool` registers the tool and while Sentry has no client.
+ * Returns a copy of `result` with `feedbackHint` as an extra text block. `structuredContent` and the existing content
+ * are left as they are. The result is returned unchanged when `feedbackHint` is empty.
  * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
@@ -216,7 +216,7 @@ export function formatFeedbackHint(
  * ```
  */
 export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, condition?: string): T {
-  const text = registeredTool ? feedbackHint(condition) : '';
+  const text = feedbackHint(condition);
 
   return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }
