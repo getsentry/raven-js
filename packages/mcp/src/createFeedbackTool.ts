@@ -119,9 +119,7 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   const registered = { name, recipient, server: options.server };
   setRegisteredFeedbackTool(registered);
 
-  if (options.errorHints !== false) {
-    addErrorHints(registered, typeof options.errorHints === 'function' ? options.errorHints : undefined);
-  }
+  addErrorHints(registered, options.errorHints);
 
   return {
     name,

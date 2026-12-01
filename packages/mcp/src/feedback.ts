@@ -5,6 +5,7 @@ import {
   getCurrentScope,
   getIsolationScope,
   isObjectLike,
+  withScope,
 } from '@sentry/core';
 import * as z from 'zod/v4';
 
@@ -192,16 +193,37 @@ export interface RegisteredFeedbackTool {
 }
 
 /**
- * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. A process runs one server config, so
- * the last call wins.
+ * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. Used outside the tool calls of a
+ * server that has one, where the last call wins.
  */
 let registeredTool: RegisteredFeedbackTool | undefined;
+
+// Scope metadata is copied when the handler forks the scope (e.g. `startSpan`) and is dropped before events are sent.
+const FEEDBACK_TOOL_METADATA_KEY = 'mcpFeedbackTool';
 
 /**
  * Records the tool `addFeedbackTool` or `createFeedbackTool` made, so `feedbackHint` and `withFeedbackHint` use it.
  */
 export function setRegisteredFeedbackTool(tool: RegisteredFeedbackTool): void {
   registeredTool = tool;
+}
+
+/**
+ * Runs a tool call of the feedback tool's server, so `feedbackHint` and `withFeedbackHint` inside it use that server's
+ * feedback tool even when several servers have one.
+ */
+export function withFeedbackTool<T>(tool: RegisteredFeedbackTool, callback: () => T): T {
+  return withScope(scope => {
+    scope.setSDKProcessingMetadata({ [FEEDBACK_TOOL_METADATA_KEY]: tool });
+
+    return callback();
+  });
+}
+
+function getFeedbackTool(): RegisteredFeedbackTool | undefined {
+  const scopeTool = getCurrentScope().getScopeData().sdkProcessingMetadata[FEEDBACK_TOOL_METADATA_KEY];
+
+  return (scopeTool as RegisteredFeedbackTool | undefined) ?? registeredTool;
 }
 
 /**
@@ -233,11 +255,12 @@ export function isFeedbackToolVisible(server: object | undefined, name: string):
  * ```
  */
 export function feedbackHint(condition?: string): string {
-  if (!registeredTool || !isFeedbackAvailable() || !isFeedbackToolVisible(registeredTool.server, registeredTool.name)) {
+  const tool = getFeedbackTool();
+  if (!tool || !isFeedbackAvailable() || !isFeedbackToolVisible(tool.server, tool.name)) {
     return '';
   }
 
-  return formatFeedbackHint(registeredTool.name, registeredTool.recipient, condition);
+  return formatFeedbackHint(tool.name, tool.recipient, condition);
 }
 
 /**
