@@ -20,6 +20,7 @@ packages:
   - 'packages/google-cloud-serverless'
   - 'packages/hono'
   - 'packages/integration-shims'
+  - 'packages/mcp'
   - 'packages/nestjs'
   - 'packages/nextjs'
   - 'packages/nitro'
