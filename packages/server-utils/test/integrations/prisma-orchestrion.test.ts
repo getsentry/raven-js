@@ -231,6 +231,29 @@ describe('instrumentPrismaV8', () => {
     expect(span.end).toHaveBeenCalledTimes(1);
   });
 
+  it('firstOrThrow: opens its own operation span and marks it errored when no row matches', async () => {
+    await expect(
+      withActiveSpan(PARENT_SPAN, () =>
+        tracingChannel(CHANNELS.PRISMA_FIRST_OR_THROW).tracePromise(
+          async () => {
+            throw new Error('No row found');
+          },
+          { arguments: [{ id: 1 }], self: { modelName: 'User', tableName: 'User' } },
+        ),
+      ),
+    ).rejects.toThrow('No row found');
+
+    expect(startInactiveSpanSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'prisma:client:operation',
+        parentSpan: PARENT_SPAN,
+        attributes: expect.objectContaining({ 'db.operation.name': 'firstOrThrow', method: 'firstOrThrow' }),
+      }),
+    );
+    expect(span.setStatus).toHaveBeenCalledWith({ code: expect.anything(), message: 'No row found' });
+    expect(span.end).toHaveBeenCalledTimes(1);
+  });
+
   it('lazy terminal: keeps the span open until the result is awaited, and runs the query under it', async () => {
     let activeDuringQuery: Span | undefined;
     const result = withActiveSpan(PARENT_SPAN, () =>

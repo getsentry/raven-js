@@ -11,6 +11,10 @@ const VERSION_RANGE = '>=8.0.0-rc.15 <9';
 export const PRISMA_ASYNC_TERMINALS = [
   'aggregate',
   'first',
+  // Added in rc.18. orchestrion's range check can't order RC numbers, so older RCs get its constructor fallback:
+  // every collection gains an own async `firstOrThrow` that rejects when called, and a custom collection's own
+  // `firstOrThrow` is wrapped as async. We only support the latest RC.
+  'firstOrThrow',
   'create',
   'createAndCount',
   'upsert',
@@ -44,6 +48,7 @@ export const prismaModuleNames = getModuleNames(prismaConfig);
 export const prismaChannels = {
   PRISMA_AGGREGATE: 'orchestrion:@prisma/orm-family-sql:aggregate',
   PRISMA_FIRST: 'orchestrion:@prisma/orm-family-sql:first',
+  PRISMA_FIRST_OR_THROW: 'orchestrion:@prisma/orm-family-sql:firstOrThrow',
   PRISMA_CREATE: 'orchestrion:@prisma/orm-family-sql:create',
   PRISMA_CREATE_AND_COUNT: 'orchestrion:@prisma/orm-family-sql:createAndCount',
   PRISMA_UPSERT: 'orchestrion:@prisma/orm-family-sql:upsert',

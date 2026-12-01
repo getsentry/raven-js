@@ -72,9 +72,17 @@ describe('getSourceMapFeatureOptions', () => {
     expect(getSourceMapFeatureOptions(sourcemaps, false)).toEqual(expected);
   });
 
-  it('switches the webpack plugin off when the upload runs after the compile', () => {
-    expect(getSourceMapFeatureOptions({ upload: true, injectDebugIds: true }, true)).toEqual({ disable: true });
-  });
+  it.each([
+    [{ upload: true, injectDebugIds: true }, true],
+    [undefined, true],
+    [{ injectDebugIds: false }, false],
+    [{ disable: true }, false],
+  ] as const)(
+    'injects without uploading when the upload runs after the compile (%j, injectDebugIds: %s)',
+    (sourcemaps, injectDebugIds) => {
+      expect(getSourceMapFeatureOptions(sourcemaps, true)).toEqual({ upload: false, injectDebugIds });
+    },
+  );
 });
 
 describe('mergeFilesToDeleteAfterUpload', () => {

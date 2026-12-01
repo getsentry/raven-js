@@ -1,6 +1,6 @@
 {
   "name": "@sentry/bundler-plugins",
-  "version": "11.20.0",
+  "version": "11.21.0",
   "description": "Sentry Bundler Plugins",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/main/packages/bundler-plugins",
@@ -113,9 +113,9 @@
     }
   },
   "dependencies": {
-    "@sentry/core": "11.20.0",
+    "@sentry/core": "11.21.0",
     "dotenv": "^17.4.2",
-    "glob": "^14.0.3",
+    "glob": "^14.0.6",
     "magic-string": "~0.30.8 || ^1.0.0",
     "oxc-parser": "^0.152.0",
     "sentry": "^0.50.0"
@@ -136,8 +136,8 @@
     "@babel/core": "^7.18.5",
     "@babel/parser": "^8.0.10",
     "@babel/preset-react": "^7.23.3",
-    "@sentry-internal/rollup-utils": "11.20.0",
-    "@sentry-internal/test-utils": "11.20.0",
+    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry-internal/test-utils": "11.21.0",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^20.19.0",
     "rolldown": "^1.0.0",
