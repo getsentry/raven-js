@@ -1,6 +1,7 @@
 import {
   makeBaseNPMConfig,
   makeCjsVariantsFlat,
+  makeEsmVariantsFlat,
   makeNPMConfigVariants,
   makeOrchestrionLoader,
 } from '@sentry-internal/rollup-utils';
@@ -40,36 +41,38 @@ export default [
   // The workers need to be built first since their output is copied into the main bundle.
   anrWorkerConfig,
   localVariablesWorkerConfig,
-  ...makeCjsVariantsFlat(
-    makeNPMConfigVariants(
-      makeBaseNPMConfig({
-        entrypoints: {
-          index: 'src/index.ts',
-          // Combined Sentry bundler plugins + orchestrion code transform, exposed
-          // via the `@sentry/node/{vite,rollup,webpack,esbuild}` subpath exports.
-          'bundler-plugin/vite': 'src/bundler-plugin/vite.ts',
-          'bundler-plugin/rollup': 'src/bundler-plugin/rollup.ts',
-          'bundler-plugin/webpack': 'src/bundler-plugin/webpack.ts',
-          'bundler-plugin/esbuild': 'src/bundler-plugin/esbuild.ts',
-        },
-        packageSpecificConfig: {
-          external: [/^@sentry\/opentelemetry/],
-          output: {
-            // set exports to 'named' or 'auto' so that rollup doesn't warn
-            exports: 'named',
-            preserveModules: true,
+  ...makeEsmVariantsFlat(
+    makeCjsVariantsFlat(
+      makeNPMConfigVariants(
+        makeBaseNPMConfig({
+          entrypoints: {
+            index: 'src/index.ts',
+            // Combined Sentry bundler plugins + orchestrion code transform, exposed
+            // via the `@sentry/node/{vite,rollup,webpack,esbuild}` subpath exports.
+            'bundler-plugin/vite': 'src/bundler-plugin/vite.ts',
+            'bundler-plugin/rollup': 'src/bundler-plugin/rollup.ts',
+            'bundler-plugin/webpack': 'src/bundler-plugin/webpack.ts',
+            'bundler-plugin/esbuild': 'src/bundler-plugin/esbuild.ts',
           },
-          plugins: [
-            makeLazyReplacePlugin(
-              {
-                AnrWorkerScript: getAnrBase64Code,
-                LocalVariablesWorkerScript: getLocalVariablesBase64Code,
-              },
-              { delimiters: ['###', '###'] },
-            ),
-          ],
-        },
-      }),
+          packageSpecificConfig: {
+            external: [/^@sentry\/opentelemetry/],
+            output: {
+              // set exports to 'named' or 'auto' so that rollup doesn't warn
+              exports: 'named',
+              preserveModules: true,
+            },
+            plugins: [
+              makeLazyReplacePlugin(
+                {
+                  AnrWorkerScript: getAnrBase64Code,
+                  LocalVariablesWorkerScript: getLocalVariablesBase64Code,
+                },
+                { delimiters: ['###', '###'] },
+              ),
+            ],
+          },
+        }),
+      ),
     ),
   ),
 ];

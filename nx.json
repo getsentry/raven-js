@@ -32,8 +32,10 @@
       "dependsOn": ["^build:transpile"],
       "outputs": [
         "{projectRoot}/build/esm",
+        "{projectRoot}/build/esm-flat",
         "{projectRoot}/build/cjs",
         "{projectRoot}/build/npm/esm",
+        "{projectRoot}/build/npm/esm-flat",
         "{projectRoot}/build/npm/cjs"
       ],
       "cache": true

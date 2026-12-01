@@ -35,6 +35,12 @@
         "default": "./build/cjs/server.js"
       }
     },
+    "./server/flat": {
+      "import": {
+        "types": "./build/types/server.d.ts",
+        "default": "./build/esm-flat/server.js"
+      }
+    },
     "./browser": {
       "react-native": {
         "types": "./build/types/browser.d.ts",
@@ -61,6 +67,12 @@
       "require": {
         "types": "./build/types/index.d.ts",
         "default": "./build/cjs/index.js"
+      }
+    },
+    "./flat": {
+      "import": {
+        "types": "./build/types/index.d.ts",
+        "default": "./build/esm-flat/index.js"
       }
     }
   },

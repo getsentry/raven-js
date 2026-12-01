@@ -22,6 +22,12 @@
       "import": "./build/esm/index.js",
       "require": "./build/cjs/index.js"
     },
+    "./flat": {
+      "import": {
+        "types": "./build/types/index.d.ts",
+        "default": "./build/esm-flat/index.js"
+      }
+    },
     "./no-diagnostic-channels": {
       "types": "./build/types/index.no-diagnostic-channels.d.ts",
       "import": "./build/esm/index.no-diagnostic-channels.js",
@@ -36,6 +42,12 @@
       "types": "./build/types/orchestrion/config/index.d.ts",
       "import": "./build/esm/orchestrion/config/index.js",
       "require": "./build/cjs/orchestrion/config/index.js"
+    },
+    "./orchestrion/config/flat": {
+      "import": {
+        "types": "./build/types/orchestrion/config/index.d.ts",
+        "default": "./build/esm-flat/orchestrion/config/index.js"
+      }
     },
     "./orchestrion/vite": {
       "types": "./build/types/orchestrion/bundler/vite.d.ts",
@@ -136,6 +148,7 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
+          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/npm/esm",
           "{projectRoot}/build/npm/cjs",

@@ -63,6 +63,7 @@ const ESM: Format[] = ['esm'];
 
 const CASES: Case[] = [
   { specifier: '@sentry/node', conditions: NODE, formats: BOTH },
+  { specifier: '@sentry/node/flat', conditions: NODE, formats: ESM },
   { specifier: '@sentry/node/import', conditions: NODE, formats: ESM },
   { specifier: '@sentry/bun', conditions: ['bun', 'node'], formats: BOTH },
   { specifier: '@sentry/bun/import', conditions: ['bun', 'node'], formats: ESM },

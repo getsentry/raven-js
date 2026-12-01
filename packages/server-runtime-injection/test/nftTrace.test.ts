@@ -41,3 +41,13 @@ describe('the esm build', () => {
     expect(traced).toContain(`${buildDir}/esm/vendored/@apm-js-collab/tracing-hooks/hook.js`);
   });
 });
+
+describe('the flat esm build', () => {
+  it('traces the flat ESM loader hook and the chunks it imports', { timeout: 60_000 }, async () => {
+    const traced = await traceFrom(`${buildDir}/esm-flat/register.js`);
+
+    expect(traced).toContain(`${buildDir}/esm-flat/hook.js`);
+    expect(traced).toContain(`${buildDir}/esm-flat/package.json`);
+    expect(traced).toContain(`${buildDir}/esm-flat/chunks/hook.js`);
+  });
+});

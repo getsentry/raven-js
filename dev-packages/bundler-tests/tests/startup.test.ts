@@ -31,12 +31,13 @@ registerHooks({
 process.on('exit', () => writeSync(1, JSON.stringify([...files])));
 `;
 
-function loadedFiles(specifier: string): string[] {
+function loadedFiles(specifier: string, format: 'cjs' | 'esm'): string[] {
   fs.mkdirSync(FIXTURE_DIR, { recursive: true });
   const counter = path.join(FIXTURE_DIR, 'counter.mjs');
   fs.writeFileSync(counter, COUNTER);
-  const fixture = path.join(FIXTURE_DIR, `${specifier.replace(/[@/]/g, '_')}.cjs`);
-  fs.writeFileSync(fixture, `require('${specifier}');\n`);
+  const ext = format === 'esm' ? 'mjs' : 'cjs';
+  const fixture = path.join(FIXTURE_DIR, `${specifier.replace(/[@/]/g, '_')}.${ext}`);
+  fs.writeFileSync(fixture, format === 'esm' ? `import '${specifier}';\n` : `require('${specifier}');\n`);
 
   const output = execFileSync(process.execPath, ['--import', counter, fixture], { encoding: 'utf8' });
   return (JSON.parse(output) as string[]).map(url => fileURLToPath(url)).filter(file => file !== fixture);
@@ -54,16 +55,27 @@ function packageOf(file: string): string {
 }
 
 describe('@sentry/node startup', () => {
-  test(`each Sentry package loads at most ${MAX_FILES_PER_PACKAGE} files`, () => {
-    const counts: Record<string, number> = {};
-    for (const file of loadedFiles('@sentry/node')) {
-      const pkg = packageOf(file);
-      if (pkg.startsWith('@sentry/')) {
-        counts[pkg] = (counts[pkg] ?? 0) + 1;
+  test.each([
+    { specifier: '@sentry/node', format: 'cjs' },
+    { specifier: '@sentry/node/flat', format: 'esm' },
+  ] as const)(
+    `$specifier ($format) loads at most ${MAX_FILES_PER_PACKAGE} files per Sentry package`,
+    ({ specifier, format }) => {
+      const counts: Record<string, number> = {};
+      for (const file of loadedFiles(specifier, format)) {
+        const pkg = packageOf(file);
+        if (pkg.startsWith('@sentry/')) {
+          counts[pkg] = (counts[pkg] ?? 0) + 1;
+        }
       }
-    }
 
-    const tooMany = Object.fromEntries(Object.entries(counts).filter(([, count]) => count > MAX_FILES_PER_PACKAGE));
-    expect(tooMany).toEqual({});
+      const tooMany = Object.fromEntries(Object.entries(counts).filter(([, count]) => count > MAX_FILES_PER_PACKAGE));
+      expect(tooMany).toEqual({});
+    },
+  );
+
+  test('@sentry/node/flat exposes the same exports as @sentry/node', async () => {
+    const [esm, flat] = await Promise.all([import('@sentry/node'), import('@sentry/node/flat')]);
+    expect(Object.keys(flat).sort()).toEqual(Object.keys(esm).sort());
   });
 });

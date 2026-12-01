@@ -27,6 +27,12 @@
       "import": "./build/esm/register.js",
       "require": "./build/cjs/register.js"
     },
+    "./register/flat": {
+      "import": {
+        "types": "./build/types/register.d.ts",
+        "default": "./build/esm-flat/register.js"
+      }
+    },
     "./bun": {
       "types": "./build/types/bun.d.ts",
       "import": "./build/esm/bun.js",
@@ -89,6 +95,7 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
+          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/import-hook.mjs",
           "{projectRoot}/build/THIRD-PARTY-LICENSES.txt"
