@@ -1,0 +1,216 @@
+import type { Event, EventHint } from '@sentry/core';
+import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
+import { formatFeedbackHint, isFeedbackAvailable } from './feedback';
+
+/**
+ * A tool result with `isError: true`.
+ */
+export interface ToolErrorResult {
+  isError: true;
+  content: unknown[];
+  [key: string]: unknown;
+}
+
+/**
+ * Decides whether a failed tool call points the agent at the feedback tool.
+ * `failure` is the error the tool threw, or the error result it returned.
+ */
+export type ErrorHintFilter = (toolName: string, failure: Error | ToolErrorResult) => boolean;
+
+type ToolCallback = (...args: unknown[]) => unknown;
+
+// Client errors per the MCP conventions; mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
+const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
+
+const originalMessages = new WeakMap<Error, string>();
+const wrappedTools = new WeakSet<object>();
+const hintCallbacks = new WeakSet<ToolCallback>();
+let processorAdded = false;
+
+/**
+ * The default `errorHints` filter. Skips upstream HTTP 4xx and JSON-RPC client errors, which are not the server's to fix.
+ *
+ * @example
+ * ```ts
+ * addFeedbackTool(server, {
+ *   errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof CustomError),
+ * });
+ * ```
+ */
+export function shouldHintFeedback(failure: unknown): boolean {
+  if (!isObjectLike(failure)) {
+    return true;
+  }
+
+  const response = failure['response'];
+  const status =
+    failure['status'] ?? failure['statusCode'] ?? (isObjectLike(response) ? response['status'] : undefined);
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    return false;
+  }
+
+  const code = failure['code'];
+
+  return !(typeof code === 'number' && JSON_RPC_CLIENT_ERROR_CODES.has(code));
+}
+
+/**
+ * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
+ * Thrown errors carry it in their message because MCP SDKs build the error result from the message alone;
+ * an event processor restores the original message for Sentry.
+ */
+export function addErrorHints(
+  server: Record<string, unknown>,
+  feedbackToolName: string,
+  recipient: string | undefined,
+  filter?: ErrorHintFilter,
+): void {
+  addRestoreMessageProcessor();
+
+  const filterFailure: ErrorHintFilter = filter ?? ((_toolName, failure) => shouldHintFeedback(failure));
+  // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
+  const hintMarker = `with \`${feedbackToolName}\``;
+  // Checked per failure, since on Cloudflare the client only exists inside a request.
+  const shouldHint: ErrorHintFilter = (toolName, failure) =>
+    isFeedbackAvailable() && !mentions(failure, hintMarker) && filterFailure(toolName, failure);
+  const hint = formatFeedbackHint(feedbackToolName, recipient);
+  const wrap = (name: unknown, tool: unknown): void => {
+    if (typeof name === 'string' && name !== feedbackToolName) {
+      wrapRegisteredTool(name, tool, hint, shouldHint);
+    }
+  };
+
+  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
+  const registeredTools = server['_registeredTools'];
+  if (isObjectLike(registeredTools)) {
+    for (const [name, tool] of Object.entries(registeredTools)) {
+      wrap(name, tool);
+    }
+  }
+
+  for (const method of ['registerTool', 'tool']) {
+    if (typeof server[method] !== 'function') {
+      continue;
+    }
+
+    fill(server, method, (original: ToolCallback) => {
+      return function (this: unknown, name: unknown, ...rest: unknown[]): unknown {
+        const registered = original.call(this, name, ...rest);
+        const tools = server['_registeredTools'];
+        wrap(name, registered ?? (isObjectLike(tools) && typeof name === 'string' ? tools[name] : undefined));
+
+        return registered;
+      };
+    });
+  }
+}
+
+// MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
+const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
+
+function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHint: ErrorHintFilter): void {
+  if (!isObjectLike(tool) || wrappedTools.has(tool)) {
+    return;
+  }
+
+  if (!TOOL_CALLBACK_KEYS.some(candidate => typeof tool[candidate] === 'function')) {
+    return;
+  }
+
+  wrappedTools.add(tool);
+  let toolName = name;
+  const wrapCallback = (): void => {
+    const key = TOOL_CALLBACK_KEYS.find(candidate => typeof tool[candidate] === 'function');
+    const original = key ? (tool[key] as ToolCallback) : undefined;
+    if (!key || !original || hintCallbacks.has(original)) {
+      return;
+    }
+
+    const wrapped = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+      return callWithHint(() => original.apply(this, args), toolName, hint, shouldHint);
+    };
+    hintCallbacks.add(wrapped);
+    tool[key] = wrapped;
+  };
+
+  wrapCallback();
+
+  // `update({ callback })` replaces the function we wrapped (v2 rebuilds `executor`), so wrap the new one.
+  if (typeof tool['update'] === 'function') {
+    fill(tool, 'update', (originalUpdate: ToolCallback) => {
+      return function (this: unknown, updates: unknown, ...rest: unknown[]): unknown {
+        const result = originalUpdate.call(this, updates, ...rest);
+        if (isObjectLike(updates) && typeof updates['name'] === 'string') {
+          toolName = updates['name'];
+        }
+        wrapCallback();
+
+        return result;
+      };
+    });
+  }
+}
+
+async function callWithHint(
+  call: () => unknown,
+  name: string,
+  hint: string,
+  shouldHint: ErrorHintFilter,
+): Promise<unknown> {
+  try {
+    const result = await call();
+    if (!isErrorResult(result) || !shouldHint(name, result)) {
+      return result;
+    }
+
+    return { ...result, content: [...result.content, { type: 'text', text: hint }] };
+  } catch (error) {
+    if (error instanceof Error && shouldHint(name, error)) {
+      const message = originalMessages.get(error) ?? error.message;
+      originalMessages.set(error, message);
+      error.message = `${message}\n\n${hint}`;
+    }
+
+    throw error;
+  }
+}
+
+function mentions(failure: Error | ToolErrorResult, text: string): boolean {
+  if (failure instanceof Error) {
+    return failure.message.includes(text);
+  }
+
+  return failure.content.some(
+    block => isObjectLike(block) && typeof block['text'] === 'string' && block['text'].includes(text),
+  );
+}
+
+function isErrorResult(result: unknown): result is ToolErrorResult {
+  return isObjectLike(result) && result['isError'] === true && Array.isArray(result['content']);
+}
+
+function addRestoreMessageProcessor(): void {
+  if (processorAdded) {
+    return;
+  }
+
+  processorAdded = true;
+  // The global scope applies to every client, including one created by a later `Sentry.init()`.
+  getGlobalScope().addEventProcessor(restoreOriginalMessage);
+}
+
+function restoreOriginalMessage(event: Event, hint: EventHint): Event {
+  const error = hint.originalException;
+  const original = error instanceof Error ? originalMessages.get(error) : undefined;
+  if (original === undefined) {
+    return event;
+  }
+
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value === (error as Error).message) {
+      exception.value = original;
+    }
+  }
+
+  return event;
+}
