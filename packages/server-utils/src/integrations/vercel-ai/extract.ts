@@ -1,7 +1,8 @@
 /** Maps the AI SDK `experimental_extract` input and output to the Clairic shape of the `gen_ai.extract` schemas. */
 
+import type { ExtractAnswer, ExtractRequest, ExtractSpan } from '@sentry/conventions/attributes';
 import { isObjectLike, stringify } from '@sentry/core';
-import { mapObjectValues } from './util';
+import { asNumber, mapObjectValues } from './util';
 
 /**
  * Joins the text of the AI SDK state parts into one Clairic `state` string. The gateway does this join on
@@ -12,7 +13,7 @@ const EXTRACT_STATE_SEPARATOR = '\n\n';
 const BLOB_SUBSTITUTE = '[Blob substitute]';
 
 interface ExtractState {
-  request: { state?: string; images?: string[]; documents?: string[] };
+  request: Pick<ExtractRequest, 'state' | 'images' | 'documents'>;
   /** For each AI SDK state part, the offset of its text in `request.state`, or `'image'` for an image part. */
   parts: (number | 'image' | undefined)[];
 }
@@ -81,7 +82,7 @@ export function toExtractAnswers(
   parts: ExtractState['parts'],
 ): Record<string, unknown> {
   return mapObjectValues(answers, ({ pNull, source, items, ...rest }) => {
-    const mapped: Record<string, unknown> = { ...rest, p_null: pNull };
+    const mapped: Record<string, unknown> & Partial<ExtractAnswer> = { ...rest, p_null: asNumber(pNull) };
     const span = toExtractSpan(source, parts);
     if (span) {
       mapped.source = 'input';
@@ -103,7 +104,7 @@ export function toExtractAnswers(
   });
 }
 
-function toExtractSpan(source: unknown, parts: ExtractState['parts']): [number, number] | null {
+function toExtractSpan(source: unknown, parts: ExtractState['parts']): ExtractSpan | null {
   if (!isObjectLike(source) || source.type !== 'text') {
     return null;
   }
