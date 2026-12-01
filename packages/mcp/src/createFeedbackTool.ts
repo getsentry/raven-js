@@ -9,7 +9,6 @@ import {
   feedbackInputSchema,
   feedbackOutputSchema,
   getFeedbackToolDescription,
-  isFeedbackAvailable,
   setRegisteredFeedbackTool,
 } from './feedback';
 
@@ -102,10 +101,6 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   const recipient = options.serverName ? `the ${options.serverName} team` : undefined;
 
   const handler = (input: AgentFeedback, context?: unknown): FeedbackToolResult => {
-    if (!isFeedbackAvailable()) {
-      return { isError: true, content: [{ type: 'text', text: "Feedback isn't available on this server." }] };
-    }
-
     const result = captureAgentFeedback(input, {
       clientName: getClientName(server, context),
       scrub: options.scrub,

@@ -52,6 +52,38 @@ describe('captureAgentFeedback', () => {
     });
   });
 
+  it.each([
+    'sk-proj-Ab3_dE5-fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5z',
+    'sk-svcacct-Ab3dE5fG7hI9jK1lM3nO5pQ7rS9tU1',
+    'sk-ant-api03-Ab3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3_xY5z-AA',
+    `sk-${'a1B2'.repeat(12)}`,
+  ])('removes the API key %s', key => {
+    captureAgentFeedback({
+      task: 'call api',
+      kind: 'broken',
+      impact: 'blocked',
+      description: `Used ${key} and got 401`,
+    });
+
+    expect(captureFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Task: call api\n\nUsed [REDACTED_API_KEY] and got 401' }),
+    );
+  });
+
+  it('returns an error and sends nothing while Sentry has no client', () => {
+    vi.mocked(getClient).mockReturnValue(undefined);
+
+    const result = captureAgentFeedback({
+      task: 'find orders',
+      kind: 'broken',
+      impact: 'blocked',
+      description: 'Failed.',
+    });
+
+    expect(result).toEqual({ ok: false, error: "Feedback isn't available on this server." });
+    expect(captureFeedback).not.toHaveBeenCalled();
+  });
+
   it('applies the custom scrubber after the built-in one', () => {
     captureAgentFeedback(
       { task: 'read logs', kind: 'broken', impact: 'friction', description: 'Bucket s3://acme-prod failed' },

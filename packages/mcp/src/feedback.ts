@@ -24,7 +24,8 @@ const PLACEHOLDER_DESCRIPTIONS = new Set([
 ]);
 
 const SCRUB_PATTERNS: Array<[RegExp, string]> = [
-  [/\bsk-[a-zA-Z0-9]{48}\b/g, '[REDACTED_OPENAI_KEY]'],
+  // OpenAI (`sk-…`, `sk-proj-…`, `sk-svcacct-…`) and Anthropic (`sk-ant-…`) keys
+  [/\bsk-[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]'],
   [/\bBearer\s+[a-zA-Z0-9\-._~+/]+={0,}/g, 'Bearer [REDACTED_TOKEN]'],
   [/\bsntrys_[a-zA-Z0-9_]+\b/g, '[REDACTED_SENTRY_TOKEN]'],
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED_EMAIL]'],
@@ -130,12 +131,17 @@ export function isFeedbackAvailable(): boolean {
 /**
  * Sends a report the agent made through the feedback tool to Sentry as User Feedback.
  *
- * Returns an error for the agent instead when the description is filler, such as `test` or `N/A`.
+ * Returns an error for the agent instead while Sentry has no client, since the report would be dropped, and when the
+ * description is filler, such as `test` or `N/A`.
  */
 export function captureAgentFeedback(
   feedback: AgentFeedback,
   options: CaptureAgentFeedbackOptions = {},
 ): CaptureAgentFeedbackResult {
+  if (!isFeedbackAvailable()) {
+    return { ok: false, error: "Feedback isn't available on this server." };
+  }
+
   if (isPlaceholder(feedback.description)) {
     return {
       ok: false,
