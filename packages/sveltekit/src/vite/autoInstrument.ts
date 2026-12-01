@@ -109,7 +109,6 @@ function loadRule(basename: RegExp, wrapper: LoadWrapper, debug: boolean): Rewri
     include: { basename, contains: ['load'] },
     apply: ctx => {
       if (wrapLoadExport(ctx, wrapper)) {
-        // eslint-disable-next-line no-console
         debug && console.log(`Wrapping ${ctx.id} with Sentry load wrapper`);
       }
     },
