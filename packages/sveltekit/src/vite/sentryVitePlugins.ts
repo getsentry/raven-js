@@ -13,6 +13,7 @@ import { makeCustomSentryVitePlugins } from './sourceMaps';
 import { getAdapterOutputDir } from './svelteConfig';
 import { makeTunnelBasePathPlugin } from './tunnelBasePath';
 import type { CustomSentryVitePluginOptions, SentrySvelteKitPluginOptions } from './types';
+import { readVercelCronsJson } from '@sentry/bundler-plugins/core';
 
 const DEFAULT_PLUGIN_OPTIONS: SentrySvelteKitPluginOptions = {
   autoUploadSourceMaps: true,
@@ -85,17 +86,22 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
 
   const sentryVitePluginsOptions = generateVitePluginOptions(mergedOptions);
 
-  if (mergedOptions.autoUploadSourceMaps) {
-    // When source maps are enabled, we need to inject the output directory to get a correct
-    // stack trace, by using this SDK's `rewriteFrames` integration.
-    // This integration picks up the value.
-    // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
-    // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
-    // need to rewrite frames anymore.
+  const vercelCronsJson = mergedOptions._experimental?.vercelCronsMonitoring
+    ? readVercelCronsJson(process.cwd())
+    : undefined;
+
+  if (mergedOptions.autoUploadSourceMaps || vercelCronsJson) {
     sentryPlugins.push(
       makeGlobalValuesInjectionPlugin({
         getKitConfig,
-        getAdapterOutputDir: getAdapterOutputDirOnce,
+        // When source maps are enabled, we need to inject the output directory to get a correct
+        // stack trace, by using this SDK's `rewriteFrames` integration.
+        // This integration picks up the value.
+        // TODO: I don't think this is technically correct. Either we always or never inject the output directory.
+        // Stack traces shouldn't be different, depending on source maps config. With debugIds, we might not even
+        // need to rewrite frames anymore.
+        getAdapterOutputDir: mergedOptions.autoUploadSourceMaps ? getAdapterOutputDirOnce : undefined,
+        vercelCronsJson,
         debug: mergedOptions.debug,
       }),
     );

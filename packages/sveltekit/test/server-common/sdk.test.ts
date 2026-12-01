@@ -47,6 +47,14 @@ describe('Sentry server SDK', () => {
       expect(rewriteFramesIntegration).toBeDefined();
     });
 
+    it('adds vercelCronsIntegration by default', () => {
+      init({
+        dsn: 'https://public@dsn.ingest.sentry.io/1337',
+      });
+
+      expect(getClient<NodeClient>()?.getIntegrationByName('VercelCrons')).toBeDefined();
+    });
+
     it('returns client from init', () => {
       expect(init({})).not.toBeUndefined();
     });
