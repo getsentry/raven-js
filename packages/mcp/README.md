@@ -43,23 +43,19 @@ agent and other tools' errors get no hint.
 
 ### Registering the tool yourself
 
-If your server registers tools through its own catalog, use the parts instead:
+If your server registers tools through its own catalog, create the tool and register it like your other tools:
 
 ```js
-import { captureAgentFeedback, feedbackInputSchema, getFeedbackToolDescription } from '@sentry/mcp';
+import { createFeedbackTool } from '@sentry/mcp';
 
-server.registerTool(
-  'submit_feedback',
-  { description: getFeedbackToolDescription({ serverName: 'Acme' }), inputSchema: feedbackInputSchema },
-  args => {
-    const result = captureAgentFeedback(args, { clientName: 'cursor' });
+const tool = createFeedbackTool({ serverName: 'Acme', server });
 
-    return result.ok
-      ? { content: [{ type: 'text', text: 'Feedback sent.' }] }
-      : { isError: true, content: [{ type: 'text', text: result.error }] };
-  },
-);
+server.registerTool(tool.name, tool.config, tool.handler);
 ```
+
+It takes the same options as `addFeedbackTool`, plus `server`, which lets each report name the agent that sent it.
+`feedbackHint` and `withFeedbackHint` use its name and `serverName`, but your other tools' errors don't get the hint
+automatically: add `feedbackHint()` to them yourself. For a handler of your own, use `captureAgentFeedback`.
 
 ### Pointing agents at the tool
 
@@ -106,9 +102,6 @@ For just the sentence, such as in an error you throw, use `feedbackHint`, which 
 ```js
 throw new Error(`Index is rebuilding. ${feedbackHint('If this keeps failing after the rebuild')}`);
 ```
-
-If you register the tool yourself, pass `toolName` and `recipient` to `feedbackHint`, either after the condition or in
-one object with it.
 
 ## Support
 

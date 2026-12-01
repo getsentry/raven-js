@@ -1,59 +1,30 @@
 import { debug } from '@sentry/core';
+import type { CreateFeedbackToolOptions, FeedbackToolDefinition } from './createFeedbackTool';
+import { buildFeedbackTool, getRecipient } from './createFeedbackTool';
 import { DEBUG_BUILD } from './debug-build';
 import type { ErrorHintFilter } from './errorHints';
 import { addErrorHints } from './errorHints';
-import type { AgentFeedback, FeedbackToolDescriptionOptions } from './feedback';
-import {
-  captureAgentFeedback,
-  DEFAULT_FEEDBACK_TOOL_NAME,
-  feedbackInputSchema,
-  getFeedbackToolDescription,
-  isFeedbackAvailable,
-  setRegisteredFeedbackTool,
-} from './feedback';
-
-type ToolResult = {
-  content: Array<{ type: 'text'; text: string }>;
-  isError?: boolean;
-};
+import { setRegisteredFeedbackTool } from './feedback';
 
 // The public parameter is `object`, like `wrapMcpServerWithSentry`, so any MCP SDK version's server is accepted.
 interface McpServerLike {
   registerTool?: (
     name: string,
-    config: Record<string, unknown>,
-    handler: (args: AgentFeedback) => ToolResult,
+    config: FeedbackToolDefinition['config'],
+    handler: FeedbackToolDefinition['handler'],
   ) => unknown;
   tool?: (
     name: string,
     description: string,
-    inputSchema: Record<string, unknown>,
-    handler: (args: AgentFeedback) => ToolResult,
+    inputSchema: FeedbackToolDefinition['config']['inputSchema'],
+    handler: FeedbackToolDefinition['handler'],
   ) => unknown;
-  server?: { getClientVersion?: () => { name?: string } | undefined };
 }
 
 /**
  * Options for `addFeedbackTool`.
  */
-export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
-  /**
-   * Names the server in the tool description and in the error hints, which then say
-   * "report it to the {serverName} maintainers". Defaults to "this MCP server".
-   */
-  serverName?: string;
-  /**
-   * Name of the tool. Defaults to `submit_feedback`.
-   */
-  name?: string;
-  /**
-   * Replaces the default tool description.
-   */
-  description?: string;
-  /**
-   * Extra scrubbing applied to each report's message. See `captureAgentFeedback`.
-   */
-  scrub?: (message: string) => string;
+export interface AddFeedbackToolOptions extends Omit<CreateFeedbackToolOptions, 'server'> {
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool.
    * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
@@ -80,70 +51,36 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
  * ```
  */
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
-  const server = mcpServer as McpServerLike;
+  const tool = buildFeedbackTool({ ...options, server: mcpServer });
 
-  const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
-  const description = options.description ?? getFeedbackToolDescription(options);
-  const recipient = options.serverName ? `the ${options.serverName} maintainers` : undefined;
-
-  const handler = (args: AgentFeedback): ToolResult => {
-    if (!isFeedbackAvailable()) {
-      return { isError: true, content: [{ type: 'text', text: "Feedback isn't available on this server." }] };
-    }
-
-    const result = captureAgentFeedback(args, {
-      clientName: server.server?.getClientVersion?.()?.name,
-      scrub: options.scrub,
-    });
-
-    if (!result.ok) {
-      return { isError: true, content: [{ type: 'text', text: result.error }] };
-    }
-
-    return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
-  };
-
-  if (!registerTool(server, name, description, handler)) {
+  if (!registerTool(mcpServer, tool)) {
     DEBUG_BUILD &&
       debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
     return;
   }
 
-  setRegisteredFeedbackTool(name, recipient);
+  const recipient = getRecipient(options);
+  setRegisteredFeedbackTool(tool.name, recipient);
 
   if (options.errorHints !== false) {
     addErrorHints(
       mcpServer as Record<string, unknown>,
-      name,
+      tool.name,
       recipient,
       typeof options.errorHints === 'function' ? options.errorHints : undefined,
     );
   }
 }
 
-function registerTool(
-  server: McpServerLike,
-  name: string,
-  description: string,
-  handler: (args: AgentFeedback) => ToolResult,
-): boolean {
+function registerTool(server: McpServerLike, tool: FeedbackToolDefinition): boolean {
   if (typeof server.registerTool === 'function') {
-    server.registerTool(
-      name,
-      {
-        title: 'Submit Feedback',
-        description,
-        inputSchema: feedbackInputSchema,
-        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      },
-      handler,
-    );
+    server.registerTool(tool.name, tool.config, tool.handler);
 
     return true;
   }
 
   if (typeof server.tool === 'function') {
-    server.tool(name, description, feedbackInputSchema, handler);
+    server.tool(tool.name, tool.config.description, tool.config.inputSchema, tool.handler);
 
     return true;
   }
