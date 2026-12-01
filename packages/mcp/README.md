@@ -14,8 +14,9 @@
 [![npm dm](https://img.shields.io/npm/dm/@sentry/mcp.svg)](https://www.npmjs.com/package/@sentry/mcp)
 [![npm dt](https://img.shields.io/npm/dt/@sentry/mcp.svg)](https://www.npmjs.com/package/@sentry/mcp)
 
-Helpers for MCP servers instrumented with a Sentry SDK. Works with `@modelcontextprotocol/sdk` v1 and
-`@modelcontextprotocol/server` v2.
+Helpers for MCP servers instrumented with a Sentry SDK. Works with `@modelcontextprotocol/sdk` 1.23.0 or newer and
+`@modelcontextprotocol/server` v2. Older v1 versions can't read the feedback tool's zod v4 schema, so agents can't call
+it.
 
 > NOTICE: This package is in beta state and may be subject to breaking changes.
 
