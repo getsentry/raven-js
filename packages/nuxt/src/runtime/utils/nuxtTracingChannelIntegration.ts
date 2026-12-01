@@ -7,6 +7,7 @@ import { bindTracingChannelToSpan, diagnosticsTracingChannel } from '@sentry/ser
 
 /** Nuxt marks the channels as experimental, so every field is optional. */
 interface NuxtRenderPayload {
+  streaming?: boolean;
   ssrContext?: {
     error?: boolean;
     payload?: { error?: { status?: unknown; statusCode?: unknown } };
@@ -27,6 +28,11 @@ function startRenderSpan(payload: NuxtRenderPayload): Span | undefined {
   // Without a request root span, for example with tracing off, return no span. A non-recording span would become
   // active and hide the incoming trace from errors in the render.
   if (!getActiveSpan()) {
+    return undefined;
+  }
+
+  // A streamed render resolves at the first chunk, so the span would end before the render is done.
+  if (payload.streaming) {
     return undefined;
   }
 

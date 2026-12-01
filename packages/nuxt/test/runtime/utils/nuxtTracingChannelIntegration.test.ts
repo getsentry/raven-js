@@ -274,6 +274,13 @@ describe('nuxtTracingChannelIntegration', () => {
       await expect(rendered).rejects.toBe(renderError);
     });
 
+    // With `experimental.ssrStreaming`, Nuxt resolves the render when the first chunk is ready.
+    it('creates no span for a streamed render', async () => {
+      const spans = await render({ ssrContext: { error: false }, streaming: true });
+
+      expect(spans.map(span => span.name)).toEqual(['GET']);
+    });
+
     it('creates no span for a render outside a request root span', async () => {
       const endedSpanCount = endedSpans.length;
 
