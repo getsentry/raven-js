@@ -43,7 +43,10 @@ describe('addFeedbackTool', () => {
     );
 
     const handler = registerTool.mock.lastCall![2];
-    expect(handler(report)).toEqual({ content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }] });
+    expect(handler(report)).toEqual({
+      content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }],
+      structuredContent: { feedbackId: 'event-id' },
+    });
     expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
   });
 
@@ -129,7 +132,10 @@ describe('addFeedbackTool', () => {
 
     vi.mocked(getClient).mockReturnValue(client);
 
-    expect(handler(report)).toEqual({ content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }] });
+    expect(handler(report)).toEqual({
+      content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }],
+      structuredContent: { feedbackId: 'event-id' },
+    });
     expect(captureFeedback).toHaveBeenCalledTimes(1);
   });
 });

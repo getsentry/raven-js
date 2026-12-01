@@ -66,6 +66,13 @@ export const feedbackInputSchema = {
 };
 
 /**
+ * Output schema of the feedback tool, as a zod raw shape.
+ */
+export const feedbackOutputSchema = {
+  feedbackId: z.string().describe('ID of the feedback sent to Sentry.'),
+};
+
+/**
  * Options for `getFeedbackToolDescription`.
  */
 export interface FeedbackToolDescriptionOptions {

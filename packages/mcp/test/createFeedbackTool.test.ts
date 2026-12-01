@@ -1,7 +1,7 @@
 import { captureFeedback, getClient } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFeedbackTool } from '../src/createFeedbackTool';
-import { feedbackHint, feedbackInputSchema, withFeedbackHint } from '../src/feedback';
+import { feedbackHint, feedbackInputSchema, feedbackOutputSchema, withFeedbackHint } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -37,9 +37,13 @@ describe('createFeedbackTool', () => {
       title: 'Submit Feedback',
       description: expect.stringContaining('the Orders MCP server'),
       inputSchema: feedbackInputSchema,
+      outputSchema: feedbackOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     });
-    expect(tool.handler(report)).toEqual({ content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }] });
+    expect(tool.handler(report)).toEqual({
+      content: [{ type: 'text', text: 'Feedback sent (ID event-id).' }],
+      structuredContent: { feedbackId: 'event-id' },
+    });
     expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
   });
 

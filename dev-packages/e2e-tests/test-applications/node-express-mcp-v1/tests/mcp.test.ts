@@ -137,6 +137,7 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
     expect(result.content).toEqual([
       { type: 'text', text: expect.stringMatching(/^Feedback sent \(ID [0-9a-f]{32}\)\.$/) },
     ]);
+    expect(result.structuredContent).toEqual({ feedbackId: expect.stringMatching(/^[0-9a-f]{32}$/) });
 
     const [, feedback] = await feedbackPromise;
     expect(feedback).toMatchObject({

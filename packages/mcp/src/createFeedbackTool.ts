@@ -5,6 +5,7 @@ import {
   captureAgentFeedback,
   DEFAULT_FEEDBACK_TOOL_NAME,
   feedbackInputSchema,
+  feedbackOutputSchema,
   getFeedbackToolDescription,
   isFeedbackAvailable,
   setRegisteredFeedbackTool,
@@ -53,6 +54,7 @@ interface McpServerWithClient {
  */
 export interface FeedbackToolResult {
   content: Array<{ type: 'text'; text: string }>;
+  structuredContent?: { feedbackId: string };
   isError?: boolean;
   // MCP SDKs type tool results with an index signature, so a handler without one is not assignable.
   [key: string]: unknown;
@@ -67,6 +69,7 @@ export interface FeedbackToolDefinition {
     title: string;
     description: string;
     inputSchema: typeof feedbackInputSchema;
+    outputSchema: typeof feedbackOutputSchema;
     annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: boolean };
   };
   handler: (input: AgentFeedback) => FeedbackToolResult;
@@ -105,7 +108,10 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
       return { isError: true, content: [{ type: 'text', text: result.error }] };
     }
 
-    return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
+    return {
+      content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }],
+      structuredContent: { feedbackId: result.feedbackId },
+    };
   };
 
   setRegisteredFeedbackTool(name, recipient);
@@ -125,6 +131,7 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
       title: 'Submit Feedback',
       description: options.description ?? getFeedbackToolDescription(options),
       inputSchema: feedbackInputSchema,
+      outputSchema: feedbackOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     handler,
