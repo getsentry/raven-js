@@ -3,10 +3,19 @@ import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
 import { feedbackHint, isFeedbackAvailable } from './feedback';
 
 /**
+ * A tool result with `isError: true`.
+ */
+export interface ToolErrorResult {
+  isError: true;
+  content: unknown[];
+  [key: string]: unknown;
+}
+
+/**
  * Decides whether a failed tool call points the agent at the feedback tool.
  * `failure` is the error the tool threw, or the error result it returned.
  */
-export type ErrorHintFilter = (toolName: string, failure: unknown) => boolean;
+export type ErrorHintFilter = (toolName: string, failure: Error | ToolErrorResult) => boolean;
 
 type ToolCallback = (...args: unknown[]) => unknown;
 
@@ -23,7 +32,7 @@ let processorAdded = false;
  * @example
  * ```ts
  * addFeedbackTool(server, {
- *   errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof ValidationError),
+ *   errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof CustomError),
  * });
  * ```
  */
@@ -57,7 +66,7 @@ export function addErrorHints(
 ): void {
   addRestoreMessageProcessor();
 
-  const filterFailure = filter ?? ((_toolName: string, failure: unknown) => shouldHintFeedback(failure));
+  const filterFailure: ErrorHintFilter = filter ?? ((_toolName, failure) => shouldHintFeedback(failure));
   // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
   const hintMarker = `with \`${feedbackToolName}\``;
   // Checked per failure, since on Cloudflare the client only exists inside a request.
@@ -138,20 +147,17 @@ async function callWithHint(
   }
 }
 
-function mentions(failure: unknown, text: string): boolean {
+function mentions(failure: Error | ToolErrorResult, text: string): boolean {
   if (failure instanceof Error) {
     return failure.message.includes(text);
   }
 
-  return (
-    isErrorResult(failure) &&
-    failure.content.some(
-      block => isObjectLike(block) && typeof block['text'] === 'string' && block['text'].includes(text),
-    )
+  return failure.content.some(
+    block => isObjectLike(block) && typeof block['text'] === 'string' && block['text'].includes(text),
   );
 }
 
-function isErrorResult(result: unknown): result is { isError: true; content: unknown[] } {
+function isErrorResult(result: unknown): result is ToolErrorResult {
   return isObjectLike(result) && result['isError'] === true && Array.isArray(result['content']);
 }
 

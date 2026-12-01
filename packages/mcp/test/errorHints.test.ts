@@ -2,6 +2,7 @@ import type { Event, EventProcessor } from '@sentry/core';
 import { getClient, getGlobalScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../src/addFeedbackTool';
+import type { ToolErrorResult } from '../src/errorHints';
 import { shouldHintFeedback } from '../src/errorHints';
 
 vi.mock('@sentry/core', async importOriginal => {
@@ -140,15 +141,39 @@ describe.each(['executor', 'handler'] as const)('error hints (tool %s)', callbac
 
   it('skips failures the errorHints filter rejects', async () => {
     const server = createServer(callbackKey);
-    class ValidationError extends Error {}
-    const error = new ValidationError('query is required');
-    addFeedbackTool(server, { errorHints: (_name, failure) => !(failure instanceof ValidationError) });
-    server.registerTool('validates', {}, () => {
+    class CustomError extends Error {}
+    const error = new CustomError('query is required');
+    addFeedbackTool(server, { errorHints: (_name, failure) => !(failure instanceof CustomError) });
+    server.registerTool('custom', {}, () => {
       throw error;
     });
 
-    await expect(server.call('validates')).rejects.toBe(error);
+    await expect(server.call('custom')).rejects.toBe(error);
     expect(error.message).toBe('query is required');
+  });
+
+  it('passes thrown errors and error results to the errorHints filter', async () => {
+    const server = createServer(callbackKey);
+    const failures: Array<Error | ToolErrorResult> = [];
+    const thrown = new Error('Upstream returned 500');
+    const returned = { isError: true, content: [{ type: 'text', text: 'nope' }] };
+    addFeedbackTool(server, {
+      errorHints: (_name, failure) => {
+        failures.push(failure);
+
+        // Narrows without casts: an Error, or a result with `content`
+        return failure instanceof Error || failure.content.length > 0;
+      },
+    });
+    server.registerTool('throws', {}, () => {
+      throw thrown;
+    });
+    server.registerTool('returns', {}, () => returned);
+
+    await expect(server.call('throws')).rejects.toBe(thrown);
+    await server.call('returns');
+
+    expect(failures).toEqual([thrown, returned]);
   });
 
   it('skips the hint while Sentry has no client and adds it once it has one', async () => {

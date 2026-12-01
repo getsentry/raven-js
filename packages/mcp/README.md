@@ -76,7 +76,7 @@ rate limits) and JSON-RPC client errors such as invalid params. Build on it to s
 import { addFeedbackTool, shouldHintFeedback } from '@sentry/mcp';
 
 addFeedbackTool(server, {
-  errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof ValidationError),
+  errorHints: (toolName, failure) => shouldHintFeedback(failure) && !(failure instanceof CustomError),
 });
 addFeedbackTool(server, { errorHints: false });
 ```
