@@ -168,7 +168,7 @@ describe('feedbackHint', () => {
 
 describe('getFeedbackToolDescription', () => {
   it('names the server when given', () => {
-    expect(getFeedbackToolDescription({ serverName: 'Acme' })).toContain('Report friction with the Acme MCP server');
+    expect(getFeedbackToolDescription({ serverName: 'Acme' })).toContain('Report friction with the Acme server');
     expect(getFeedbackToolDescription()).toContain('Report friction with this MCP server');
   });
 
