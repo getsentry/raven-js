@@ -1,3 +1,5 @@
+import { MCP_CLIENT_NAME } from '@sentry/conventions/attributes';
+import { getActiveSpan, isObjectLike, spanToJSON } from '@sentry/core';
 import type { ErrorHintFilter } from './errorHints';
 import { addErrorHints } from './errorHints';
 import type { AgentFeedback } from './feedback';
@@ -72,8 +74,13 @@ export interface FeedbackToolDefinition {
     outputSchema: typeof feedbackOutputSchema;
     annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: boolean };
   };
-  handler: (input: AgentFeedback) => FeedbackToolResult;
+  /**
+   * `context` is the handler context MCP SDK v2 passes, used to read the agent's name.
+   */
+  handler: (input: AgentFeedback, context?: unknown) => FeedbackToolResult;
 }
+
+const CLIENT_INFO_META_KEY = 'io.modelcontextprotocol/clientInfo';
 
 /**
  * Creates a tool that lets agents report friction with an MCP server's tools, for servers that register tools
@@ -94,13 +101,13 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
   const recipient = options.serverName ? `the ${options.serverName} maintainers` : undefined;
 
-  const handler = (input: AgentFeedback): FeedbackToolResult => {
+  const handler = (input: AgentFeedback, context?: unknown): FeedbackToolResult => {
     if (!isFeedbackAvailable()) {
       return { isError: true, content: [{ type: 'text', text: "Feedback isn't available on this server." }] };
     }
 
     const result = captureAgentFeedback(input, {
-      clientName: server?.server?.getClientVersion?.()?.name,
+      clientName: getClientName(server, context),
       scrub: options.scrub,
     });
 
@@ -136,4 +143,24 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
     },
     handler,
   };
+}
+
+// MCP SDK v2 deprecates `getClientVersion()` in favor of the per-request envelope, which 2026-07-28 requests carry.
+// The span from `wrapMcpServerWithSentry` covers catalogs that call the handler with their own context, when sampled.
+function getClientName(server: McpServerWithClient | undefined, context: unknown): string | undefined {
+  const envelope = isObjectLike(context) && isObjectLike(context['mcpReq']) ? context['mcpReq']['envelope'] : undefined;
+  const clientInfo = isObjectLike(envelope) ? envelope[CLIENT_INFO_META_KEY] : undefined;
+  if (isObjectLike(clientInfo) && typeof clientInfo['name'] === 'string') {
+    return clientInfo['name'];
+  }
+
+  const serverClientName = server?.server?.getClientVersion?.()?.name;
+  if (serverClientName) {
+    return serverClientName;
+  }
+
+  const span = getActiveSpan();
+  const spanClientName = span ? spanToJSON(span).attributes[MCP_CLIENT_NAME] : undefined;
+
+  return typeof spanClientName === 'string' ? spanClientName : undefined;
 }

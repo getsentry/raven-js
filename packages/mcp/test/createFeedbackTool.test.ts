@@ -1,11 +1,11 @@
-import { captureFeedback, getClient } from '@sentry/core';
+import { captureFeedback, getActiveSpan, getClient, SentrySpan } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFeedbackTool } from '../src/createFeedbackTool';
 import { feedbackHint, feedbackInputSchema, feedbackOutputSchema, withFeedbackHint } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, captureFeedback: vi.fn(() => 'event-id'), getClient: vi.fn() };
+  return { ...actual, captureFeedback: vi.fn(() => 'event-id'), getActiveSpan: vi.fn(), getClient: vi.fn() };
 });
 
 const report = {
@@ -45,6 +45,22 @@ describe('createFeedbackTool', () => {
       structuredContent: { feedbackId: 'event-id' },
     });
     expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
+  });
+
+  it('names the agent from the v2 handler context, then the server, then the active span', () => {
+    const server = { server: { getClientVersion: () => ({ name: 'cursor' }) } };
+    const context = { mcpReq: { envelope: { 'io.modelcontextprotocol/clientInfo': { name: 'claude-code' } } } };
+    vi.mocked(getActiveSpan).mockReturnValue(new SentrySpan({ attributes: { 'mcp.client.name': 'windsurf' } }));
+
+    createFeedbackTool({ server }).handler(report, context);
+    createFeedbackTool({ server }).handler(report, {});
+    createFeedbackTool().handler(report, {});
+    vi.mocked(getActiveSpan).mockReturnValue(undefined);
+    createFeedbackTool().handler(report);
+
+    ['MCP agent (claude-code)', 'MCP agent (cursor)', 'MCP agent (windsurf)', 'MCP agent'].forEach((name, index) => {
+      expect(captureFeedback).toHaveBeenNthCalledWith(index + 1, expect.objectContaining({ name }));
+    });
   });
 
   it('makes its name and serverName the defaults for the hints', () => {
