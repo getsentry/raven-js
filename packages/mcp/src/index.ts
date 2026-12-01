@@ -1,4 +1,4 @@
-export { addFeedbackTool } from './addFeedbackTool';
+export { addFeedbackTool, withFeedbackHint } from './addFeedbackTool';
 export type { AddFeedbackToolOptions, FeedbackTool } from './addFeedbackTool';
 export { shouldHintFeedback } from './errorHints';
 export type { ErrorHintFilter, ToolErrorResult } from './errorHints';

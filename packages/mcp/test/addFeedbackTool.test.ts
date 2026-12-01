@@ -1,6 +1,6 @@
 import { captureFeedback, getClient } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool } from '../src/addFeedbackTool';
+import { addFeedbackTool, withFeedbackHint } from '../src/addFeedbackTool';
 import { feedbackInputSchema } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
@@ -84,6 +84,38 @@ describe('addFeedbackTool', () => {
     const { hint, withHint } = addFeedbackTool({ registerTool: vi.fn() });
     expect(hint()).toBe('');
     expect(withHint(result)).toBe(result);
+  });
+
+  it('withFeedbackHint uses the tool from the last addFeedbackTool call', () => {
+    addFeedbackTool({ registerTool: vi.fn() }, { serverName: 'Acme' });
+    addFeedbackTool({ registerTool: vi.fn() }, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
+    const result = { content: [{ type: 'text', text: '[]' }], structuredContent: { orders: [] } };
+
+    expect(withFeedbackHint(result, 'If this stays empty after you broaden the query')).toEqual({
+      content: [
+        { type: 'text', text: '[]' },
+        {
+          type: 'text',
+          text: 'If this stays empty after you broaden the query, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+        },
+      ],
+      structuredContent: { orders: [] },
+    });
+  });
+
+  it('withFeedbackHint returns the result unchanged before a tool is registered or while Sentry has no client', async () => {
+    const result = { content: [{ type: 'text', text: '[]' }] };
+    vi.resetModules();
+    const fresh = await import('../src/addFeedbackTool');
+
+    expect(fresh.withFeedbackHint(result)).toBe(result);
+
+    fresh.addFeedbackTool({});
+    expect(fresh.withFeedbackHint(result)).toBe(result);
+
+    fresh.addFeedbackTool({ registerTool: vi.fn() });
+    vi.mocked(getClient).mockReturnValue(undefined);
+    expect(fresh.withFeedbackHint(result)).toBe(result);
   });
 
   it('falls back to the legacy tool() method', () => {

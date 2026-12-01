@@ -79,20 +79,45 @@ export interface FeedbackTool {
 }
 
 /**
+ * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
+ */
+let registeredTool: { name: string; recipient: string | undefined } | undefined;
+
+/**
+ * Returns a copy of `result` with a hint that points the agent at the tool `addFeedbackTool` registered, as an extra
+ * text block. `structuredContent` and the existing content are left as they are. The result is returned unchanged
+ * before `addFeedbackTool` registers the tool and while Sentry has no client.
+ * `condition` defaults to "If this keeps failing after you adjust your request".
+ *
+ * @example
+ * ```ts
+ * // In a tool whose search came back empty
+ * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
+ * ```
+ */
+export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, condition?: string): T {
+  const text = registeredTool
+    ? feedbackHint({ condition, toolName: registeredTool.name, recipient: registeredTool.recipient })
+    : '';
+
+  return appendHint(result, text);
+}
+
+/**
  * Registers a tool on an MCP server that lets agents report friction with the server's tools.
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
- * Successful results are never modified; use the returned `hint` or `withHint` to add the hint to those yourself.
+ * Successful results are never modified; use `withFeedbackHint`, or the returned `hint` or `withHint`, to add the hint to those yourself.
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  *
  * @example
  * ```ts
  * const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'acme', version: '1.0.0' }));
- * const { withHint } = addFeedbackTool(server, { serverName: 'Acme' });
+ * addFeedbackTool(server, { serverName: 'Acme' });
  *
  * // In a tool whose search came back empty
- * return withHint({ content }, 'If this stays empty after you broaden the query');
+ * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
  * ```
  */
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): FeedbackTool {
@@ -122,17 +147,16 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
   const registered = registerTool(server, name, description, handler);
   const hint = (condition?: string): string =>
     registered ? feedbackHint({ condition, toolName: name, recipient }) : '';
-  const withHint = <T extends { content?: unknown[] }>(result: T, condition?: string): T => {
-    const text = hint(condition);
-
-    return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
-  };
+  const withHint = <T extends { content?: unknown[] }>(result: T, condition?: string): T =>
+    appendHint(result, hint(condition));
 
   if (!registered) {
     DEBUG_BUILD &&
       debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
     return { hint, withHint };
   }
+
+  registeredTool = { name, recipient };
 
   if (options.errorHints !== false) {
     addErrorHints(
@@ -144,6 +168,10 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
   }
 
   return { hint, withHint };
+}
+
+function appendHint<T extends { content?: unknown[] }>(result: T, text: string): T {
+  return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }
 
 function registerTool(

@@ -84,22 +84,25 @@ addFeedbackTool(server, { errorHints: false });
 ### Hints on other results
 
 Some results aren't errors but still suggest a problem, like a search that comes back empty. Add the hint to those
-yourself with the `withHint` or `hint` that `addFeedbackTool` returns. Both use the tool's name and `serverName`, and
-leave the result unchanged until Sentry has a client:
+yourself with `withFeedbackHint`. It uses the name and `serverName` from your `addFeedbackTool` call, and leaves the
+result unchanged until Sentry has a client:
 
 ```js
-const { withHint } = addFeedbackTool(server, { serverName: 'Orders' });
+import { addFeedbackTool, withFeedbackHint } from '@sentry/mcp';
+
+addFeedbackTool(server, { serverName: 'Orders' });
 
 server.registerTool('search_orders', { ... }, async ({ query }) => {
   const orders = await searchOrders(query);
   const result = { content: [{ type: 'text', text: JSON.stringify(orders) }], structuredContent: { orders } };
 
-  return orders.length ? result : withHint(result, 'If this stays empty after you broaden the query');
+  return orders.length ? result : withFeedbackHint(result, 'If this stays empty after you broaden the query');
 });
 ```
 
-`withHint` adds the hint as its own text block and leaves `structuredContent` and the existing content alone. `hint`
-returns just the sentence, for your own messages.
+`withFeedbackHint` adds the hint as its own text block and leaves `structuredContent` and the existing content alone.
+`addFeedbackTool` also returns `withHint`, the same function bound to that call, and `hint`, which returns just the
+sentence for your own messages.
 
 If you register the tool yourself, use `feedbackHint()` instead.
 
