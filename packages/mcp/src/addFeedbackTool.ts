@@ -1,10 +1,7 @@
 import { debug } from '@sentry/core';
 import type { CreateFeedbackToolOptions, FeedbackToolDefinition } from './createFeedbackTool';
-import { buildFeedbackTool, getRecipient } from './createFeedbackTool';
+import { createFeedbackTool } from './createFeedbackTool';
 import { DEBUG_BUILD } from './debug-build';
-import type { ErrorHintFilter } from './errorHints';
-import { addErrorHints } from './errorHints';
-import { setRegisteredFeedbackTool } from './feedback';
 
 // The public parameter is `object`, like `wrapMcpServerWithSentry`, so any MCP SDK version's server is accepted.
 interface McpServerLike {
@@ -24,14 +21,7 @@ interface McpServerLike {
 /**
  * Options for `addFeedbackTool`.
  */
-export interface AddFeedbackToolOptions extends Omit<CreateFeedbackToolOptions, 'server'> {
-  /**
-   * Whether failed calls to the server's other tools point the agent at the feedback tool.
-   * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
-   * Pass a function to choose per failure, or `false` to turn the hints off.
-   */
-  errorHints?: boolean | ErrorHintFilter;
-}
+export type AddFeedbackToolOptions = Omit<CreateFeedbackToolOptions, 'server'>;
 
 /**
  * Registers a tool on an MCP server that lets agents report friction with the server's tools.
@@ -51,39 +41,20 @@ export interface AddFeedbackToolOptions extends Omit<CreateFeedbackToolOptions, 
  * ```
  */
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
-  const tool = buildFeedbackTool({ ...options, server: mcpServer });
-
-  if (!registerTool(mcpServer, tool)) {
+  const server: McpServerLike = mcpServer;
+  if (typeof server.registerTool !== 'function' && typeof server.tool !== 'function') {
     DEBUG_BUILD &&
       debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` or `tool` method.');
     return;
   }
 
-  const recipient = getRecipient(options);
-  setRegisteredFeedbackTool(tool.name, recipient);
+  const tool = createFeedbackTool({ ...options, server: mcpServer });
 
-  if (options.errorHints !== false) {
-    addErrorHints(
-      mcpServer as Record<string, unknown>,
-      tool.name,
-      recipient,
-      typeof options.errorHints === 'function' ? options.errorHints : undefined,
-    );
-  }
-}
-
-function registerTool(server: McpServerLike, tool: FeedbackToolDefinition): boolean {
   if (typeof server.registerTool === 'function') {
     server.registerTool(tool.name, tool.config, tool.handler);
 
-    return true;
+    return;
   }
 
-  if (typeof server.tool === 'function') {
-    server.tool(tool.name, tool.config.description, tool.config.inputSchema, tool.handler);
-
-    return true;
-  }
-
-  return false;
+  server.tool?.(tool.name, tool.config.description, tool.config.inputSchema, tool.handler);
 }

@@ -53,6 +53,36 @@ describe('createFeedbackTool', () => {
     });
   });
 
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])(
+    "adds error hints to the server's other tools when given the server (errorHints: %s)",
+    async (errorHints, hinted) => {
+      const tools: Record<string, { handler: () => unknown }> = {};
+      const server = {
+        _registeredTools: tools,
+        registerTool: (name: string, _config: unknown, handler: () => unknown) => (tools[name] = { handler }),
+      };
+      const failed = { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
+
+      const tool = createFeedbackTool({ serverName: 'Orders', server, errorHints });
+      server.registerTool(tool.name, tool.config, tool.handler);
+      server.registerTool('search', {}, () => failed);
+
+      const content = hinted
+        ? [
+            ...failed.content,
+            {
+              type: 'text',
+              text: 'If this keeps failing after you adjust your request, report it to the Orders maintainers with `submit_feedback`.',
+            },
+          ]
+        : failed.content;
+      expect(await tools['search']!.handler()).toEqual({ ...failed, content });
+    },
+  );
+
   it('returns an error while Sentry has no client', () => {
     vi.mocked(getClient).mockReturnValue(undefined);
 

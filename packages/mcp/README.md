@@ -53,9 +53,9 @@ const tool = createFeedbackTool({ serverName: 'Acme', server });
 server.registerTool(tool.name, tool.config, tool.handler);
 ```
 
-It takes the same options as `addFeedbackTool`, plus `server`, which lets each report name the agent that sent it.
-`feedbackHint` and `withFeedbackHint` use its name and `serverName`, but your other tools' errors don't get the hint
-automatically: add `feedbackHint()` to them yourself. For a handler of your own, use `captureAgentFeedback`.
+It takes the same options as `addFeedbackTool`, plus an optional `server`. With `server`, each report names the agent
+that sent it and your other tools' errors get the hint, as with `addFeedbackTool`. Without it, add `feedbackHint()` to
+your errors yourself. For a handler of your own, use `captureAgentFeedback`.
 
 ### Pointing agents at the tool
 

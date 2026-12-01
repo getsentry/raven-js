@@ -1,3 +1,5 @@
+import type { ErrorHintFilter } from './errorHints';
+import { addErrorHints } from './errorHints';
 import type { AgentFeedback } from './feedback';
 import {
   captureAgentFeedback,
@@ -30,9 +32,20 @@ export interface CreateFeedbackToolOptions {
    */
   scrub?: (message: string) => string;
   /**
-   * The MCP server the tool is registered on. Each report then names the agent that sent it.
+   * The MCP server the tool is registered on. Each report then names the agent that sent it, and the server's
+   * other tools get error hints.
    */
   server?: object;
+  /**
+   * Whether failed calls to the server's other tools point the agent at the feedback tool. Needs `server`.
+   * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
+   * Pass a function to choose per failure, or `false` to turn the hints off.
+   */
+  errorHints?: boolean | ErrorHintFilter;
+}
+
+interface McpServerWithClient {
+  server?: { getClientVersion?: () => { name?: string } | undefined };
 }
 
 /**
@@ -64,7 +77,8 @@ export interface FeedbackToolDefinition {
  * themselves, such as through a catalog. Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`,
  * `feedback.impact` and `feedback.tool`. `feedbackHint` and `withFeedbackHint` then use its name and `serverName`.
  *
- * Unlike `addFeedbackTool`, it does not add hints to the errors of the server's other tools.
+ * With `server`, errors from the server's other tools also tell the agent about the feedback tool, like
+ * `addFeedbackTool`, unless `errorHints` is `false`.
  *
  * @example
  * ```ts
@@ -73,18 +87,9 @@ export interface FeedbackToolDefinition {
  * ```
  */
 export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): FeedbackToolDefinition {
-  const tool = buildFeedbackTool(options);
-  setRegisteredFeedbackTool(tool.name, getRecipient(options));
-
-  return tool;
-}
-
-/**
- * Builds the feedback tool without making it the default for `feedbackHint`, for `addFeedbackTool`, which does that
- * only once the tool is registered.
- */
-export function buildFeedbackTool(options: CreateFeedbackToolOptions): FeedbackToolDefinition {
-  const server: { server?: { getClientVersion?: () => { name?: string } | undefined } } | undefined = options.server;
+  const server: McpServerWithClient | undefined = options.server;
+  const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
+  const recipient = options.serverName ? `the ${options.serverName} maintainers` : undefined;
 
   const handler = (input: AgentFeedback): FeedbackToolResult => {
     if (!isFeedbackAvailable()) {
@@ -103,8 +108,19 @@ export function buildFeedbackTool(options: CreateFeedbackToolOptions): FeedbackT
     return { content: [{ type: 'text', text: `Feedback sent (ID ${result.feedbackId}).` }] };
   };
 
+  setRegisteredFeedbackTool(name, recipient);
+
+  if (options.server && options.errorHints !== false) {
+    addErrorHints(
+      options.server as Record<string, unknown>,
+      name,
+      recipient,
+      typeof options.errorHints === 'function' ? options.errorHints : undefined,
+    );
+  }
+
   return {
-    name: options.name ?? DEFAULT_FEEDBACK_TOOL_NAME,
+    name,
     config: {
       title: 'Submit Feedback',
       description: options.description ?? getFeedbackToolDescription(options),
@@ -113,11 +129,4 @@ export function buildFeedbackTool(options: CreateFeedbackToolOptions): FeedbackT
     },
     handler,
   };
-}
-
-/**
- * Returns who the hints tell the agent to report to.
- */
-export function getRecipient(options: CreateFeedbackToolOptions): string | undefined {
-  return options.serverName ? `the ${options.serverName} maintainers` : undefined;
 }
