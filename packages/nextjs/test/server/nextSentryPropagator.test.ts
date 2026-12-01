@@ -116,9 +116,8 @@ describe('NextSentryPropagator', () => {
     });
   });
 
-  it('hands out only the cache origin and the current time while a route is prerendered in an unsampled trace', () => {
+  it('hands out only an empty cache origin while a route is prerendered in an unsampled trace', () => {
     setup(0);
-    const before = Math.floor(Date.now() / 1000);
 
     trace.getTracer('next.js').startActiveSpan('GET /[id]', span => {
       expect(span.isRecording()).toBe(false);
@@ -128,9 +127,7 @@ describe('NextSentryPropagator', () => {
         .getTracer('next.js')
         .startActiveSpan('prerender route (app) /[id]', PRERENDER_SPAN_OPTIONS, prerenderSpan => {
           expect(prerenderSpan.isRecording()).toBe(false);
-          const { 'sentry-render-start': renderStart, ...tags } = inject();
-          expect(tags).toEqual({ 'sentry-cache-origin': expect.stringMatching(/-0$/) });
-          expect(Number(renderStart)).toBeGreaterThanOrEqual(before);
+          expect(inject()).toEqual({ 'sentry-cache-origin': '' });
           prerenderSpan.end();
         });
       span.end();
