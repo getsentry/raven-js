@@ -408,6 +408,21 @@ export type SentryBuildOptions = Omit<
   useRunAfterProductionCompileHook?: boolean;
 
   /**
+   * Keeps everything Sentry writes into a prerendered page identical between regenerations. Use this if your
+   * platform only bills an ISR write when the output changed, such as Vercel. Without it, Sentry makes every
+   * regeneration of a sampled prerender differ, even if your content did not change.
+   *
+   * With this option, the pageload of a prerendered page no longer links to the trace of the prerender, so you
+   * cannot open that trace from the pageload in Sentry. The pageload also does not report
+   * `page.server_rendering.age`. It is still marked with `page.server_rendering.type`.
+   *
+   * This only covers what Sentry adds. The page still changes when your own content does.
+   *
+   * @default false
+   */
+  deterministicPrerenders?: boolean;
+
+  /**
    * Contains a set of experimental flags that might change in future releases. These flags enable
    * features that are still in development and may be modified, renamed, or removed without notice.
    * Use with caution in production environments.
