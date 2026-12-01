@@ -76,7 +76,7 @@
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.21.0",
     "@types/node": "^20.19.0",
-    "@vercel/nft": "^1.11.0"
+    "@vercel/nft": "^1.11.16"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

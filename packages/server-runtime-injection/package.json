@@ -61,7 +61,7 @@
     "@apm-js-collab/tracing-hooks": "^0.14.0",
     "@sentry-internal/rollup-utils": "11.21.0",
     "@types/node": "^20.19.0",
-    "@vercel/nft": "^1.11.0",
+    "@vercel/nft": "^1.11.16",
     "meriyah": "^6.1.4",
     "supports-color": "7.2.0"
   },
