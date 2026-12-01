@@ -65,6 +65,7 @@ export function constructTurbopackConfig({
     // Same value as `_sentryRewriteFramesDistDir` in `nextConfig.env`
     distDirName: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
     basePath: userNextConfig.basePath,
+    deterministicPrerenders: userSentryOptions?.deterministicPrerenders,
   });
 
   for (const { matcher, rule } of valueInjectionRules) {

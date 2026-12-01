@@ -29,7 +29,7 @@
     "@sentry/sveltekit": "11.21.0",
     "@sentry/tanstackstart-react": "11.21.0",
     "@sentry/vercel-edge": "11.21.0",
-    "@vercel/nft": "^1.11.0",
+    "@vercel/nft": "^1.11.16",
     "rollup": "^4.60.3",
     "vite": "^8.3.5",
     "vitest": "^4.1.12",

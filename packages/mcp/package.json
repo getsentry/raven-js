@@ -1,0 +1,61 @@
+{
+  "name": "@sentry/mcp",
+  "version": "11.21.0",
+  "description": "Sentry helpers for MCP servers",
+  "repository": "git://github.com/getsentry/sentry-javascript.git",
+  "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/mcp",
+  "author": "Sentry",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
+  },
+  "files": [
+    "/build"
+  ],
+  "main": "build/cjs/index.js",
+  "module": "build/esm/index.js",
+  "types": "build/types/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./build/types/index.d.ts",
+      "import": "./build/esm/index.js",
+      "require": "./build/cjs/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@sentry/conventions": "^0.37.0"
+  },
+  "peerDependencies": {
+    "@sentry/core": "^11.0.0",
+    "zod": "^3.25.0 || ^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@sentry/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry/core": "11.21.0",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "pnpm run \"/^build:(transpile|types)$/\"",
+    "build:dev": "pnpm run build",
+    "build:transpile": "rolldown -c rollup.npm.config.mjs",
+    "build:types": "tsc -p tsconfig.types.json",
+    "build:tarball": "pnpm pack",
+    "clean": "node ../../scripts/rm.mjs build coverage sentry-mcp-*.tgz",
+    "lint:fix": "oxlint . --fix --type-aware",
+    "lint": "oxlint . --type-aware",
+    "lint:types": "oxlint src --type-aware --type-check",
+    "test": "vitest run",
+    "test:watch": "vitest --watch",
+    "yalc:publish": "pnpm dlx yalc publish --push --sig"
+  },
+  "sideEffects": false
+}

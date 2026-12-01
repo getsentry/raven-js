@@ -386,7 +386,9 @@ describe('getBuildPluginOptions', () => {
       project: 'test-project',
     };
 
-    it('disables sourcemaps when useRunAfterProductionCompileHook is true for webpack builds', () => {
+    // Next.js computes the Subresource Integrity hashes during the compile, so the debug IDs must be
+    // in the files before the hook runs.
+    it('injects debug IDs without uploading when useRunAfterProductionCompileHook is true for webpack builds', () => {
       const webpackBuildTools = ['webpack-client', 'webpack-nodejs', 'webpack-edge'] as const;
 
       webpackBuildTools.forEach(buildTool => {
@@ -398,7 +400,7 @@ describe('getBuildPluginOptions', () => {
           useRunAfterProductionCompileHook: true,
         });
 
-        expect(result.sourcemaps?.disable).toBe(true);
+        expect(result.sourcemaps).toEqual(expect.objectContaining({ upload: false, injectDebugIds: true }));
       });
     });
 

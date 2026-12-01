@@ -16,6 +16,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
     "@sentry/cloudflare": "file:../../packed/sentry-cloudflare-packed.tgz",
+    "@sentry/mcp": "file:../../packed/sentry-mcp-packed.tgz",
     "agents": "0.20.1",
     "zod": "^4.2.0"
   },

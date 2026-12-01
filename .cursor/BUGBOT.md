@@ -56,9 +56,7 @@ Keep reviews high-signal. Prefer actionable, high-confidence findings over specu
   - `SEMANTIC_ATTRIBUTE_SENTRY_OP` (`'sentry.op'`) with a proper span op
     - Span ops should be lower case only, and use snake_case. The `.` character is used to delimit op parts.
     - flag any non-conforming op values as invalid and link to the span op specification (https://develop.sentry.dev/sdk/telemetry/traces/span-operations/)
-- When calling `captureException`, always make sure that the `mechanism` is set:
-  - `handled`: must be set to `true` or `false`
-  - `type`: must be a proper identifier (i.e. identify the integration and part in the integration that caught the exception). The value should follow the same naming convention as `SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN`, and align with the surrounding span's origin when one exists.
+- `sdk/require-exception-mechanism` checks that `captureException` sets `mechanism.handled` and `mechanism.type`. Still check that `mechanism.type` identifies the integration and the part of it that caught the exception, follows the same naming convention as `SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN`, and aligns with the surrounding span's origin when one exists.
 - For automated structured logs, always set `sentry.origin` with a proper origin (same character rules as span origins).
 - When calling any `startSpan` API, check how errors in the instrumented code are handled:
   - Generally, errors in instrumented code should be allowed to bubble up so the end user can handle them. If they remain unhandled, they will eventually be captured by Sentry through the SDK's global error handlers — so instrumentation code should typically **not** call `captureException` itself.
@@ -111,8 +109,7 @@ Keep reviews high-signal. Prefer actionable, high-confidence findings over specu
 
 ## Platform-safe code
 
-- When any `setTimeout` or `setInterval` timers are started in a code path that can end up in server runtime packages (e.g. `@sentry/core` or `@sentry/node`), flag if neither `timeout.unref()` nor `safeUnref()` are called.
-  Not unref'ing a timer can keep CLI-like applications or node scripts from exiting immediately, due to the process waiting on timers started by the SDK.
+- The `sdk/require-timer-unref` lint rule flags direct `setTimeout` / `setInterval` calls in server-capable code that are never passed to `safeUnref()` or `.unref()`'d. Flag what it can't see: timers started through a stored reference or a helper (e.g. a `setTimeoutImpl` option), and `oxlint-disable` comments for that rule whose reason doesn't hold. A timer that isn't unref'd keeps CLI tools and scripts from exiting.
 - Flag Node-only imports (`fs`, `path`, `child_process`, `os`, `net`, `http`, `https`, `node:*`, etc.) in code paths that ship to non-Node runtimes (`@sentry/browser`, `@sentry/cloudflare`, `@sentry/deno`, `@sentry/bun`, or shared code in `@sentry/core` / `@sentry/browser-utils` reachable from those entry points). When the dependency is unavoidable, isolate it behind a runtime check, dynamic `import()`, or a Node-only entry point — never at the top level of a cross-runtime module.
 - Flag a new package, or a new `exports` entry in a `package.json` under `packages/`, that can load on a server runtime (Node, Bun, Deno, Cloudflare Workers, Vercel Edge) when its package has no entry in `CASES` or `BUILD_TIME_CASES` in `dev-packages/bundler-tests/tests/runtime-entries.test.ts`. That test checks that server runtime entries do not reach build-time tooling (bundler plugins, Vite, Babel, WASM). For packages it already covers, the test fails on its own when an export is not classified, so do not flag those. Recommend adding the package to `devDependencies` in `dev-packages/bundler-tests/package.json`, and each export to `CASES` (runtime), `BUILD_TIME_CASES` (build-time), or `CLIENT_ENTRIES` (browser). Do not flag browser-only packages.
 

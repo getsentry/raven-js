@@ -59,7 +59,7 @@
   "dependencies": {
     "@sentry/browser": "11.21.0",
     "@sentry/core": "11.21.0",
-    "@sentry/conventions": "^0.36.0"
+    "@sentry/conventions": "^0.37.0"
   },
   "peerDependencies": {
     "react": "17.x || 18.x || 19.x",
@@ -81,7 +81,7 @@
     "history-4": "npm:history@4.6.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router": "^7.18.4",
+    "react-router": "^7.18.7",
     "react-router-3": "npm:react-router@3.2.0",
     "react-router-4": "npm:react-router@4.1.0",
     "react-router-5": "npm:react-router@5.3.4",
