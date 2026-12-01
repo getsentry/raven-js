@@ -5,8 +5,8 @@
       "source": 2,
       "type": 1,
       "id": 9,
-      "x": 41.810001373291016,
-      "y": 18.5
+      "x": [coordinate],
+      "y": [coordinate]
     },
     "timestamp": [timestamp]
   },
@@ -25,8 +25,8 @@
       "source": 2,
       "type": 0,
       "id": 9,
-      "x": 41.810001373291016,
-      "y": 18.5
+      "x": [coordinate],
+      "y": [coordinate]
     },
     "timestamp": [timestamp]
   },
@@ -36,8 +36,8 @@
       "source": 2,
       "type": 2,
       "id": 9,
-      "x": 41,
-      "y": 18,
+      "x": [coordinate],
+      "y": [coordinate],
       "pointerType": 0
     },
     "timestamp": [timestamp]
