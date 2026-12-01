@@ -1,7 +1,7 @@
 import { captureFeedback, getClient } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool, withFeedbackHint } from '../src/addFeedbackTool';
-import { feedbackInputSchema } from '../src/feedback';
+import { addFeedbackTool } from '../src/addFeedbackTool';
+import { feedbackHint, feedbackInputSchema, withFeedbackHint } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -67,7 +67,7 @@ describe('addFeedbackTool', () => {
   it('withFeedbackHint returns the result unchanged before a tool is registered or while Sentry has no client', async () => {
     const result = { content: [{ type: 'text', text: '[]' }] };
     vi.resetModules();
-    const fresh = await import('../src/addFeedbackTool');
+    const fresh = { ...(await import('../src/addFeedbackTool')), ...(await import('../src/feedback')) };
 
     expect(fresh.withFeedbackHint(result)).toBe(result);
 
@@ -77,6 +77,17 @@ describe('addFeedbackTool', () => {
     fresh.addFeedbackTool({ registerTool: vi.fn() });
     vi.mocked(getClient).mockReturnValue(undefined);
     expect(fresh.withFeedbackHint(result)).toBe(result);
+  });
+
+  it('feedbackHint defaults to the tool from the last addFeedbackTool call', () => {
+    addFeedbackTool({ registerTool: vi.fn() }, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
+
+    expect(feedbackHint({ condition: 'If retrying does not help' })).toBe(
+      'If retrying does not help, report it to the Orders maintainers with `submit_feedback_to_orders`.',
+    );
+    expect(feedbackHint({ toolName: 'report_issue', recipient: 'the Sentry MCP team' })).toBe(
+      'If this keeps failing after you adjust your request, report it to the Sentry MCP team with `report_issue`.',
+    );
   });
 
   it('falls back to the legacy tool() method', () => {

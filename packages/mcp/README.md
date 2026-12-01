@@ -101,8 +101,13 @@ server.registerTool('search_orders', { ... }, async ({ query }) => {
 ```
 
 `withFeedbackHint` adds the hint as its own text block and leaves `structuredContent` and the existing content alone.
+For just the sentence, such as in an error you throw, use `feedbackHint`, which takes the same defaults:
 
-If you register the tool yourself, use `feedbackHint()` instead.
+```js
+throw new Error(`Index is rebuilding. ${feedbackHint({ condition: 'If this keeps failing after the rebuild' })}`);
+```
+
+If you register the tool yourself, pass `toolName` and `recipient` to `feedbackHint`.
 
 ## Support
 

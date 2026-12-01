@@ -6,10 +6,10 @@ import type { AgentFeedback, FeedbackToolDescriptionOptions } from './feedback';
 import {
   captureAgentFeedback,
   DEFAULT_FEEDBACK_TOOL_NAME,
-  feedbackHint,
   feedbackInputSchema,
   getFeedbackToolDescription,
   isFeedbackAvailable,
+  setRegisteredFeedbackTool,
 } from './feedback';
 
 type ToolResult = {
@@ -63,31 +63,6 @@ export interface AddFeedbackToolOptions extends FeedbackToolDescriptionOptions {
 }
 
 /**
- * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
- */
-let registeredTool: { name: string; recipient: string | undefined } | undefined;
-
-/**
- * Returns a copy of `result` with a hint that points the agent at the tool `addFeedbackTool` registered, as an extra
- * text block. `structuredContent` and the existing content are left as they are. The result is returned unchanged
- * before `addFeedbackTool` registers the tool and while Sentry has no client.
- * `condition` defaults to "If this keeps failing after you adjust your request".
- *
- * @example
- * ```ts
- * // In a tool whose search came back empty
- * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
- * ```
- */
-export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, condition?: string): T {
-  const text = registeredTool
-    ? feedbackHint({ condition, toolName: registeredTool.name, recipient: registeredTool.recipient })
-    : '';
-
-  return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
-}
-
-/**
  * Registers a tool on an MCP server that lets agents report friction with the server's tools.
  * Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`, `feedback.impact` and `feedback.tool`.
  *
@@ -134,7 +109,7 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     return;
   }
 
-  registeredTool = { name, recipient };
+  setRegisteredFeedbackTool(name, recipient);
 
   if (options.errorHints !== false) {
     addErrorHints(

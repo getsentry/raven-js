@@ -171,7 +171,7 @@ export interface FeedbackHintOptions {
    */
   condition?: string;
   /**
-   * Name of the registered feedback tool. Defaults to `submit_feedback`.
+   * Name of the registered feedback tool. Defaults to the name from the last `addFeedbackTool` call, or `submit_feedback`.
    */
   toolName?: string;
   /**
@@ -179,9 +179,22 @@ export interface FeedbackHintOptions {
    */
   available?: boolean;
   /**
-   * Who the agent reports to. Defaults to "this server's maintainers".
+   * Who the agent reports to. Defaults to "the {serverName} maintainers" from the last `addFeedbackTool` call,
+   * or "this server's maintainers".
    */
   recipient?: string;
+}
+
+/**
+ * The feedback tool from the last `addFeedbackTool` call. A process runs one server config, so the last call wins.
+ */
+let registeredTool: { name: string; recipient: string | undefined } | undefined;
+
+/**
+ * Records the tool `addFeedbackTool` registered, so `feedbackHint` and `withFeedbackHint` default to it.
+ */
+export function setRegisteredFeedbackTool(name: string, recipient: string | undefined): void {
+  registeredTool = { name, recipient };
 }
 
 /**
@@ -195,9 +208,28 @@ export function feedbackHint(options: FeedbackHintOptions = {}): string {
   }
 
   const condition = options.condition ?? 'If this keeps failing after you adjust your request';
-  const recipient = options.recipient ?? "this server's maintainers";
+  const recipient = options.recipient ?? registeredTool?.recipient ?? "this server's maintainers";
+  const toolName = options.toolName ?? registeredTool?.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
 
-  return `${condition}, report it to ${recipient} with \`${options.toolName ?? DEFAULT_FEEDBACK_TOOL_NAME}\`.`;
+  return `${condition}, report it to ${recipient} with \`${toolName}\`.`;
+}
+
+/**
+ * Returns a copy of `result` with a hint that points the agent at the tool `addFeedbackTool` registered, as an extra
+ * text block. `structuredContent` and the existing content are left as they are. The result is returned unchanged
+ * before `addFeedbackTool` registers the tool and while Sentry has no client.
+ * `condition` defaults to "If this keeps failing after you adjust your request".
+ *
+ * @example
+ * ```ts
+ * // In a tool whose search came back empty
+ * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
+ * ```
+ */
+export function withFeedbackHint<T extends { content?: unknown[] }>(result: T, condition?: string): T {
+  const text = registeredTool ? feedbackHint({ condition }) : '';
+
+  return text ? { ...result, content: [...(result.content ?? []), { type: 'text', text }] } : result;
 }
 
 function isPlaceholder(text: string): boolean {
