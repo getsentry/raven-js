@@ -157,7 +157,7 @@ function buildConfigAttributes(client: Client): Record<string, string> {
 
   // The hash covers the whole payload, so a payload cached by its hash is never stale.
   const payload = JSON.stringify({
-    version: 4,
+    version: 5,
     sdk: serialize(reportedSdk),
     runtime: serialize(runtime),
     // Not an init() option, so it stays out of `options`.

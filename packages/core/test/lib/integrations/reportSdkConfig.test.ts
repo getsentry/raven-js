@@ -72,7 +72,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(payload).toEqual({
-      version: 4,
+      version: 5,
       sdk: { name: 'sentry.javascript.node', version: '11.14.0' },
       runtime: { name: 'node', version: 'v24.22.1' },
       options: {
@@ -107,7 +107,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(payload).toEqual({
-      version: 4,
+      version: 5,
       runtime: resolvedOptions.runtime,
       options: { integrations: [{ name: 'ExperimentalReportSdkConfig' }] },
     });
@@ -124,7 +124,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(payloads[1]).toEqual(payloads[0]);
-    expect(payloads[0]).toEqual({ version: 4, options: { integrations: [{ name: 'ExperimentalReportSdkConfig' }] } });
+    expect(payloads[0]).toEqual({ version: 5, options: { integrations: [{ name: 'ExperimentalReportSdkConfig' }] } });
   });
 
   it('reports a browser runtime when the client sets none', () => {
@@ -164,7 +164,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     });
 
     expect(JSON.parse(first['sentry.sdk_config.payload'] as string)).toEqual({
-      version: 4,
+      version: 5,
       sdk: {
         ...sdk,
         packages: [...sdk.packages, { name: 'npm:next', version: '16.0.3' }, { name: 'npm:react', version: '19.2.0' }],
@@ -343,11 +343,11 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(addedPayload).toEqual({
-      version: 4,
+      version: 5,
       options: { integrations: [{ name: 'Tag', options: { tag: 'user' } }] },
     });
     expect(removedPayload).toEqual({
-      version: 4,
+      version: 5,
       removed_default_integrations: ['Dropped'],
       options: { integrations: [] },
     });
@@ -374,7 +374,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(payload).toEqual({
-      version: 4,
+      version: 5,
       removed_default_integrations: ['Dropped', 'Zeta'],
       options: {
         integrations: [{ name: 'Tag', options: { tag: 'user' } }, { name: 'ExperimentalReportSdkConfig' }],
@@ -399,7 +399,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
       ),
     );
 
-    expect(payloads[0]).toEqual({ version: 4, options: { integrations: [{ name: 'Tag', options: { tag: 'user' } }] } });
+    expect(payloads[0]).toEqual({ version: 5, options: { integrations: [{ name: 'Tag', options: { tag: 'user' } }] } });
     expect(payloads[1]).toEqual(payloads[0]);
   });
 
@@ -423,7 +423,7 @@ describe('experimentalReportSdkConfigIntegration', () => {
     );
 
     expect(payload).toEqual({
-      version: 4,
+      version: 5,
       removed_default_integrations: ['Dropped'],
       options: { integrations: [{ name: 'Tag', options: { tag: 'only' } }] },
     });
@@ -571,6 +571,6 @@ describe('experimentalReportSdkConfigIntegration', () => {
       }),
     );
 
-    expect(payload).toEqual({ version: 4, options: {} });
+    expect(payload).toEqual({ version: 5, options: {} });
   });
 });
