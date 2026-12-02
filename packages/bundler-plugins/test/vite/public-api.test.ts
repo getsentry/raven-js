@@ -40,6 +40,38 @@ describe('sentryVitePlugin', () => {
     expect(plugins[0]).toHaveProperty('name');
   });
 
+  it('hands the bundle size flags to Vite as `define`', () => {
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      bundleSizeOptimizations: { excludeDebugStatements: true, excludeReplayIframe: true },
+    }) as Array<Plugin & { config?: () => unknown }>;
+
+    expect(plugin?.config?.()).toEqual({ define: { __SENTRY_DEBUG__: false, __RRWEB_EXCLUDE_IFRAME__: true } });
+    expect(plugin?.transform).toBeUndefined();
+  });
+
+  it('adds no `define` without bundle size flags', () => {
+    const [plugin] = sentryVitePlugin({ telemetry: false }) as Array<Plugin & { config?: () => unknown }>;
+
+    expect(plugin?.config).toBeUndefined();
+  });
+
+  it('only transforms JSX modules for component annotation', () => {
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      reactComponentAnnotation: { enabled: true },
+      bundleSizeOptimizations: { excludeDebugStatements: true },
+    }) as Array<Plugin>;
+    const { filter } = plugin?.transform as { filter: { id: RegExp } };
+
+    expect(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1'].every(id => filter.id.test(id))).toBe(true);
+    expect(
+      ['/src/app.js', '/src/app.ts', '/node_modules/@sentry/core/build/esm/debug-build.js'].some(id =>
+        filter.id.test(id),
+      ),
+    ).toBe(false);
+  });
+
   it.each([
     ['when the directive has no semicolon', '"use strict"\n'],
     ['when another directive precedes it', '"use client";\n"use strict";\n'],
