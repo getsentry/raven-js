@@ -78,7 +78,7 @@ export function init(userOptions: BrowserOptions): Client | undefined {
   if (nextJsVersion) {
     opts._metadata = {
       ...opts._metadata,
-      frameworks: { ...opts._metadata?.frameworks, nextjs: nextJsVersion },
+      frameworks: { ...opts._metadata?.frameworks, next: nextJsVersion },
     };
   }
 

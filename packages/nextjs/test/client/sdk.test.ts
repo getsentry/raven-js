@@ -11,7 +11,7 @@ describe('browser SDK framework metadata', () => {
   });
 
   it.each([
-    ['16.0.3', { nextjs: '16.0.3', react: version }],
+    ['16.0.3', { next: '16.0.3', react: version }],
     [undefined, { react: version }],
   ])('reports available framework versions with injected Next.js version %s', (nextJsVersion, frameworks) => {
     vi.stubGlobal('_sentryNextJsVersion', nextJsVersion);

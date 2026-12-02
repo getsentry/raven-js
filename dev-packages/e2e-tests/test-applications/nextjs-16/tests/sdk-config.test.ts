@@ -19,6 +19,12 @@ test('reports the Next.js build version and running React version in the browser
   const reactVersion = error.contexts?.react?.version;
   const payload = JSON.parse(metric.attributes['sentry.sdk_config.payload']!.value as string);
   expect(typeof reactVersion).toBe('string');
-  expect(payload.frameworks).toEqual({ nextjs: nextVersion, react: reactVersion });
+  expect(
+    payload.sdk.packages.filter(({ name }: { name: string }) => name === 'npm:next' || name === 'npm:react'),
+  ).toEqual([
+    { name: 'npm:next', version: nextVersion },
+    { name: 'npm:react', version: reactVersion },
+  ]);
+  expect(payload).not.toHaveProperty('frameworks');
   expect(payload.runtime).toEqual({ name: 'browser' });
 });

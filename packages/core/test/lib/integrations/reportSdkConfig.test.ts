@@ -141,30 +141,39 @@ describe('experimentalReportSdkConfigIntegration', () => {
   });
 
   it('hashes framework versions independently of their insertion order', () => {
+    const sdk = {
+      name: 'sentry.javascript.nextjs',
+      version: '11.22.0',
+      packages: [{ name: 'npm:@sentry/nextjs', version: '11.22.0' }],
+    };
     const options = getDefaultTestClientOptions({
       dsn: 'https://username@domain/123',
       integrations: [experimentalReportSdkConfigIntegration()],
     });
     const first = reportAttributes({
       ...options,
-      _metadata: { frameworks: { nextjs: '16.0.3', react: '19.2.0' } },
+      _metadata: { sdk, frameworks: { next: '16.0.3', react: '19.2.0' } },
     });
     const reordered = reportAttributes({
       ...options,
-      _metadata: { frameworks: { react: '19.2.0', nextjs: '16.0.3' } },
+      _metadata: { sdk, frameworks: { react: '19.2.0', next: '16.0.3' } },
     });
     const upgraded = reportAttributes({
       ...options,
-      _metadata: { frameworks: { nextjs: '16.0.4', react: '19.2.0' } },
+      _metadata: { sdk, frameworks: { next: '16.0.4', react: '19.2.0' } },
     });
 
     expect(JSON.parse(first['sentry.sdk_config.payload'] as string)).toEqual({
       version: 4,
-      frameworks: { nextjs: '16.0.3', react: '19.2.0' },
+      sdk: {
+        ...sdk,
+        packages: [...sdk.packages, { name: 'npm:next', version: '16.0.3' }, { name: 'npm:react', version: '19.2.0' }],
+      },
       options: {},
     });
     expect(reordered).toEqual(first);
     expect(upgraded['sentry.sdk_config.hash']).not.toBe(first['sentry.sdk_config.hash']);
+    expect(sdk.packages).toEqual([{ name: 'npm:@sentry/nextjs', version: '11.22.0' }]);
   });
 
   it('reports no runtime outside the browser when the client sets none', () => {
