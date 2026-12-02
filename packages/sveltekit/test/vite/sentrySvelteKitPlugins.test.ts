@@ -252,13 +252,20 @@ describe('sentrySvelteKit()', () => {
 });
 
 describe('OpenTelemetry API resolver plugin', () => {
-  async function getResolver(kitVersion: string) {
+  async function getResolver(kitVersion: string, noExternal: string[] | true = []) {
     const plugins = await getSentrySvelteKitPlugins({ autoUploadSourceMaps: false });
     const plugin = plugins.find(p => p.name === 'sentry-sveltekit-opentelemetry-api')!;
 
     const kitPackageJson = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-kit-')), 'package.json');
     fs.writeFileSync(kitPackageJson, JSON.stringify({ version: kitVersion }));
-    const context = { resolve: vi.fn().mockResolvedValue({ id: kitPackageJson }) };
+    const context = {
+      resolve: vi.fn(async (id: string) =>
+        id === '@sentry/sveltekit/opentelemetry-api'
+          ? { id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js' }
+          : { id: kitPackageJson },
+      ),
+      environment: { config: { resolve: { noExternal } } },
+    };
 
     const resolveId = (id: string, importer: string | undefined, ssr = true) =>
       // @ts-expect-error - minimal plugin context
@@ -278,6 +285,14 @@ describe('OpenTelemetry API resolver plugin', () => {
     await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
       id: '@sentry/sveltekit/opentelemetry-api',
       external: true,
+    });
+  });
+
+  it('bundles the re-export when the environment allows no externals (e.g. Cloudflare)', async () => {
+    const { resolveId } = await getResolver('3.0.0', true);
+
+    await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
+      id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js',
     });
   });
 

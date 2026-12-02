@@ -244,6 +244,13 @@ function makeOpenTelemetryApiResolverPlugin(): Plugin {
         return null;
       }
 
+      // Some environments allow no externals (e.g. `@cloudflare/vite-plugin`, used by adapter-cloudflare 9),
+      // and nothing bundles their output again, so a bare external import fails at runtime. The whole app is
+      // one module graph there, so bundling the re-export still gives Kit and the SDK a single instance.
+      if (this.environment.config.resolve.noExternal === true) {
+        return this.resolve(OTEL_API_REEXPORT_ID, undefined, { ...options, skipSelf: true });
+      }
+
       return { id: OTEL_API_REEXPORT_ID, external: true };
     },
   };
