@@ -36,7 +36,7 @@ describe('addFeedbackTool', () => {
     expect(registerTool).toHaveBeenCalledWith(
       'submit_feedback',
       expect.objectContaining({
-        description: expect.stringContaining('the Acme MCP server'),
+        description: expect.stringContaining('the Acme server'),
         inputSchema: feedbackInputSchema,
       }),
       expect.any(Function),

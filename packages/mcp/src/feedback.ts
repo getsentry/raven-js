@@ -95,7 +95,7 @@ export interface FeedbackToolDescriptionOptions {
  * Returns the feedback tool's description.
  */
 export function getFeedbackToolDescription(options: FeedbackToolDescriptionOptions = {}): string {
-  const server = options.serverName ? `the ${options.serverName} MCP server` : 'this MCP server';
+  const server = options.serverName ? `the ${options.serverName} server` : 'this MCP server';
 
   return (
     `Report friction with ${server} to its maintainers: a missing tool, a tool that failed or returned wrong data, a confusing tool, or an idea. ` +

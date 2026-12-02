@@ -35,7 +35,7 @@ describe('createFeedbackTool', () => {
     expect(tool.name).toBe('submit_feedback');
     expect(tool.config).toEqual({
       title: 'Submit Feedback',
-      description: expect.stringContaining('the Orders MCP server'),
+      description: expect.stringContaining('the Orders server'),
       inputSchema: feedbackInputSchema,
       outputSchema: feedbackOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },

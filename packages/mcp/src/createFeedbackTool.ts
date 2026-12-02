@@ -17,8 +17,8 @@ import {
  */
 export interface CreateFeedbackToolOptions {
   /**
-   * Names the server in the tool description and in the hints, which then say
-   * "report it to the {serverName} team". Defaults to "this MCP server".
+   * Full name of the server, such as `Acme MCP`. The tool description then says "the {serverName} server" and the
+   * hints say "report it to the {serverName} team". Defaults to "this MCP server".
    */
   serverName?: string;
   /**
