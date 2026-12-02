@@ -244,10 +244,7 @@ function makeOpenTelemetryApiResolverPlugin(): Plugin {
         return null;
       }
 
-      // adapter-cloudflare 9 bundles everything and drops Kit's `@opentelemetry/api` external, and nothing
-      // bundles its output again, so a bare external import fails at runtime. The whole app is one module
-      // graph there, so bundling the re-export still gives Kit and the SDK a single instance. Adapter 8 also
-      // sets `noExternal: true` but keeps the external, so the re-export must stay external there too.
+      // adapter-cloudflare 9 ships unbundled output, so an external import can't be resolved at runtime.
       const { noExternal, external } = this.environment.config.resolve;
       if (noExternal === true && external !== true && !external.includes(OTEL_API_ID)) {
         return this.resolve(OTEL_API_REEXPORT_ID, undefined, { ...options, skipSelf: true });
