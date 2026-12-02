@@ -1,4 +1,11 @@
-import { captureFeedback, getClient, getCombinedScopeData, getCurrentScope, getIsolationScope } from '@sentry/core';
+import {
+  captureFeedback,
+  getClient,
+  getCombinedScopeData,
+  getCurrentScope,
+  getIsolationScope,
+  isObjectLike,
+} from '@sentry/core';
 import * as z from 'zod/v4';
 
 /**
@@ -176,22 +183,48 @@ export function captureAgentFeedback(
 }
 
 /**
+ * The feedback tool `addFeedbackTool` or `createFeedbackTool` made, as the hints name it.
+ */
+export interface RegisteredFeedbackTool {
+  name: string;
+  recipient: string | undefined;
+  server: object | undefined;
+}
+
+/**
  * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. A process runs one server config, so
  * the last call wins.
  */
-let registeredTool: { name: string; recipient: string | undefined } | undefined;
+let registeredTool: RegisteredFeedbackTool | undefined;
 
 /**
  * Records the tool `addFeedbackTool` or `createFeedbackTool` made, so `feedbackHint` and `withFeedbackHint` use it.
  */
-export function setRegisteredFeedbackTool(name: string, recipient: string | undefined): void {
-  registeredTool = { name, recipient };
+export function setRegisteredFeedbackTool(tool: RegisteredFeedbackTool): void {
+  registeredTool = tool;
+}
+
+/**
+ * Whether the tool is registered and enabled on the server, so agents can call it.
+ * Both MCP SDKs skip tools with `enabled: false` in `tools/list` and `tools/call`.
+ * True without a server, or for one that does not keep its tools in `_registeredTools`.
+ */
+export function isFeedbackToolVisible(server: object | undefined, name: string): boolean {
+  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
+  const tools = (server as Record<string, unknown> | undefined)?.['_registeredTools'];
+  if (!isObjectLike(tools)) {
+    return true;
+  }
+
+  const tool = tools[name];
+
+  return isObjectLike(tool) && tool['enabled'] !== false;
 }
 
 /**
  * Returns the sentence that points the agent at the tool `addFeedbackTool` or `createFeedbackTool` made, for tool errors.
- * Empty until one of them made the tool, and while Sentry has no client, so agents are never sent to a tool they
- * cannot call.
+ * Empty until one of them made the tool, while Sentry has no client, and while the tool is not registered or is
+ * disabled on the server given to them, so agents are never sent to a tool they cannot call.
  * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
@@ -200,7 +233,7 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
  * ```
  */
 export function feedbackHint(condition?: string): string {
-  if (!registeredTool || !isFeedbackAvailable()) {
+  if (!registeredTool || !isFeedbackAvailable() || !isFeedbackToolVisible(registeredTool.server, registeredTool.name)) {
     return '';
   }
 

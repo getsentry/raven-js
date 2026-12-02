@@ -116,15 +116,11 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
     };
   };
 
-  setRegisteredFeedbackTool(name, recipient);
+  const registered = { name, recipient, server: options.server };
+  setRegisteredFeedbackTool(registered);
 
-  if (options.server && options.errorHints !== false) {
-    addErrorHints(
-      options.server as Record<string, unknown>,
-      name,
-      recipient,
-      typeof options.errorHints === 'function' ? options.errorHints : undefined,
-    );
+  if (options.errorHints !== false) {
+    addErrorHints(registered, typeof options.errorHints === 'function' ? options.errorHints : undefined);
   }
 
   return {
