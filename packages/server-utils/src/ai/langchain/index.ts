@@ -69,6 +69,16 @@ interface LangChainRun {
 }
 
 /**
+ * Whether a streamed token carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Chat models report tool-call chunks with an empty token.
+ */
+function hasOutput(token: string, fields: unknown): boolean {
+  const toolCallChunks = (fields as { chunk?: { message?: { tool_call_chunks?: unknown[] } } } | undefined)?.chunk
+    ?.message?.tool_call_chunks;
+  return !!(token || toolCallChunks?.length);
+}
+
+/**
  * Creates a Sentry callback handler for LangChain
  * Returns a plain object that LangChain will call via duck-typing
  *
@@ -292,9 +302,16 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
     },
 
     // Called for each streamed chunk.
-    handleLLMNewToken(_token: string, _idx: unknown, runId: string) {
+    handleLLMNewToken(
+      token: string,
+      _idx: unknown,
+      runId: string,
+      _parentRunId?: string,
+      _tags?: string[],
+      fields?: unknown,
+    ) {
       const span = runs.get(runId)?.span;
-      if (span) {
+      if (span && hasOutput(token, fields)) {
         recordTimeToFirstChunk(span);
       }
     },
