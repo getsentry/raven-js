@@ -252,7 +252,14 @@ describe('sentrySvelteKit()', () => {
 });
 
 describe('OpenTelemetry API resolver plugin', () => {
-  async function getResolver(kitVersion: string, noExternal: string[] | true = []) {
+  // Kit's own SSR config: `@opentelemetry/api` is external.
+  async function getResolver(
+    kitVersion: string,
+    resolveConfig: { noExternal: string[] | true; external: string[] | true } = {
+      noExternal: [],
+      external: ['@opentelemetry/api'],
+    },
+  ) {
     const plugins = await getSentrySvelteKitPlugins({ autoUploadSourceMaps: false });
     const plugin = plugins.find(p => p.name === 'sentry-sveltekit-opentelemetry-api')!;
 
@@ -264,7 +271,7 @@ describe('OpenTelemetry API resolver plugin', () => {
           ? { id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js' }
           : { id: kitPackageJson },
       ),
-      environment: { config: { resolve: { noExternal } } },
+      environment: { config: { resolve: resolveConfig } },
     };
 
     const resolveId = (id: string, importer: string | undefined, ssr = true) =>
@@ -288,11 +295,20 @@ describe('OpenTelemetry API resolver plugin', () => {
     });
   });
 
-  it('bundles the re-export when the environment allows no externals (e.g. Cloudflare)', async () => {
-    const { resolveId } = await getResolver('3.0.0', true);
+  it('bundles the re-export when the environment bundles everything (adapter-cloudflare 9)', async () => {
+    const { resolveId } = await getResolver('3.0.0', { noExternal: true, external: [] });
 
     await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
       id: '/app/node_modules/@sentry/sveltekit/build/esm/opentelemetryApi.js',
+    });
+  });
+
+  it('keeps the re-export external when Kit still externalizes `@opentelemetry/api` (adapter-cloudflare 8)', async () => {
+    const { resolveId } = await getResolver('3.0.0', { noExternal: true, external: ['@opentelemetry/api'] });
+
+    await expect(resolveId('@opentelemetry/api', '/app/node_modules/@sveltejs/kit/src/instance.js')).resolves.toEqual({
+      id: '@sentry/sveltekit/opentelemetry-api',
+      external: true,
     });
   });
 
