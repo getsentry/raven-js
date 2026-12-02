@@ -149,6 +149,24 @@ describe('vercelCronsIntegration', () => {
     );
   });
 
+  it('matches a cron job by its query string when two cron jobs have the same pathname', () => {
+    const captureCheckIn = setUpClient(
+      JSON.stringify([
+        { path: '/api/cron/report?format=csv', schedule: '0 5 * * *' },
+        { path: '/api/cron/report?format=json', schedule: '0 6 * * *' },
+      ]),
+    );
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/cron/report?format=json' });
+
+    expect(captureCheckIn).toHaveBeenNthCalledWith(
+      1,
+      { monitorSlug: '/api/cron/report?format=json', status: 'in_progress' },
+      { maxRuntime: MAX_RUNTIME_MINUTES, schedule: { type: 'crontab', value: '0 6 * * *' } },
+      expect.anything(),
+    );
+  });
+
   it('sends no check-in and adds no cron attributes for a request without the vercel-cron user agent', () => {
     const captureCheckIn = setUpClient(JSON.stringify([CLEANUP_CRON]));
     let rootSpan: Span | undefined;

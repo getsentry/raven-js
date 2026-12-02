@@ -25,7 +25,8 @@ type GlobalWithVercelCrons = typeof GLOBAL_OBJ & {
 };
 
 type MonitoredCron = {
-  /** Without the query string, because the request is matched by its pathname. */
+  /** The path of `vercel.json`, which can include a query string. */
+  path: string;
   pathname: string;
   schedule: string;
   monitorSlug: string;
@@ -124,6 +125,7 @@ function isVercelCron(cron: unknown): cron is { path: string; schedule: string }
 
 function toMonitoredCron({ path, schedule }: { path: string; schedule: string }): MonitoredCron {
   return {
+    path,
     pathname: stripUrlQueryAndFragment(path),
     schedule,
     // Same slug as in `@sentry/nextjs`.
@@ -138,8 +140,14 @@ function findCronOfRequest(crons: MonitoredCron[], request: RequestEventData | u
     return undefined;
   }
 
-  const pathname = parseStringToURLObject(request.url)?.pathname;
-  return crons.find(cron => cron.pathname === pathname);
+  const url = parseStringToURLObject(request.url);
+  if (!url) {
+    return undefined;
+  }
+
+  // Two cron jobs can have the same pathname and differ only in their query string.
+  const path = `${url.pathname}${url.search}`;
+  return crons.find(cron => cron.path === path) ?? crons.find(cron => cron.pathname === url.pathname);
 }
 
 function startCheckIn(cron: MonitoredCron): RunningCheckIn {
