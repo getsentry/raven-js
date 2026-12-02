@@ -7,7 +7,7 @@ import {
   GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE,
   GEN_AI_TOOL_DEFINITIONS_HASH_ATTRIBUTE,
 } from '../../../../src/ai/core/gen-ai-attributes';
-import { canonicalJson, canonicalJsonSlow, setGenAiRequestHashFunction } from '../../../../src/ai/core/request-hash';
+import { setGenAiRequestHashFunction } from '../../../../src/ai/core/request-hash';
 import { sha256Hex } from '../../../../src/ai/core/sha256';
 import { instrumentOpenAiClient } from '../../../../src/ai/openai';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
@@ -20,7 +20,6 @@ const WEATHER_TOOL = {
 };
 const SYSTEM_PROMPT = 'You are a helpful assistant.';
 
-// The tools of the sentry-python OpenAI tests.
 const OPENAI_FUNCTION = {
   name: 'get_current_weather',
   description: 'Get the current weather in a given location',
@@ -42,22 +41,6 @@ describe('sha256Hex', () => {
   it('hashes the UTF-8 bytes of the input', () => {
     const input = 'Tu es un assistant serviable. 👋';
     expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'));
-  });
-});
-
-describe('canonicalJson', () => {
-  it.each([
-    ['tools', [WEATHER_TOOL]],
-    ['nested cache_control', [{ type: 'text', text: 'Hi', cache_control: { type: 'ephemeral' } }]],
-    ['unsorted and unicode keys', { b: 1, a: { z: [1, 'two', null], é: true, A: 'x' } }],
-    ['undefined members and array items', { a: undefined, b: [undefined, () => 1] }],
-    ['integer-like keys', { 10: 'a', 2: 'b', a: 'c', '01': 'd' }],
-    ['nested integer-like keys', [{ properties: { 1: { type: 'string' }, name: { type: 'string' } } }]],
-    ['toJSON', { when: new Date(0), custom: { toJSON: () => ({ y: 1, x: 2 }) } }],
-    ['toJSON that returns an object with toJSON', { custom: { toJSON: () => ({ b: 1, toJSON: () => 'x' }) } }],
-    ['string', 'You are a helpful assistant'],
-  ])('gives the same JSON on the fast and slow paths for %s', (_name, value) => {
-    expect(canonicalJson(value)).toBe(canonicalJsonSlow(value));
   });
 });
 
@@ -104,7 +87,7 @@ describe.each([
     const messages = [{ role: 'user', content: 'Hello' }];
 
     await anthropic.messages.create({ model: 'claude', messages, system: SYSTEM_PROMPT, tools: [WEATHER_TOOL] });
-    // Moved cache breakpoints do not change the tools hash.
+    // The hashes cover the JSON as sent, so a `cache_control` breakpoint changes them.
     await anthropic.messages.create({
       model: 'claude',
       messages,
@@ -114,27 +97,10 @@ describe.each([
     await anthropic.messages.create({ model: 'claude', messages });
 
     expect(endedSpans.map(hashes)).toEqual([
-      { tools: '9faa2f609693ce94', system: '776e84186ddaa3b9' },
-      { tools: '9faa2f609693ce94', system: 'f6627a526a7f0ea5' },
+      { tools: 'd02cb9adda84be28', system: '776e84186ddaa3b9' },
+      { tools: '20a37e77f12e237c', system: '6007219e748f1109' },
       { tools: undefined, system: undefined },
     ]);
-  });
-
-  it('sorts integer-like object keys like other keys', async () => {
-    const endedSpans = setupClient();
-    const anthropic = instrumentAnthropicAiClient({
-      messages: { create: vi.fn().mockResolvedValue({ id: 'msg', content: [] }) },
-    });
-
-    await anthropic.messages.create({
-      model: 'claude',
-      messages: [{ role: 'user', content: 'Hello' }],
-      system: 'Tu es un assistant serviable. 👋',
-      tools: [{ name: 't', input_schema: { properties: { '2': { type: 'string' }, '10': { type: 'string' } } } }],
-    });
-
-    // Computed with Python's `json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
-    expect(hashes(endedSpans[0])).toEqual({ tools: '4975262c99e2ed98', system: 'ee210493eccc572b' });
   });
 
   it.each([true, false])(
@@ -172,11 +138,10 @@ describe.each([
         ],
       });
 
-      // The same values as the sentry-python tests for the same requests.
       expect(endedSpans.map(hashes)).toEqual([
-        { tools: '70fa612a9e191fe0', system: '5278c395f9a424a4' },
-        { tools: '24df1612c955df8e', system: '776e84186ddaa3b9' },
-        { tools: undefined, system: '7f62469f38f0303b' },
+        { tools: 'f48d4663c473d689', system: '6a5ece0dad192db8' },
+        { tools: '4805d7a22e6f7471', system: '776e84186ddaa3b9' },
+        { tools: undefined, system: 'c8deddee8fe0b279' },
       ]);
     },
   );
