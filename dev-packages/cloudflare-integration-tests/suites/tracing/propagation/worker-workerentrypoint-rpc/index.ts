@@ -20,6 +20,10 @@ class LoopbackEntrypointBase extends WorkerEntrypoint<Env> {
   throwError(): never {
     throw new Error('loopback RPC receiver failed');
   }
+
+  async fetchThrough(fetcher: Fetcher): Promise<string> {
+    return (await fetcher.fetch('http://fake-host/through-rpc')).text();
+  }
 }
 
 export const LoopbackEntrypoint = Sentry.withSentry(
@@ -94,6 +98,19 @@ export default Sentry.withSentry(
         ).exports.LoopbackFetchEntrypoint({ props: { greeting: 'Hello' } });
         const response = await loopback.fetch(new Request('http://fake-host/loopback'));
         return new Response(await response.text());
+      }
+
+      if (url.pathname === '/pass-loopback-stub-over-rpc') {
+        const loopbackExports = (
+          ctx as unknown as {
+            exports: {
+              LoopbackEntrypoint: { fetchThrough(fetcher: Fetcher): Promise<string> };
+              LoopbackFetchEntrypoint(options: { props: { greeting: string } }): Fetcher;
+            };
+          }
+        ).exports;
+        const loopback = loopbackExports.LoopbackFetchEntrypoint({ props: { greeting: 'Hello' } });
+        return new Response(await loopbackExports.LoopbackEntrypoint.fetchThrough(loopback));
       }
 
       if (url.pathname === '/call-loopback-rpc-error') {
