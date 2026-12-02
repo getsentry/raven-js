@@ -1,5 +1,5 @@
 import type { Context, Span, SpanOptions } from '@opentelemetry/api';
-import { trace } from '@opentelemetry/api';
+import { isSpanContextValid, trace } from '@opentelemetry/api';
 import {
   baggageHeaderToDynamicSamplingContext,
   dynamicSamplingContextToSentryBaggageHeader,
@@ -23,8 +23,9 @@ const MAX_ENTRIES = 9;
 // runs on its own (Vercel, adapters).
 const HAND_OFF_SPAN_TYPES = ['BaseServer.handleRequest', 'Next.request'];
 
-// Marked when they start, because an unsampled span carries no attributes to recognize it by later.
-const handOffSpans = new WeakSet<Span>();
+// Marked when they start, because an unsampled span carries no attributes to recognize it by later. The value is the
+// ID of the span's parent, if it has one.
+const handOffSpans = new WeakMap<Span, string | undefined>();
 
 /**
  * Whether these are the start options of a span Next.js reads the trace context in to hand it from a proxy to its
@@ -38,12 +39,21 @@ export function isTraceHandOffSpanStart(options: SpanOptions | undefined): boole
 }
 
 /**
- * Marks a span whose start options `isTraceHandOffSpanStart` recognized.
+ * Marks a span whose start options `isTraceHandOffSpanStart` recognized, together with the parent it starts in.
  *
  * @internal
  */
-export function markTraceHandOffSpan(span: Span): void {
-  handOffSpans.add(span);
+export function markTraceHandOffSpan(span: Span, parentContext: Context, options: SpanOptions | undefined): void {
+  const parent = options?.root ? undefined : trace.getSpanContext(parentContext);
+  handOffSpans.set(span, parent && isSpanContextValid(parent) ? parent.spanId : undefined);
+}
+
+/**
+ * The ID of the parent a hand-off span started in.
+ */
+export function getTraceHandOffParentSpanId(ctx: Context): string | undefined {
+  const span = trace.getSpan(ctx);
+  return span && handOffSpans.get(span);
 }
 
 /**
@@ -59,11 +69,13 @@ export function isTraceHandOffContext(ctx: Context): boolean {
  * Creates the W3C trace context Next.js hands from a proxy to its render. Next.js only hands over `traceparent` and
  * `tracestate`, so the `sentry-nextjs` entries of `tracestate` carry the dynamic sampling context of the `baggage`,
  * split into entries of at most 128 characters: `sentry-nextjs`, `sentry-nextjs-1`, and so on. They also mark the
- * `traceparent` as one the SDK created, the only kind `extractTraceHandOff` continues.
+ * `traceparent` as one the SDK created, the only kind `extractTraceHandOff` continues, and name the parent of the
+ * proxy span, which is the span of any `sentry-trace` the proxy received.
  */
 export function createTraceHandOff(
   sentryTrace: string | undefined,
   baggage: string | undefined,
+  parentSpanId?: string,
 ): { traceparent: string; tracestate: string } | undefined {
   const traceData = extractTraceparentData(sentryTrace);
   if (!traceData?.traceId || !traceData.parentSpanId) {
@@ -75,13 +87,14 @@ export function createTraceHandOff(
   const { trace_id: _traceId, ...dsc } = baggageHeaderToDynamicSamplingContext(baggage) ?? {};
   // Percent-encoded, so the pairs contain neither the `;` and `:` that separate them here, nor the `,` and `=` and
   // spaces a `tracestate` value must not contain.
+  const header = `span_id:${traceData.parentSpanId}${parentSpanId ? `;parent:${parentSpanId}` : ''}`;
   const pairs = [
-    `span_id:${traceData.parentSpanId}`,
+    header,
     ...Object.entries(dsc).map(([key, value]) => `${encodeURIComponent(key)}:${encodeURIComponent(value)}`),
   ].join(';');
 
   // Without a dynamic sampling context, the render creates its own one, as for any incoming trace without one.
-  const chunks = splitIntoEntries(pairs) ?? [`chunks:1;span_id:${traceData.parentSpanId}`];
+  const chunks = splitIntoEntries(pairs) ?? [`chunks:1;${header}`];
   return {
     traceparent,
     tracestate: chunks.map((chunk, index) => `${getEntryKey(index)}=${chunk}`).join(','),
@@ -108,10 +121,15 @@ function getEntryKey(index: number): string {
  * Returns the `sentry-trace` and `baggage` of a trace context `createTraceHandOff` created. Any other `traceparent`,
  * such as one of an upstream service, or one the proxy set on the request headers of the render itself, is not
  * continued. When an entry got lost on the way, the trace is continued without the dynamic sampling context.
+ *
+ * A hand-off also stays on request headers that are forwarded further, for example by a proxy that passes its
+ * request headers to another service. That request carries a newer `sentry-trace` of its own, so a `sentry-trace`
+ * other than the one the proxy received wins over the hand-off.
  */
 export function extractTraceHandOff(
   traceparent: string | string[] | undefined,
   tracestate: string | string[] | undefined,
+  incomingSentryTrace?: string | string[],
 ): { 'sentry-trace': string; baggage?: string } | undefined {
   const traceparentValue = Array.isArray(traceparent) ? traceparent[0] : traceparent;
   const tracestateValue = Array.isArray(tracestate) ? tracestate.join(',') : tracestate;
@@ -129,9 +147,18 @@ export function extractTraceHandOff(
     }
   }
 
-  // The first entry holds the `chunks` and `span_id` pairs in full.
-  const header = entries.get(TRACESTATE_KEY)?.match(/^chunks:(\d);span_id:([0-9a-f]{16})(?:;|$)/);
+  // The first entry holds the `chunks`, `span_id` and `parent` pairs in full.
+  const header = entries
+    .get(TRACESTATE_KEY)
+    ?.match(/^chunks:(\d);span_id:([0-9a-f]{16})(?:;parent:([0-9a-f]{16}))?(?:;|$)/);
   if (!header || header[2] !== traceData.parentSpanId) {
+    return undefined;
+  }
+
+  const incomingSpanId = extractTraceparentData(
+    Array.isArray(incomingSentryTrace) ? incomingSentryTrace[0] : incomingSentryTrace,
+  )?.parentSpanId;
+  if (incomingSpanId && incomingSpanId !== header[3] && incomingSpanId !== header[2]) {
     return undefined;
   }
 
@@ -156,7 +183,7 @@ export function extractTraceHandOff(
     return undefined;
   }
 
-  const { chunks: _chunks, span_id: _spanId, ...dsc } = values;
+  const { chunks: _chunks, span_id: _spanId, parent: _parent, ...dsc } = values;
   const baggage = Object.keys(dsc).length
     ? dynamicSamplingContextToSentryBaggageHeader({ trace_id: traceData.traceId, ...dsc })
     : undefined;

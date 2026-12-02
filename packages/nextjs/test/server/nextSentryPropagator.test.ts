@@ -235,14 +235,25 @@ describe('NextSentryPropagator', () => {
       });
     });
 
-    it('prefers the hand-off over an incoming sentry-trace header of the request', () => {
-      const { span, requestHeaders } = handOff();
+    it('prefers the hand-off over the sentry-trace the proxy received', () => {
+      const incoming = { 'sentry-trace': '12312012123120121231201212312012-1121201211212012-1' };
+      // As in next-server: the proxy continues the trace of the request, and the render gets the same request headers.
+      const { span, requestHeaders } = context.with(propagation.extract(ROOT_CONTEXT, incoming), handOff);
+      expect(requestHeaders.tracestate).toContain(';parent:1121201211212012');
 
+      const ctx = propagation.extract(ROOT_CONTEXT, { ...incoming, ...requestHeaders });
+      expect(trace.getSpanContext(ctx)?.spanId).toBe(span.spanContext().spanId);
+    });
+
+    it('prefers a newer sentry-trace of a request the proxy forwarded its headers on', () => {
+      const { requestHeaders } = handOff();
+
+      // E.g. `fetch(url, { headers: request.headers })` in the proxy, which adds the `sentry-trace` of its span.
       const ctx = propagation.extract(ROOT_CONTEXT, {
         ...requestHeaders,
-        'sentry-trace': '12312012123120121231201212312012-1121201211212012-1',
+        'sentry-trace': '12312012123120121231201212312012-2222222222222222-1',
       });
-      expect(trace.getSpanContext(ctx)?.spanId).toBe(span.spanContext().spanId);
+      expect(trace.getSpanContext(ctx)?.spanId).toBe('2222222222222222');
     });
 
     it('hands an unsampled trace over, so the render is not sampled either', () => {

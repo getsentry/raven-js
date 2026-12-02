@@ -9,7 +9,12 @@ import {
 } from '@sentry/core';
 import { _INTERNAL_getRenderStart } from '@sentry/core/server';
 import { SentryPropagator } from '@sentry/opentelemetry';
-import { createTraceHandOff, extractTraceHandOff, isTraceHandOffContext } from '../common/utils/traceHandOff';
+import {
+  createTraceHandOff,
+  extractTraceHandOff,
+  getTraceHandOffParentSpanId,
+  isTraceHandOffContext,
+} from '../common/utils/traceHandOff';
 import { isPrerenderContext, markPrerendersOnTracerProvider } from './prerenderContext';
 
 const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & { _sentryDeterministicPrerenders?: string };
@@ -73,7 +78,11 @@ export class NextSentryPropagator extends SentryPropagator {
 
   /** @inheritDoc */
   public extract(ctx: Context, carrier: unknown, getter: TextMapGetter): Context {
-    const handOff = extractTraceHandOff(getter.get(carrier, 'traceparent'), getter.get(carrier, 'tracestate'));
+    const handOff = extractTraceHandOff(
+      getter.get(carrier, 'traceparent'),
+      getter.get(carrier, 'tracestate'),
+      getter.get(carrier, 'sentry-trace'),
+    );
     return handOff ? super.extract(ctx, handOff, defaultTextMapGetter) : super.extract(ctx, carrier, getter);
   }
 
@@ -81,7 +90,7 @@ export class NextSentryPropagator extends SentryPropagator {
   private _injectTraceHandOff(ctx: Context, carrier: unknown, setter: TextMapSetter): void {
     const headers: Record<string, string> = {};
     super.inject(ctx, headers, defaultTextMapSetter);
-    const handOff = createTraceHandOff(headers['sentry-trace'], headers.baggage);
+    const handOff = createTraceHandOff(headers['sentry-trace'], headers.baggage, getTraceHandOffParentSpanId(ctx));
     for (const [key, value] of Object.entries({ ...headers, ...handOff })) {
       setter.set(carrier, key, value);
     }
