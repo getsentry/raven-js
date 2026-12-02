@@ -4,6 +4,7 @@ import { wrapArrayLiteral } from '../../src/rewriter/arrays';
 import { type BaseNode, walk } from '../../src/rewriter/ast';
 import { loadParser, parseModule } from '../../src/rewriter/parse';
 import { createCallSiteRewriter, type RewriteRule, type RuleContext } from '../../src/rewriter/rewriter';
+import MagicString from 'magic-string';
 import { parseAst } from 'rolldown/parseAst';
 
 beforeAll(async () => {
@@ -258,6 +259,48 @@ describe('createCallSiteRewriter', () => {
 
       expect((result as { code: string }).code).toBe("import { wrap } from 'sentry';\nf(g(wrap({ a })));");
     });
+  });
+
+  describe('a rule that does not read the AST', () => {
+    const textRule: RewriteRule = {
+      name: 'text',
+      include: {},
+      apply: ({ code, state }) => state.replace(code.indexOf('a'), code.indexOf('a') + 1, 'b'),
+    };
+
+    it('does not make the rewriter parse', () => {
+      const parse = vi.fn(parseModule);
+      const result = createCallSiteRewriter([textRule], { parse }).transform('f([a]);', '/app/a.ts');
+
+      expect((result as { code: string }).code).toBe('f([b]);');
+      expect(parse).not.toHaveBeenCalled();
+    });
+
+    it('runs on a module that does not parse, and the other rules are skipped without a warning', () => {
+      const warn = vi.fn();
+      const parse = vi.fn(parseModule);
+      const rules = [arrayRule, textRule, { ...arrayRule, name: 'again' }];
+      const result = createCallSiteRewriter(rules, { parse, logger: { warn } }).transform('f([a);', '/app/a.ts');
+
+      expect((result as { code: string }).code).toBe('f([b);');
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
+  it("writes to the bundler's MagicString when it gets one", () => {
+    const magicString = new MagicString('f([a]);');
+    const result = createCallSiteRewriter([arrayRule]).transform('f([a]);', '/app/a.ts', undefined, { magicString });
+
+    expect(result).toEqual({ code: magicString });
+    expect(magicString.toString()).toBe("import { wrap } from 'sentry';\nf(wrap({ a }));");
+  });
+
+  it("leaves the bundler's MagicString alone when nothing changed", () => {
+    const magicString = new MagicString('f([]);');
+
+    expect(createCallSiteRewriter([arrayRule]).transform('f([]);', '/app/a.ts', undefined, { magicString })).toBeNull();
+    expect(magicString.hasChanged()).toBe(false);
   });
 
   it('hands each rule the module', () => {

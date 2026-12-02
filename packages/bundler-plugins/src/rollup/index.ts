@@ -10,12 +10,12 @@ import {
   createDebugIdUploadFunction,
   globFiles,
   createComponentNameAnnotateHooks,
-  replaceBooleanFlagsInCode,
   CodeInjection,
   getCodeInjectionPosition,
   getSourceMapFeatures,
 } from '../core';
 import type { ComponentAnnotationTransformMeta } from '../core/component-annotation-oxc';
+import { createCallSiteRewriter, type PluginContextLike, type TransformMeta } from '../rewriter';
 import type { SourceMap } from 'magic-string';
 import MagicString from 'magic-string';
 import * as path from 'node:path';
@@ -92,7 +92,8 @@ function getViteParseAstAsync(): Promise<ViteParseAstAsync | null> {
 /**
  * @ignore - internal plugin factory shared by the Rollup and Vite plugins.
  *
- * `main` carries injection, release creation and the upload. `post` runs last in `generateBundle`,
+ * `main` carries injection, release creation and the upload. `transform` changes modules, and is
+ * only there when an option needs it. `post` runs last in `generateBundle`,
  * copies chunks and their source maps into the upload staging folder and drops the map assets
  * from the bundle, so the bundler never writes them.
  */
@@ -121,6 +122,7 @@ export function _createRollupPluginInternals(
       main: {
         name: 'sentry-noop-plugin',
       },
+      transform: undefined,
       post: undefined,
     };
   }
@@ -179,8 +181,8 @@ export function _createRollupPluginInternals(
     : undefined;
 
   const flagReplacement = createFlagReplacement(buildTool, replacementValues);
-  const transformReplace = flagReplacement.inTransform;
-  const shouldTransform = transformAnnotations || transformReplace;
+  const rewriter =
+    flagReplacement.rules.length > 0 ? createCallSiteRewriter(flagReplacement.rules, { logger }) : undefined;
 
   function buildStart(this: ViteHookContext | undefined, inputOptions?: BuildInputOptions): void {
     releaseHtmlInjection?.buildStart(this, inputOptions);
@@ -191,9 +193,10 @@ export function _createRollupPluginInternals(
   }
 
   async function transform(
+    this: PluginContextLike | undefined,
     code: string,
     id: string,
-    meta?: ComponentAnnotationTransformMeta,
+    meta?: ComponentAnnotationTransformMeta & TransformMeta,
   ): Promise<TransformResult> {
     // Component annotations are only in user code and boolean flag replacements are
     // only in Sentry code. If we successfully add annotations, we can return early.
@@ -204,11 +207,7 @@ export function _createRollupPluginInternals(
       }
     }
 
-    if (transformReplace) {
-      return replaceBooleanFlagsInCode(code, replacementValues);
-    }
-
-    return null;
+    return rewriter?.transform(code, id, this ?? undefined, meta) ?? null;
   }
 
   function renderChunk(
@@ -328,13 +327,13 @@ export function _createRollupPluginInternals(
   }
 
   const name = `sentry-${buildTool}-plugin`;
-  const transformHook =
-    buildTool === 'vite'
+  const transformPlugin =
+    transformAnnotations || rewriter
       ? {
-          filter: { id: JSX_MODULE_ID_FILTER },
-          handler: transform,
+          name: `sentry-${buildTool}-transform`,
+          transform: buildTool === 'vite' ? { filter: { id: JSX_MODULE_ID_FILTER }, handler: transform } : transform,
         }
-      : transform;
+      : undefined;
 
   // Vite warns about `rollupOptions.output.sourcemap`, so the Vite plugin
   // decides in a `config` hook instead.
@@ -345,7 +344,6 @@ export function _createRollupPluginInternals(
     name,
     buildStart,
     ...flagReplacement.hooks,
-    ...(shouldTransform ? { transform: transformHook } : {}),
     ...(viteSourceMapHooks
       ? { configResolved: viteSourceMapHooks.configResolved, outputOptions: viteSourceMapHooks.outputOptions }
       : { outputOptions: sourceMapHandling.outputOptions }),
@@ -375,7 +373,7 @@ export function _createRollupPluginInternals(
     },
   };
 
-  return { main, post };
+  return { main, transform: transformPlugin, post };
 }
 
 /**
@@ -392,10 +390,10 @@ export function _rollupPluginInternal(
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type, @typescript-eslint/no-explicit-any
 export function sentryRollupPlugin(userOptions: Options = {}): any {
-  const { main, post } = _createRollupPluginInternals(userOptions, 'rollup');
+  const { main, transform, post } = _createRollupPluginInternals(userOptions, 'rollup');
   // We return an array here so we don't break backwards compatibility with what
   // unplugin used to return
-  return post ? [main, post] : [main];
+  return [main, transform, post].filter(plugin => plugin !== undefined);
 }
 
 export type { Options as SentryRollupPluginOptions } from '../core';

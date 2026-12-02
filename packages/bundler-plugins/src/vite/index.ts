@@ -23,9 +23,13 @@ function getViteMajorVersion(): string | undefined {
 }
 
 export const sentryVitePlugin = (options?: InternalOptions): SentryVitePlugin[] => {
-  const { main, post } = _createRollupPluginInternals(options, 'vite', getViteMajorVersion());
+  const { main, transform, post } = _createRollupPluginInternals(options, 'vite', getViteMajorVersion());
 
   const plugins: SentryVitePlugin[] = [{ enforce: 'pre', ...main }];
+
+  if (transform) {
+    plugins.push({ enforce: 'pre', ...transform });
+  }
 
   if (post) {
     plugins.push({ enforce: 'post', ...post });

@@ -1,4 +1,4 @@
-import { _rollupPluginInternal, sentryRollupPlugin } from '../../src/rollup';
+import { _createRollupPluginInternals, sentryRollupPlugin } from '../../src/rollup';
 import type { Plugin, SourceMap } from 'rollup';
 import { runInNewContext } from 'node:vm';
 import type * as Core from '../../src/core';
@@ -29,6 +29,10 @@ async function runTransform(plugin: Plugin, code: string, id: string): Promise<u
   return await transform?.handler.call({} as never, code, id);
 }
 
+function transformPlugin(...args: Parameters<typeof _createRollupPluginInternals>): Plugin {
+  return _createRollupPluginInternals(...args).transform as Plugin;
+}
+
 test('Rollup plugin should exist', () => {
   expect(sentryRollupPlugin).toBeDefined();
   expect(typeof sentryRollupPlugin).toBe('function');
@@ -45,11 +49,11 @@ describe('component annotation', () => {
     ['Rollup', 'rollup', undefined],
     ['Vite 7', 'vite', '7'],
   ])('uses the default parser for %s', async (_name, buildTool, majorVersion) => {
-    const plugin = _rollupPluginInternal(
+    const plugin = transformPlugin(
       { release: { inject: false }, reactComponentAnnotation: { enabled: true } },
       buildTool,
       majorVersion,
-    ) as Plugin;
+    );
 
     await expect(runTransform(plugin, code, '/src/app.jsx')).resolves.toEqual({ code: 'annotated', map: null });
 
@@ -60,11 +64,11 @@ describe('component annotation', () => {
   });
 
   it("uses Vite's parser for Vite 8", async () => {
-    const plugin = _rollupPluginInternal(
+    const plugin = transformPlugin(
       { release: { inject: false }, reactComponentAnnotation: { enabled: true } },
       'vite',
       '8',
-    ) as Plugin;
+    );
 
     await expect(runTransform(plugin, code, '/src/app.jsx')).resolves.toEqual({ code: 'annotated', map: null });
 
@@ -75,10 +79,10 @@ describe('component annotation', () => {
   });
 
   it('passes the HTML injection option', async () => {
-    const plugin = _rollupPluginInternal(
+    const plugin = transformPlugin(
       { release: { inject: false }, reactComponentAnnotation: { enabled: true, _experimentalInjectIntoHtml: true } },
       'rollup',
-    ) as Plugin;
+    );
 
     await runTransform(plugin, code, '/src/app.jsx');
 
@@ -90,33 +94,52 @@ describe('component annotation', () => {
 });
 
 test('uses a Rollup 3-compatible function transform hook for Rollup builds', () => {
-  const [rollupPlugin] = sentryRollupPlugin({
-    release: { inject: false },
-    reactComponentAnnotation: { enabled: true },
-  }) as [Plugin];
+  const options = { release: { inject: false as const }, reactComponentAnnotation: { enabled: true } };
+  const rollupPlugins = sentryRollupPlugin(options) as Plugin[];
 
-  expect(typeof rollupPlugin.transform).toBe('function');
+  expect(rollupPlugins.map(plugin => plugin.name)).toEqual([
+    'sentry-rollup-plugin',
+    'sentry-rollup-transform',
+    'sentry-rollup-upload-staging',
+  ]);
+  expect(typeof rollupPlugins[1]?.transform).toBe('function');
 
-  const vitePlugin = _rollupPluginInternal(
-    { release: { inject: false }, reactComponentAnnotation: { enabled: true } },
-    'vite',
-    '8',
-  ) as Plugin;
+  const vitePlugin = transformPlugin(options, 'vite', '8');
 
   expect(typeof vitePlugin.transform).toBe('object');
 });
 
-test('replaces the bundle size flags in a Rollup transform', async () => {
-  const [plugin] = sentryRollupPlugin({
+describe('bundle size flags on Rollup', () => {
+  const options = {
     telemetry: false,
-    bundleSizeOptimizations: { excludeDebugStatements: true },
-  }) as [Plugin & { config?: unknown }];
+    bundleSizeOptimizations: { excludeDebugStatements: true, excludeReplayIframe: true },
+  };
 
-  await expect(runTransform(plugin, 'if (__SENTRY_DEBUG__) log();', '/src/app.js')).resolves.toEqual({
-    code: 'if (false) log();',
-    map: expect.anything(),
+  it('replaces the flags in the transform plugin', async () => {
+    const [main, transform] = sentryRollupPlugin(options) as [Plugin & { config?: unknown }, Plugin];
+    const code = 'if (__SENTRY_DEBUG__) log(__SENTRY_DEBUG__, __RRWEB_EXCLUDE_IFRAME__, __SENTRY_TRACING__);';
+
+    await expect(runTransform(transform, code, '/src/app.js')).resolves.toEqual({
+      code: 'if (false) log(false, true, __SENTRY_TRACING__);',
+      map: expect.anything(),
+    });
+    expect(main.config).toBeUndefined();
+    expect(main.transform).toBeUndefined();
   });
-  expect(plugin.config).toBeUndefined();
+
+  it('leaves a module without a flag alone', async () => {
+    const [, transform] = sentryRollupPlugin(options) as [Plugin, Plugin];
+
+    await expect(runTransform(transform, 'log(', '/src/app.js')).resolves.toBeNull();
+  });
+
+  it('replaces the flags in a module that does not parse', async () => {
+    const [, transform] = sentryRollupPlugin(options) as [Plugin, Plugin];
+
+    await expect(runTransform(transform, '<template>{{ __SENTRY_DEBUG__ }}', '/src/app.vue')).resolves.toEqual(
+      expect.objectContaining({ code: '<template>{{ false }}' }),
+    );
+  });
 });
 
 describe('sentryRollupPlugin', () => {
