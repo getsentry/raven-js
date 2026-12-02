@@ -17,7 +17,9 @@ test('reports the Next.js build version and running React version in the browser
 
   const [metric, error] = await Promise.all([configReport, errorReport]);
   const reactVersion = error.contexts?.react?.version;
-  const payload = JSON.parse(metric.attributes['sentry.sdk_config.payload']!.value as string);
+  const configPayload = metric.attributes?.['sentry.sdk_config.payload']?.value;
+  expect(typeof configPayload).toBe('string');
+  const payload = JSON.parse(configPayload as string);
   expect(typeof reactVersion).toBe('string');
   expect(
     payload.sdk.packages.filter(({ name }: { name: string }) => name === 'npm:next' || name === 'npm:react'),
