@@ -1,6 +1,6 @@
 {
   "name": "@sentry/browser",
-  "version": "11.22.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK for browsers",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/browser",
@@ -38,16 +38,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/browser-utils": "11.22.0",
+    "@sentry/browser-utils": "11.23.0",
     "@sentry/conventions": "^0.37.0",
-    "@sentry/feedback": "11.22.0",
-    "@sentry/replay": "11.22.0",
-    "@sentry/replay-canvas": "11.22.0",
-    "@sentry/core": "11.22.0"
+    "@sentry/feedback": "11.23.0",
+    "@sentry/replay": "11.23.0",
+    "@sentry/replay-canvas": "11.23.0",
+    "@sentry/core": "11.23.0"
   },
   "devDependencies": {
-    "@sentry-internal/integration-shims": "11.22.0",
-    "@sentry-internal/rollup-utils": "11.22.0",
+    "@sentry-internal/integration-shims": "11.23.0",
+    "@sentry-internal/rollup-utils": "11.23.0",
     "fake-indexeddb": "^6.2.7"
   },
   "scripts": {
