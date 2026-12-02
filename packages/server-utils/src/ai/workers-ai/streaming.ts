@@ -89,28 +89,30 @@ function accumulateStreamingToolCalls(toolCalls: WorkersAiStreamingToolCall[], a
  * Handles both the native Workers AI shape (top-level `response`/`tool_calls`) and the
  * OpenAI-compatible shape (`choices[].delta.content`/`choices[].delta.tool_calls`), because
  * the same `run()` call transparently yields either format depending on the model.
+ *
+ * Returns whether the line carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
  */
 function processLine(
   line: string,
   state: StreamResponseState,
   recordOutputs: boolean,
   toolCallAccumulator: ToolCallAccumulator,
-): void {
+): boolean {
   const trimmed = line.trim();
   if (!trimmed.startsWith('data:')) {
-    return;
+    return false;
   }
 
   const data = trimmed.slice('data:'.length).trim();
   if (!data || data === '[DONE]') {
-    return;
+    return false;
   }
 
   let parsed: WorkersAiStreamChunk;
   try {
     parsed = JSON.parse(data) as WorkersAiStreamChunk;
   } catch {
-    return;
+    return false;
   }
 
   if (parsed.usage) {
@@ -153,6 +155,14 @@ function processLine(
       }
     }
   }
+
+  return !!(
+    (typeof parsed.response === 'string' && parsed.response) ||
+    (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length) ||
+    parsed.choices?.some(
+      ({ delta }) => (typeof delta?.content === 'string' && delta.content) || delta?.tool_calls?.length,
+    )
+  );
 }
 
 /**
@@ -218,7 +228,9 @@ export function instrumentWorkersAiStream(
     // Keep the last (potentially incomplete) line in the buffer unless the stream is done.
     buffer = isDone ? '' : (lines.pop() ?? '');
     for (const line of lines) {
-      processLine(line, state, recordOutputs, toolCallAccumulator);
+      if (processLine(line, state, recordOutputs, toolCallAccumulator)) {
+        recordTimeToFirstChunk(span);
+      }
     }
   };
 
@@ -235,7 +247,6 @@ export function instrumentWorkersAiStream(
           return;
         }
 
-        recordTimeToFirstChunk(span);
         buffer += decoder.decode(value, { stream: true });
         flushBuffer(false);
         controller.enqueue(value);
