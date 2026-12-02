@@ -14,6 +14,7 @@ export default defineConfig({
     sveltekit({
       preprocess: vitePreprocess(),
       adapter: adapter(),
+      tracing: { server: true },
       prerender: {
         handleHttpError: 'ignore',
       },
