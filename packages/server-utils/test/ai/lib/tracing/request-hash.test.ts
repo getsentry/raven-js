@@ -7,7 +7,7 @@ import {
   GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE,
   GEN_AI_TOOL_DEFINITIONS_HASH_ATTRIBUTE,
 } from '../../../../src/ai/core/gen-ai-attributes';
-import { setGenAiRequestHashFunction } from '../../../../src/ai/core/request-hash';
+import { canonicalJson, canonicalJsonSlow, setGenAiRequestHashFunction } from '../../../../src/ai/core/request-hash';
 import { sha256Hex } from '../../../../src/ai/core/sha256';
 import { instrumentOpenAiClient } from '../../../../src/ai/openai';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
@@ -42,6 +42,22 @@ describe('sha256Hex', () => {
   it('hashes the UTF-8 bytes of the input', () => {
     const input = 'Tu es un assistant serviable. 👋';
     expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'));
+  });
+});
+
+describe('canonicalJson', () => {
+  it.each([
+    ['tools', [WEATHER_TOOL]],
+    ['nested cache_control', [{ type: 'text', text: 'Hi', cache_control: { type: 'ephemeral' } }]],
+    ['unsorted and unicode keys', { b: 1, a: { z: [1, 'two', null], é: true, A: 'x' } }],
+    ['undefined members and array items', { a: undefined, b: [undefined, () => 1] }],
+    ['integer-like keys', { 10: 'a', 2: 'b', a: 'c', '01': 'd' }],
+    ['nested integer-like keys', [{ properties: { 1: { type: 'string' }, name: { type: 'string' } } }]],
+    ['toJSON', { when: new Date(0), custom: { toJSON: () => ({ y: 1, x: 2 }) } }],
+    ['toJSON that returns an object with toJSON', { custom: { toJSON: () => ({ b: 1, toJSON: () => 'x' }) } }],
+    ['string', 'You are a helpful assistant'],
+  ])('gives the same JSON on the fast and slow paths for %s', (_name, value) => {
+    expect(canonicalJson(value)).toBe(canonicalJsonSlow(value));
   });
 });
 
