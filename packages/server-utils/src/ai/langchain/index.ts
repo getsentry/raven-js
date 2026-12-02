@@ -302,9 +302,19 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
     },
 
     // Called for each streamed chunk.
-    handleLLMNewToken(_token: string, _idx: unknown, runId: string) {
+    handleLLMNewToken(
+      token: string,
+      _idx: unknown,
+      runId: string,
+      _parentRunId?: string,
+      _tags?: string[],
+      fields?: unknown,
+    ) {
       const span = runs.get(runId)?.span;
-      if (span) {
+      // Chat models report tool-call chunks with an empty token.
+      const toolCallChunks = (fields as { chunk?: { message?: { tool_call_chunks?: unknown[] } } } | undefined)?.chunk
+        ?.message?.tool_call_chunks;
+      if (span && (token || toolCallChunks?.length)) {
         recordTimeToFirstChunk(span);
       }
     },
