@@ -55,7 +55,7 @@ function wrapTracer(tracer: Tracer): Tracer {
         prerenderSpans.add(span);
       }
       if (isTraceHandOffSpanStart(options)) {
-        markTraceHandOffSpan(span);
+        markTraceHandOffSpan(span, ctx ?? context.active(), options);
       }
       return span;
     },
@@ -63,9 +63,10 @@ function wrapTracer(tracer: Tracer): Tracer {
       const startActiveSpan = tracer.startActiveSpan.bind(tracer) as (name: string, ...args: unknown[]) => unknown;
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
       if (isTraceHandOffSpanStart(options)) {
+        const parentContext = args.length === 3 ? (args[1] as Context) : context.active();
         const callback = args[args.length - 1] as (span: Span) => unknown;
         args[args.length - 1] = (span: Span) => {
-          markTraceHandOffSpan(span);
+          markTraceHandOffSpan(span, parentContext, options);
           return callback(span);
         };
       }

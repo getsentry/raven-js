@@ -91,6 +91,25 @@ describe('extractTraceHandOff', () => {
     expect(extractTraceHandOff(traceparent, tracestate)).toEqual({ 'sentry-trace': SENTRY_TRACE });
   });
 
+  it('continues the hand-off next to the sentry-trace the proxy received', () => {
+    const { traceparent, tracestate } = createTraceHandOff(SENTRY_TRACE, BAGGAGE, '3333333333333333')!;
+    expect(tracestate).toMatch(new RegExp(`^sentry-nextjs=chunks:\\d;span_id:${SPAN_ID};parent:3333333333333333;`));
+    expect(extractTraceHandOff(traceparent, tracestate, `${TRACE_ID}-3333333333333333-1`)).toEqual({
+      'sentry-trace': SENTRY_TRACE,
+      baggage: BAGGAGE,
+    });
+  });
+
+  it('ignores the hand-off next to a newer sentry-trace', () => {
+    const { traceparent, tracestate } = createTraceHandOff(SENTRY_TRACE, BAGGAGE, '3333333333333333')!;
+    expect(extractTraceHandOff(traceparent, tracestate, `${TRACE_ID}-4444444444444444-1`)).toBeUndefined();
+
+    const withoutParent = createTraceHandOff(SENTRY_TRACE, BAGGAGE)!;
+    expect(
+      extractTraceHandOff(withoutParent.traceparent, withoutParent.tracestate, `${TRACE_ID}-4444444444444444-1`),
+    ).toBeUndefined();
+  });
+
   it('ignores a traceparent without the tracestate entry of a hand-off', () => {
     expect(extractTraceHandOff(`00-${TRACE_ID}-${SPAN_ID}-01`, 'vendor=value')).toBeUndefined();
     expect(extractTraceHandOff(`00-${TRACE_ID}-${SPAN_ID}-01`, undefined)).toBeUndefined();
