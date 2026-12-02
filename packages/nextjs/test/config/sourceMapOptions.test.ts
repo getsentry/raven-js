@@ -36,14 +36,22 @@ describe('sentryEnablesSourceMaps', () => {
     [{ disable: 'disable-upload', delete: false }, true],
     [{ disable: true, upload: true }, true],
   ] as const)('with %j it returns %s', (sourcemaps, expected) => {
-    expect(sentryEnablesSourceMaps({ ...CREDENTIALS, sourcemaps })).toBe(expected);
+    expect(sentryEnablesSourceMaps({ ...CREDENTIALS, sourcemaps }, true)).toBe(expected);
   });
 
   it.each([
     [undefined, false],
     [{ delete: false }, true],
   ] as const)('without upload credentials, with %j it returns %s', (sourcemaps, expected) => {
-    expect(sentryEnablesSourceMaps({ sourcemaps })).toBe(expected);
+    expect(sentryEnablesSourceMaps({ sourcemaps }, true)).toBe(expected);
+  });
+
+  it.each([
+    [undefined, false],
+    [{ upload: true }, false],
+    [{ delete: false }, true],
+  ] as const)('without an upload step, with %j it returns %s', (sourcemaps, expected) => {
+    expect(sentryEnablesSourceMaps({ ...CREDENTIALS, sourcemaps }, false)).toBe(expected);
   });
 });
 
@@ -121,7 +129,7 @@ describe('mergeFilesToDeleteAfterUpload', () => {
 describe('maybeEnableTurbopackSourcemaps with the new source map options', () => {
   function run(sourcemaps: NonNullable<SentryBuildOptions['sourcemaps']>, nextConfig: NextConfigObject = {}) {
     const userSentryOptions: SentryBuildOptions = { ...CREDENTIALS, sourcemaps };
-    maybeEnableTurbopackSourcemaps(nextConfig, userSentryOptions, TURBOPACK_SUPPORTED);
+    maybeEnableTurbopackSourcemaps(nextConfig, userSentryOptions, TURBOPACK_SUPPORTED, true);
     return {
       nextConfig,
       sourcemaps: userSentryOptions.sourcemaps,
@@ -159,7 +167,7 @@ describe('maybeEnableTurbopackSourcemaps with the new source map options', () =>
 
   it('turns no source maps on without upload credentials', () => {
     const nextConfig: NextConfigObject = {};
-    maybeEnableTurbopackSourcemaps(nextConfig, { sourcemaps: {} }, TURBOPACK_SUPPORTED);
+    maybeEnableTurbopackSourcemaps(nextConfig, { sourcemaps: {} }, TURBOPACK_SUPPORTED, true);
 
     expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
   });
