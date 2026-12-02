@@ -47,7 +47,7 @@ export interface AgentFeedback {
   kind: 'missing' | 'broken' | 'confusing' | 'idea';
   impact: 'blocked' | 'worked_around' | 'friction';
   description: string;
-  toolName?: string;
+  toolName?: string | undefined;
 }
 
 /**
@@ -88,7 +88,7 @@ export interface FeedbackToolDescriptionOptions {
   /**
    * Names the server in the description. Defaults to "this MCP server".
    */
-  serverName?: string;
+  serverName?: string | undefined;
 }
 
 /**
@@ -112,16 +112,16 @@ export interface CaptureAgentFeedbackOptions {
   /**
    * Name of the agent client that sent the report, for example `cursor`. Shown as the feedback's name.
    */
-  clientName?: string;
+  clientName?: string | undefined;
   /**
    * ID of the user the agent acts for. Defaults to the user set on the scope.
    * Left out of the feedback's name when `dataCollection.userInfo` is `false`.
    */
-  userId?: string;
+  userId?: string | undefined;
   /**
    * Runs after the built-in token and email scrubbing. Feedback events skip `beforeSend`, so remove sensitive data here.
    */
-  scrub?: (message: string) => string;
+  scrub?: ((message: string) => string) | undefined;
 }
 
 /**
