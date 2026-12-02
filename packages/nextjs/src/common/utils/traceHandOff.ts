@@ -11,12 +11,12 @@ import { ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
 const TRACESTATE_KEY = 'sentry-nextjs';
 
-// The longest value of a `tracestate` list member, see https://www.w3.org/TR/trace-context/#value
-const MAX_TRACESTATE_VALUE_LENGTH = 256;
+// Entries over 128 characters are the first ones a vendor drops when it truncates `tracestate`, see
+// https://www.w3.org/TR/trace-context/#tracestate-limits
+const MAX_ENTRY_VALUE_LENGTH = 128;
 
-// Dropped one by one, in this order, while the value is too long. The remaining keys, such as `org_id` and the
-// sampling decision, keep the render in the trace and sampled like the proxy.
-const DROPPABLE_DSC_KEYS = ['transaction', 'replay_id', 'release', 'environment'];
+// A single digit keeps the length of the `chunks:` pair fixed. Longer values hand over no dynamic sampling context.
+const MAX_ENTRIES = 9;
 
 // The spans that are active when Next.js reads the trace context it hands from a proxy to its render: the
 // middleware pass of `BaseServer.handleRequest` in next-server, or the root span the proxy entrypoint inserts when it
@@ -57,8 +57,9 @@ export function isTraceHandOffContext(ctx: Context): boolean {
 
 /**
  * Creates the W3C trace context Next.js hands from a proxy to its render. Next.js only hands over `traceparent` and
- * `tracestate`, so the `sentry-nextjs` entry of `tracestate` carries the dynamic sampling context of the `baggage`.
- * It also marks the `traceparent` as one the SDK created, the only kind `extractTraceHandOff` continues.
+ * `tracestate`, so the `sentry-nextjs` entries of `tracestate` carry the dynamic sampling context of the `baggage`,
+ * split into entries of at most 128 characters: `sentry-nextjs`, `sentry-nextjs-1`, and so on. They also mark the
+ * `traceparent` as one the SDK created, the only kind `extractTraceHandOff` continues.
  */
 export function createTraceHandOff(
   sentryTrace: string | undefined,
@@ -70,35 +71,43 @@ export function createTraceHandOff(
   }
 
   const traceparent = generateTraceparentHeader(traceData.traceId, traceData.parentSpanId, traceData.parentSampled);
-  const spanIdEntry = `span_id:${traceData.parentSpanId}`;
   // The trace ID is part of the `traceparent` already.
   const { trace_id: _traceId, ...dsc } = baggageHeaderToDynamicSamplingContext(baggage) ?? {};
-  // Baggage values are percent-encoded, so they contain neither the `;` nor the `:` used to separate them here, nor
-  // the `,` and `=` a `tracestate` value must not contain.
-  const entries = new Map(
-    Object.entries(dsc).map(([key, value]) => [key, `${encodeURIComponent(key)}:${encodeURIComponent(value)}`]),
-  );
-  const getValue = (): string => [spanIdEntry, ...entries.values()].join(';');
-
-  for (const key of DROPPABLE_DSC_KEYS) {
-    if (getValue().length <= MAX_TRACESTATE_VALUE_LENGTH) {
-      break;
-    }
-    entries.delete(key);
-  }
+  // Percent-encoded, so the pairs contain neither the `;` and `:` that separate them here, nor the `,` and `=` and
+  // spaces a `tracestate` value must not contain.
+  const pairs = [
+    `span_id:${traceData.parentSpanId}`,
+    ...Object.entries(dsc).map(([key, value]) => `${encodeURIComponent(key)}:${encodeURIComponent(value)}`),
+  ].join(';');
 
   // Without a dynamic sampling context, the render creates its own one, as for any incoming trace without one.
-  const value = getValue();
+  const chunks = splitIntoEntries(pairs) ?? [`chunks:1;span_id:${traceData.parentSpanId}`];
   return {
     traceparent,
-    tracestate: `${TRACESTATE_KEY}=${value.length <= MAX_TRACESTATE_VALUE_LENGTH ? value : spanIdEntry}`,
+    tracestate: chunks.map((chunk, index) => `${getEntryKey(index)}=${chunk}`).join(','),
   };
+}
+
+function splitIntoEntries(pairs: string): string[] | undefined {
+  const countPairLength = 'chunks:0;'.length;
+  const count = Math.ceil((countPairLength + pairs.length) / MAX_ENTRY_VALUE_LENGTH);
+  if (count > MAX_ENTRIES) {
+    return undefined;
+  }
+  const value = `chunks:${count};${pairs}`;
+  return Array.from({ length: count }, (_, index) =>
+    value.slice(index * MAX_ENTRY_VALUE_LENGTH, (index + 1) * MAX_ENTRY_VALUE_LENGTH),
+  );
+}
+
+function getEntryKey(index: number): string {
+  return index ? `${TRACESTATE_KEY}-${index}` : TRACESTATE_KEY;
 }
 
 /**
  * Returns the `sentry-trace` and `baggage` of a trace context `createTraceHandOff` created. Any other `traceparent`,
  * such as one of an upstream service, or one the proxy set on the request headers of the render itself, is not
- * continued.
+ * continued. When an entry got lost on the way, the trace is continued without the dynamic sampling context.
  */
 export function extractTraceHandOff(
   traceparent: string | string[] | undefined,
@@ -112,17 +121,32 @@ export function extractTraceHandOff(
     return undefined;
   }
 
-  const entry = tracestateValue
-    .split(',')
-    .map(member => member.trim())
-    .find(member => member.startsWith(`${TRACESTATE_KEY}=`));
-  if (!entry) {
+  const entries = new Map<string, string>();
+  for (const member of tracestateValue.split(',')) {
+    const separatorIndex = member.indexOf('=');
+    if (separatorIndex > 0) {
+      entries.set(member.slice(0, separatorIndex).trim(), member.slice(separatorIndex + 1).trim());
+    }
+  }
+
+  // The first entry holds the `chunks` and `span_id` pairs in full.
+  const header = entries.get(TRACESTATE_KEY)?.match(/^chunks:(\d);span_id:([0-9a-f]{16})(?:;|$)/);
+  if (!header || header[2] !== traceData.parentSpanId) {
     return undefined;
+  }
+
+  const chunks: string[] = [];
+  for (let index = 0; index < Number(header[1]); index++) {
+    const chunk = entries.get(getEntryKey(index));
+    if (chunk === undefined) {
+      return { 'sentry-trace': sentryTrace };
+    }
+    chunks.push(chunk);
   }
 
   const values: Record<string, string> = {};
   try {
-    for (const pair of entry.slice(TRACESTATE_KEY.length + 1).split(';')) {
+    for (const pair of chunks.join('').split(';')) {
       const separatorIndex = pair.indexOf(':');
       if (separatorIndex > 0) {
         values[decodeURIComponent(pair.slice(0, separatorIndex))] = decodeURIComponent(pair.slice(separatorIndex + 1));
@@ -132,11 +156,7 @@ export function extractTraceHandOff(
     return undefined;
   }
 
-  const { span_id: spanId, ...dsc } = values;
-  if (spanId !== traceData.parentSpanId) {
-    return undefined;
-  }
-
+  const { chunks: _chunks, span_id: _spanId, ...dsc } = values;
   const baggage = Object.keys(dsc).length
     ? dynamicSamplingContextToSentryBaggageHeader({ trace_id: traceData.traceId, ...dsc })
     : undefined;

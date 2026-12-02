@@ -211,7 +211,9 @@ describe('NextSentryPropagator', () => {
       const { span, requestHeaders } = handOff();
       expect(requestHeaders).toEqual({
         traceparent: `00-${span.spanContext().traceId}-${span.spanContext().spanId}-01`,
-        tracestate: expect.stringMatching(new RegExp(`^sentry-nextjs=span_id:${span.spanContext().spanId};`)),
+        tracestate: expect.stringMatching(
+          new RegExp(`^sentry-nextjs=chunks:\\d;span_id:${span.spanContext().spanId};`),
+        ),
       });
     });
 
