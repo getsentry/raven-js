@@ -54,7 +54,7 @@
   "homepage": "https://docs.sentry.io/platforms/javascript/session-replay/",
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.22.0",
-    "@sentry/rrweb": "2.47.0"
+    "@sentry/rrweb": "2.48.2"
   },
   "dependencies": {
     "@sentry/replay": "11.22.0",

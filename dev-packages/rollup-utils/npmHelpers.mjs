@@ -199,6 +199,12 @@ export function makeBaseNPMConfig(options = {}) {
           return false;
         }
 
+        // Let bundled dependencies use their own `sideEffects` field. Otherwise code they mark as
+        // side-effect free (e.g. postcss in rrweb, which only the replayer uses) stays in our build.
+        if (!external && /[\\/]node_modules[\\/]/.test(id)) {
+          return undefined;
+        }
+
         return true;
       },
     },
