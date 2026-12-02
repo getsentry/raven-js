@@ -106,6 +106,19 @@ test('uses a Rollup 3-compatible function transform hook for Rollup builds', () 
   expect(typeof vitePlugin.transform).toBe('object');
 });
 
+test('replaces the bundle size flags in a Rollup transform', async () => {
+  const [plugin] = sentryRollupPlugin({
+    telemetry: false,
+    bundleSizeOptimizations: { excludeDebugStatements: true },
+  }) as [Plugin & { config?: unknown }];
+
+  await expect(runTransform(plugin, 'if (__SENTRY_DEBUG__) log();', '/src/app.js')).resolves.toEqual({
+    code: 'if (false) log();',
+    map: expect.anything(),
+  });
+  expect(plugin.config).toBeUndefined();
+});
+
 describe('sentryRollupPlugin', () => {
   beforeEach(() => {
     vi.clearAllMocks();

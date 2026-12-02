@@ -21,6 +21,7 @@ import MagicString from 'magic-string';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { finalizeRolldownDebugIds, getDebugIdForChunk, hasExistingDebugID } from './debug-id-injection';
+import { createFlagReplacement } from './flag-replacement';
 import { stampDebugIds, type OutputBundle } from './debug-id-stamping';
 import { createSourceMapHandling, type OutputDestinationOptions } from './source-map-handling';
 import { createViteSourceMapHooks } from '../vite/source-map-hooks';
@@ -46,7 +47,7 @@ let viteParseAstAsyncPromise: Promise<ViteParseAstAsync | null> | undefined;
 // Rolldown sets `meta.rolldownVersion` on the plugin context.
 type PluginContext = ViteHookContext & { meta?: { rolldownVersion?: string } };
 
-const JS_MODULE_ID_FILTER = /\.[cm]?[jt]sx?(?:[?#].*)?$/;
+const JSX_MODULE_ID_FILTER = /\.[jt]sx(?:[?#].*)?$/;
 
 function getRollupMajorVersion(): string | undefined {
   try {
@@ -177,7 +178,8 @@ export function _createRollupPluginInternals(
       )
     : undefined;
 
-  const transformReplace = Object.keys(replacementValues).length > 0;
+  const flagReplacement = createFlagReplacement(buildTool, replacementValues);
+  const transformReplace = flagReplacement.inTransform;
   const shouldTransform = transformAnnotations || transformReplace;
 
   function buildStart(this: ViteHookContext | undefined, inputOptions?: BuildInputOptions): void {
@@ -329,7 +331,7 @@ export function _createRollupPluginInternals(
   const transformHook =
     buildTool === 'vite'
       ? {
-          filter: { id: JS_MODULE_ID_FILTER },
+          filter: { id: JSX_MODULE_ID_FILTER },
           handler: transform,
         }
       : transform;
@@ -342,6 +344,7 @@ export function _createRollupPluginInternals(
   const main = {
     name,
     buildStart,
+    ...flagReplacement.hooks,
     ...(shouldTransform ? { transform: transformHook } : {}),
     ...(viteSourceMapHooks
       ? { configResolved: viteSourceMapHooks.configResolved, outputOptions: viteSourceMapHooks.outputOptions }
