@@ -7,7 +7,8 @@ import {
   GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE,
   GEN_AI_TOOL_DEFINITIONS_HASH_ATTRIBUTE,
 } from '../../../../src/ai/core/gen-ai-attributes';
-import { sha256Hex } from '../../../../src/ai/core/request-hash';
+import { setGenAiRequestHashFunction } from '../../../../src/ai/core/request-hash';
+import { sha256Hex } from '../../../../src/ai/core/sha256';
 import { instrumentOpenAiClient } from '../../../../src/ai/openai';
 import { getDefaultTestClientOptions, TestClient } from '../../../mocks/client';
 
@@ -30,10 +31,12 @@ const OPENAI_FUNCTION = {
   },
 };
 
+const nodeSha256Hex = (input: string): string => createHash('sha256').update(input).digest('hex');
+
 describe('sha256Hex', () => {
   it.each([0, 1, 55, 56, 63, 64, 65, 1000])('matches node:crypto for %i bytes', length => {
     const input = 'a'.repeat(length);
-    expect(sha256Hex(input)).toBe(createHash('sha256').update(input).digest('hex'));
+    expect(sha256Hex(input)).toBe(nodeSha256Hex(input));
   });
 
   it('hashes the UTF-8 bytes of the input', () => {
@@ -42,9 +45,14 @@ describe('sha256Hex', () => {
   });
 });
 
-describe('gen_ai request hash attributes', () => {
+// The runtime SDKs set `node:crypto` where it exists and the plain-JS hash elsewhere. Both must give the same values.
+describe.each([
+  ['node:crypto', nodeSha256Hex],
+  ['plain JS', sha256Hex],
+])('gen_ai request hash attributes with %s', (_name, sha256) => {
   beforeEach(() => {
     getMainCarrier().__SENTRY__ = undefined;
+    setGenAiRequestHashFunction(sha256);
   });
 
   afterEach(() => {

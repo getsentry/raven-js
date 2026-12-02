@@ -14,4 +14,6 @@ export { createLangChainCallbackHandler, instrumentLangChainEmbeddings } from '.
 export { instrumentStateGraph, instrumentStateGraphCompile, instrumentCreateReactAgent } from './langgraph';
 export { SentryMastraExporter } from './mastra';
 export { createFlueInstrumentation } from './flue';
+export { setGenAiRequestHashFunction } from './core/request-hash';
+export { sha256Hex } from './core/sha256';
 export type { FlueOptions } from './flue';

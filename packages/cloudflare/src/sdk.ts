@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { _INTERNAL_captureOptionsSetByUser } from '@sentry/core';
+import { setGenAiRequestHashFunction } from '@sentry/server-utils/no-diagnostic-channels';
 import { initBaseSdk } from './baseSdk';
 import type { CloudflareClient, CloudflareOptions } from './client';
 import { setupOpenTelemetryTracer } from './opentelemetry/tracer';
@@ -14,6 +16,7 @@ export { getDefaultIntegrations } from './baseSdk';
  */
 export function init(userOptions: CloudflareOptions): CloudflareClient | undefined {
   const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+  setGenAiRequestHashFunction(input => createHash('sha256').update(input).digest('hex'));
 
   // Like most Node-based SDKs, Cloudflare defaults to running without a Sentry OpenTelemetry tracer
   // provider. Scope isolation is handled by the entrypoint wrappers' AsyncLocalStorage strategy.

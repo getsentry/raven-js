@@ -1,3 +1,4 @@
+import { setGenAiRequestHashFunction, sha256Hex } from '@sentry/server-utils/request-handler';
 import { initBaseSdk } from './baseSdk';
 import type { CloudflareOptions } from './client';
 import { type RequestHandlerWrapperOptions, wrapRequestHandlerWithInit } from './wrapRequestHandlerWithInit';
@@ -17,7 +18,11 @@ export function wrapRequestHandler(
   },
   handler: (...args: unknown[]) => Response | Promise<Response>,
 ): Promise<Response> {
-  return wrapRequestHandlerWithInit(wrapperOptions, handler, initBaseSdk);
+  return wrapRequestHandlerWithInit(wrapperOptions, handler, options => {
+    // Without `nodejs_compat` there is no `node:crypto`.
+    setGenAiRequestHashFunction(sha256Hex);
+    return initBaseSdk(options);
+  });
 }
 
 export { httpServerIntegration } from './integrations/httpServer';

@@ -24,6 +24,7 @@ import {
   SentryTracerProvider,
   setOpenTelemetryContextAsyncContextStrategy,
 } from '@sentry/opentelemetry';
+import { setGenAiRequestHashFunction, sha256Hex } from '@sentry/server-utils/no-diagnostic-channels';
 import { VercelEdgeClient } from './client';
 import { winterCGFetchIntegration } from './integrations/wintercg-fetch';
 import { makeEdgeTransport } from './transports';
@@ -54,6 +55,7 @@ export function init(userOptions: VercelEdgeOptions = {}): Client {
   const options = _INTERNAL_captureOptionsSetByUser(userOptions);
 
   setOpenTelemetryContextAsyncContextStrategy();
+  setGenAiRequestHashFunction(sha256Hex);
 
   const scope = getCurrentScope();
   scope.update(options.initialScope);
