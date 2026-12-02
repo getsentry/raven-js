@@ -10,7 +10,7 @@ import { GEN_AI_PROVIDER_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attribu
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
-import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
+import { addRequestAttributes, addRequestHashAttributes, extractRequestAttributes } from '../ai/openai';
 import { instrumentStream } from '../ai/openai/streaming';
 import type { OpenAiCallInfo, OpenAiOptions } from '../ai/openai/types';
 import { addResponseAttributes } from '../ai/openai/utils';
@@ -133,6 +133,9 @@ function createGenAiSpan(
     attributes: attributes as Record<string, SpanAttributeValue>,
   });
 
+  if (params) {
+    addRequestHashAttributes(span, params);
+  }
   if (recordInputs && params) {
     addRequestAttributes(span, params, operation);
   }

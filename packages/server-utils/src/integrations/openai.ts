@@ -3,7 +3,7 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
 import { defineIntegration, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
-import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
+import { addRequestAttributes, addRequestHashAttributes, extractRequestAttributes } from '../ai/openai';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { instrumentStream } from '../ai/openai/streaming';
@@ -102,6 +102,9 @@ function createGenAiSpan(data: OpenAiChannelContext, operation: string, options:
     attributes: attributes as Record<string, SpanAttributeValue>,
   });
 
+  if (params) {
+    addRequestHashAttributes(span, params);
+  }
   if (recordInputs && params) {
     addRequestAttributes(span, params, operation);
   }
