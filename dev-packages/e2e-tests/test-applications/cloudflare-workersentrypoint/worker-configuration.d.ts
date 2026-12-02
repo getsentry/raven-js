@@ -3,6 +3,7 @@
 interface __BaseEnv_Env {
   E2E_TEST_DSN: string;
   MY_DURABLE_OBJECT: DurableObjectNamespace<import('./src/index').MyDurableObject>;
+  MY_DURABLE_OBJECT_NO_RPC_PROPAGATION: DurableObjectNamespace<import('./src/index').MyDurableObject>;
 }
 declare namespace Cloudflare {
   interface GlobalProps {
