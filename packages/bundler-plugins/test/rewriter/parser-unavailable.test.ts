@@ -45,7 +45,7 @@ describe('the rewriter without `oxc-parser`', () => {
     await loadParser();
 
     const rewriter = createCallSiteRewriter([
-      { name: 'edit', include: {}, apply: ({ state }) => void state.ms.append('\n// edited') },
+      { name: 'edit', include: {}, apply: ({ state }) => state.append('\n// edited') },
     ]);
     const context = { meta: { rolldownVersion: '1.2.11' }, parse: parseAst };
     expect(rewriter.transform('const a: number = 1;', '/app/a.ts', context)).toEqual(

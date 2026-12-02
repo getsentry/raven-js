@@ -20,6 +20,7 @@ function wrapArrays(ctx: RuleContext): void {
 }
 
 const arrayRule: RewriteRule = { name: 'arrays', include: { id: /\.ts$/, contains: ['['] }, apply: wrapArrays };
+const CLIENT = { environment: { name: 'client' } };
 
 describe('createCallSiteRewriter', () => {
   it('rewrites a matching module with a source map', () => {
@@ -125,6 +126,138 @@ describe('createCallSiteRewriter', () => {
     const result = createCallSiteRewriter([arrayRule], { logger: { warn } }).transform('f([g()]);', '/app/a.ts');
     expect(result).toBeNull();
     expect(warn).toHaveBeenCalledWith('[Sentry] Could not auto-instrument array in /app/a.ts.');
+  });
+
+  it.each([
+    ['the id is excluded', { exclude: /node_modules/ }, undefined],
+    ['the source fails the pattern', { code: /<[A-Z]/ }, undefined],
+    ['the environment has another name', { environment: 'ssr' }, { environment: { name: 'client' } }],
+    ['there is no environment', { environment: 'ssr' }, undefined],
+    ['the environment fails the test', { environment: (name?: string) => name !== 'client' }, CLIENT],
+  ])('does not parse when %s', (_, include, context) => {
+    const parse = vi.fn(parseModule);
+    const rewriter = createCallSiteRewriter([{ ...arrayRule, include }], { parse });
+    expect(rewriter.transform('f([a]);', '/app/node_modules/a.ts', context)).toBeNull();
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an exclude pattern', { exclude: /node_modules/ }, undefined],
+    ['a source pattern', { code: /\[a\]/ }, undefined],
+    ['an environment name', { environment: 'client' }, CLIENT],
+    ['an environment test', { environment: (name?: string) => name === undefined }, undefined],
+  ])('runs a rule that matches on %s', (_, include, context) => {
+    const rewriter = createCallSiteRewriter([{ ...arrayRule, include }]);
+    expect(rewriter.transform('f([a]);', '/app/a.ts', context)).not.toBeNull();
+  });
+
+  it('hands each rule the plugin context', () => {
+    const apply = vi.fn();
+    createCallSiteRewriter([{ name: 'spy', include: {}, apply }]).transform('const a = 1;', '/app/a.ts', CLIENT);
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ plugin: CLIENT }));
+  });
+
+  describe('a rule that fails', () => {
+    const importRule: RewriteRule = {
+      name: 'import',
+      include: {},
+      apply: ({ state, ast }) => addImport(state, ast, "import { wrap } from 'sentry';"),
+    };
+    const failing = (fail: () => void | Promise<void>): RewriteRule => ({
+      name: 'failing',
+      include: {},
+      apply: ctx => {
+        importRule.apply(ctx);
+        ctx.state.report.skipped.push('site');
+        ctx.state.needsImport = true;
+        return fail();
+      },
+    });
+
+    it.each([
+      [
+        'throws',
+        () => {
+          throw new Error('broken');
+        },
+      ],
+      ['rejects', () => Promise.reject(new Error('broken'))],
+    ])('loses its changes when it %s, and the other rules run', async (_, fail) => {
+      const warn = vi.fn();
+      const seen: boolean[] = [];
+      const spy: RewriteRule = { name: 'spy', include: {}, apply: ({ state }) => void seen.push(state.needsImport) };
+      const rules = [arrayRule, failing(fail), spy, importRule];
+
+      const result = await createCallSiteRewriter(rules, { logger: { warn } }).transform('g();', '/app/a.ts');
+      expect(result?.code).toBe("import { wrap } from 'sentry';\ng();");
+      expect(seen).toEqual([false]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('[Sentry] Skipped the "failing" rule in /app/a.ts: broken');
+    });
+
+    it('warns on the console without a logger', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const rewriter = createCallSiteRewriter([
+        failing(() => {
+          throw new Error('broken');
+        }),
+      ]);
+
+      expect(rewriter.transform('g();', '/app/a.ts')).toBeNull();
+      expect(warn).toHaveBeenCalledWith('[Sentry] Skipped the "failing" rule in /app/a.ts: broken');
+      warn.mockRestore();
+    });
+  });
+
+  describe('rules with edits that overlap', () => {
+    const insertInArrays: RewriteRule = {
+      name: 'insert',
+      include: {},
+      apply: ({ ast, state }) =>
+        walk(ast, node => {
+          if (node.type === 'ArrayExpression') state.insert(node.start + 1, '/* first */');
+        }),
+    };
+
+    it('drops the later rule and keeps the earlier one', () => {
+      const warn = vi.fn();
+      const rewriter = createCallSiteRewriter([insertInArrays, arrayRule], { logger: { warn } });
+
+      expect(rewriter.transform('f([a]);', '/app/a.ts')).toEqual(
+        expect.objectContaining({ code: 'f([/* first */a]);' }),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        '[Sentry] Skipped the "arrays" rule in /app/a.ts: its edits overlap those of the "insert" rule.',
+      );
+    });
+
+    it('drops a rule with edits that overlap each other', () => {
+      const warn = vi.fn();
+      const both: RewriteRule = {
+        name: 'both',
+        include: {},
+        apply: ctx => (insertInArrays.apply(ctx), wrapArrays(ctx)),
+      };
+
+      expect(createCallSiteRewriter([both], { logger: { warn } }).transform('f([a]);', '/app/a.ts')).toBeNull();
+      expect(warn).toHaveBeenCalledWith('[Sentry] Skipped the "both" rule in /app/a.ts: its edits overlap each other.');
+    });
+
+    it('keeps both rules when the edits only touch', () => {
+      const around: RewriteRule = {
+        name: 'around',
+        include: {},
+        apply: ({ ast, state }) =>
+          walk(ast, node => {
+            if (node.type !== 'ArrayExpression') return;
+            state.insert(node.start, 'g(');
+            state.insert(node.end, ')');
+          }),
+      };
+      const result = createCallSiteRewriter([around, arrayRule]).transform('f([a]);', '/app/a.ts');
+
+      expect((result as { code: string }).code).toBe("import { wrap } from 'sentry';\nf(g(wrap({ a })));");
+    });
   });
 
   it('hands each rule the module', () => {

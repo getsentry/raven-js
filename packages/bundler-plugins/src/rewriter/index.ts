@@ -1,6 +1,7 @@
 export * from './ast';
 export * from './arrays';
 export * from './class-extends';
+export * from './edits';
 export * from './exports';
 export * from './imports';
 export * from './module-shape';

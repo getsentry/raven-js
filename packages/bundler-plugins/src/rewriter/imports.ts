@@ -24,5 +24,5 @@ export function addImport(state: RewriteState, ast: ProgramBody, statement: stri
   state.imports.add(statement);
 
   const position = directivesEnd(ast);
-  state.ms.appendLeft(position, position === 0 ? `${statement}\n` : `\n${statement}`);
+  state.insert(position, position === 0 ? `${statement}\n` : `\n${statement}`);
 }

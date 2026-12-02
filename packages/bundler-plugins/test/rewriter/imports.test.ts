@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { applyEdits } from '../../src/rewriter/edits';
 import { addImport, hasImport } from '../../src/rewriter/imports';
 import { loadParser, parseModule } from '../../src/rewriter/parse';
 import { createRewriteState } from '../../src/rewriter/rewriter';
@@ -14,7 +15,7 @@ function withImport(code: string): string {
   const state = createRewriteState(code);
   addImport(state, ast, IMPORT);
   addImport(state, ast, IMPORT);
-  const output = state.ms.toString();
+  const output = applyEdits(code, state.edits).toString();
   expect(() => parseModule(output, 'module.ts')).not.toThrow();
   return output;
 }

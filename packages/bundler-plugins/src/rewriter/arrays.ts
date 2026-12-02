@@ -24,7 +24,7 @@ export function wrapArrayLiteral(
   }
 
   const names = [...new Set(elements.map(element => (element as IdentifierNode).name))];
-  state.ms.overwrite(arrayNode.start, arrayNode.end, build(names));
+  state.replace(arrayNode.start, arrayNode.end, build(names));
   state.needsImport = true;
   state.report.wrapped.push(label);
   return true;
