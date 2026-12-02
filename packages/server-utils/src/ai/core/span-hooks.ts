@@ -1,6 +1,7 @@
 import { debug } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { DEBUG_BUILD } from '../../debug-build';
+import { setGenAiCallSiteAttributes } from './call-site';
 
 /** How a gen_ai call ended, as passed to {@link GenAiSpanHooks.onSpanEnd}. */
 export interface GenAiSpanResult<TResponse> {
@@ -41,13 +42,14 @@ export function runGenAiSpanStart<TCall>(
   }
 }
 
-/** Runs {@link GenAiSpanHooks.onSpanEnd}. Call it right before the span ends. */
+/** Sets the call site attributes and runs {@link GenAiSpanHooks.onSpanEnd}. Call it right before the span ends. */
 export function runGenAiSpanEnd<TCall, TResponse>(
   hooks: GenAiSpanHooks<TCall, TResponse>,
   span: Span,
   call: TCall,
   result: GenAiSpanResult<TResponse>,
 ): void {
+  setGenAiCallSiteAttributes(span);
   const onSpanEnd = hooks.onSpanEnd;
   if (onSpanEnd && span.isRecording()) {
     runGenAiSpanHook('onSpanEnd', () => onSpanEnd(span, call, result));

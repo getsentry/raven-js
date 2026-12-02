@@ -13,6 +13,7 @@ import {
   GEN_AI_REQUEST_DIMENSIONS_ATTRIBUTE,
   GEN_AI_REQUEST_ENCODING_FORMAT_ATTRIBUTE,
 } from '../core/gen-ai-attributes';
+import { captureGenAiCallSite } from '../core/call-site';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { resolveGenAiCallRecording } from '../core/utils';
 import { LANGCHAIN_ORIGIN } from './constants';
@@ -99,10 +100,11 @@ export function instrumentEmbeddingMethod(
   options: LangChainOptions = {},
 ): (...args: unknown[]) => Promise<unknown> {
   return new Proxy(originalMethod, {
-    apply(target, thisArg, args: unknown[]): Promise<unknown> {
+    apply: function instrumentedApply(target, thisArg, args: unknown[]): Promise<unknown> {
       const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: args[0] };
       return startSpan(_INTERNAL_getLangChainEmbeddingsSpanOptions(thisArg, call, options), async span => {
         runGenAiSpanStart(options, span, call);
+        captureGenAiCallSite(span, instrumentedApply);
         try {
           const response = await Reflect.apply(target, thisArg, args);
           runGenAiSpanEnd(options, span, call, { response });

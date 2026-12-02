@@ -4,6 +4,7 @@ import type { IntegrationFn, Span, SpanAttributeValue } from '@sentry/core';
 import { defineIntegration, getActiveSpan, getClient, hasSpanStreamingEnabled, startInactiveSpan } from '@sentry/core';
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
+import { captureGenAiCallSite } from '../ai/core/call-site';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { addPrivateRequestAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
 import { ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
@@ -164,6 +165,7 @@ function createGenAiSpan(
   }
 
   runGenAiSpanStart(options, span, call);
+  captureGenAiCallSite(span);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 
   if (stream === 'message-stream') {
