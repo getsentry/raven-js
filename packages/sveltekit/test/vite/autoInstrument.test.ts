@@ -12,13 +12,13 @@ const DEFAULT_CONTENT = `
 type TransformResult = { code: string; map: unknown } | null;
 
 function transform(
-  plugin: Plugin,
+  plugin: Plugin | undefined,
   id: string,
   code = DEFAULT_CONTENT,
   context: Record<string, unknown> = {},
 ): Promise<TransformResult> {
   // @ts-expect-error this exists and is callable
-  return plugin.transform.call(context, code, id);
+  return plugin.transform.handler.call(context, code, id);
 }
 
 interface Node {
@@ -76,9 +76,34 @@ describe('makeAutoInstrumentationPlugin()', () => {
       serverLoad: true,
       getKitConfig: async () => ({}),
     });
-    expect(plugin.name).toEqual('sentry-auto-instrumentation');
-    expect(plugin.enforce).toEqual('pre');
-    expect(plugin.transform).toEqual(expect.any(Function));
+    expect(plugin?.name).toEqual('sentry-auto-instrumentation');
+    expect(plugin?.enforce).toEqual('pre');
+    expect(plugin?.transform).toEqual({
+      filter: { id: [expect.any(RegExp), expect.any(RegExp)] },
+      handler: expect.any(Function),
+    });
+  });
+
+  it('returns no plugin when nothing is to be instrumented', () => {
+    expect(
+      makeAutoInstrumentationPlugin({ debug: false, load: false, serverLoad: false, getKitConfig: async () => ({}) }),
+    ).toBeUndefined();
+  });
+
+  it('only has Vite call the hook for `load` files', () => {
+    const plugin = makeAutoInstrumentationPlugin({
+      debug: false,
+      load: true,
+      serverLoad: true,
+      getKitConfig: async () => ({}),
+    });
+    const { filter } = plugin?.transform as unknown as { filter: { id: RegExp[] } };
+    const matches = (id: string): boolean => filter.id.some(pattern => pattern.test(id));
+
+    expect(['src/routes/+page.ts', 'src/routes/a/+layout.server.js', '+page.mts'].every(matches)).toBe(true);
+    expect(
+      ['src/routes/+page.svelte', 'src/routes/+server.ts', 'src/my+page.ts', 'src/+page.ts?raw'].some(matches),
+    ).toBe(false);
   });
 
   describe.each([
@@ -108,7 +133,7 @@ describe('makeAutoInstrumentationPlugin()', () => {
       const plugin = makeAutoInstrumentationPlugin({
         debug: false,
         load: false,
-        serverLoad: false,
+        serverLoad: true,
         getKitConfig: async () => ({}),
       });
       expect(await transform(plugin, path)).toEqual(null);
@@ -138,7 +163,7 @@ describe('makeAutoInstrumentationPlugin()', () => {
     it("doesn't wrap server load if `serverLoad` option is `false`", async () => {
       const plugin = makeAutoInstrumentationPlugin({
         debug: false,
-        load: false,
+        load: true,
         serverLoad: false,
         getKitConfig: async () => ({}),
       });

@@ -2,7 +2,7 @@ import {
   addImport,
   collectDeclaringStatements,
   collectManuallyWrappedLocals,
-  createCallSiteRewriter,
+  createTransformPlugin,
   exportedName,
   findNamedExports,
   type RewriteRule,
@@ -44,6 +44,9 @@ type LoadWrapper = 'wrapLoadWithSentry' | 'wrapServerLoadWithSentry';
 
 const LOAD_WRAPPERS: readonly LoadWrapper[] = ['wrapLoadWithSentry', 'wrapServerLoadWithSentry'];
 
+const UNIVERSAL_LOAD_FILE = /(?:^|[\\/])\+(page|layout)\.(js|ts|mjs|mts)$/;
+const SERVER_LOAD_FILE = /(?:^|[\\/])\+(page|layout)\.server\.(js|ts|mjs|mts)$/;
+
 /**
  * Creates a Vite plugin that automatically instruments the parts of the app
  * specified in @param options. This includes
@@ -51,12 +54,17 @@ const LOAD_WRAPPERS: readonly LoadWrapper[] = ['wrapLoadWithSentry', 'wrapServer
  * - universal `load` functions from `+page.(js|ts)` and `+layout.(js|ts)` files
  * - server-only `load` functions from `+page.server.(js|ts)` and `+layout.server.(js|ts)` files
  *
- * @returns the plugin
+ * @returns the plugin, or `undefined` when nothing is to be instrumented
  */
-export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptions): Plugin {
+export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptions): Plugin | undefined {
   const { load: wrapLoadEnabled, serverLoad: wrapServerLoadEnabled, debug, getKitConfig } = options;
 
   let isServerBuild: boolean | undefined = undefined;
+
+  // On Vite 6+ `config.build.ssr` captured in `configResolved` no longer reliably reflects the per-environment build.
+  // Prefer the environment of the current build and fall back to `isServerBuild` for older Vite versions that don't
+  // expose environments.
+  const isServerEnvironment = (name: string | undefined): boolean => (name != null ? name === 'ssr' : !!isServerBuild);
 
   // Whether we should skip server-side load instrumentation because SvelteKit's native server
   // tracing is enabled. If it is, adding our own wrapper on top would emit duplicate spans.
@@ -64,50 +72,53 @@ export function makeAutoInstrumentationPlugin(options: AutoInstrumentPluginOptio
   const shouldOnlyInstrumentClient = (): Promise<boolean> =>
     (onlyInstrumentClientPromise ??= getKitConfig().then(isNativeServerTracingEnabled));
 
-  const universalRules = wrapLoadEnabled
-    ? [loadRule(/^\+(page|layout)\.(js|ts|mjs|mts)$/, 'wrapLoadWithSentry', debug)]
-    : [];
-  const serverRules = wrapServerLoadEnabled
-    ? [loadRule(/^\+(page|layout)\.server\.(js|ts|mjs|mts)$/, 'wrapServerLoadWithSentry', debug)]
-    : [];
-  const universalRewriter = createCallSiteRewriter(universalRules);
-  const rewriter = createCallSiteRewriter([...universalRules, ...serverRules]);
+  const plugin = createTransformPlugin('vite', [
+    ...(wrapLoadEnabled
+      ? [
+          loadRule(UNIVERSAL_LOAD_FILE, 'wrapLoadWithSentry', debug, async environment => {
+            return !isServerEnvironment(environment) || !(await shouldOnlyInstrumentClient());
+          }),
+        ]
+      : []),
+    ...(wrapServerLoadEnabled
+      ? [
+          loadRule(SERVER_LOAD_FILE, 'wrapServerLoadWithSentry', debug, async () => {
+            return !(await shouldOnlyInstrumentClient());
+          }),
+        ]
+      : []),
+  ]);
 
-  return {
-    name: 'sentry-auto-instrumentation',
-    // This plugin needs to run as early as possible, before the SvelteKit plugin virtualizes all paths and ids
-    enforce: 'pre',
+  return (
+    plugin && {
+      // `enforce: 'pre'`, because the plugin needs to run before the SvelteKit plugin virtualizes all paths and ids.
+      ...(plugin as Plugin),
+      name: 'sentry-auto-instrumentation',
 
-    configResolved: config => {
-      // The SvelteKit plugins trigger additional builds within the main (SSR) build.
-      // We just need a mechanism to upload source maps only once.
-      // `config.build.ssr` is `true` for that first build and `false` in the other ones.
-      // Hence we can use it as a switch to upload source maps only once in main build.
-      isServerBuild = !!config.build.ssr;
-    },
-
-    async transform(code, id) {
-      // On Vite 6+ `config.build.ssr` captured in `configResolved` no longer reliably reflects the per-environment build.
-      // Prefer the environment of the current build (`this.environment.name === 'ssr'`) and fall back to
-      // `isServerBuild` for older Vite versions that don't expose environments.
-      const environmentName = (this as { environment?: { name?: string } }).environment?.name;
-      const isServerEnvironment = environmentName != null ? environmentName === 'ssr' : !!isServerBuild;
-
-      const onlyInstrumentClient = await shouldOnlyInstrumentClient();
-      if (isServerEnvironment && onlyInstrumentClient) {
-        return null;
-      }
-
-      return (onlyInstrumentClient ? universalRewriter : rewriter).transform(code, id, this);
-    },
-  };
+      configResolved: config => {
+        // The SvelteKit plugins trigger additional builds within the main (SSR) build.
+        // We just need a mechanism to upload source maps only once.
+        // `config.build.ssr` is `true` for that first build and `false` in the other ones.
+        // Hence we can use it as a switch to upload source maps only once in main build.
+        isServerBuild = !!config.build.ssr;
+      },
+    }
+  );
 }
 
-function loadRule(basename: RegExp, wrapper: LoadWrapper, debug: boolean): RewriteRule {
+function loadRule(
+  id: RegExp,
+  wrapper: LoadWrapper,
+  debug: boolean,
+  isEnabled: (environment: string | undefined) => Promise<boolean>,
+): RewriteRule {
   return {
     name: wrapper,
-    include: { basename, contains: ['load'] },
-    apply: ctx => {
+    include: { id, contains: ['load'] },
+    apply: async ctx => {
+      // Before the first read of `ctx.ast`, so that a module the rule leaves alone is not parsed.
+      if (!(await isEnabled(ctx.plugin?.environment?.name))) return;
+
       if (wrapLoadExport(ctx, wrapper)) {
         debug && console.log(`Wrapping ${ctx.id} with Sentry load wrapper`);
       }
