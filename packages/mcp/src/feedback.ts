@@ -80,7 +80,7 @@ export interface FeedbackToolDescriptionOptions {
   /**
    * Names the server in the description. Defaults to "this MCP server".
    */
-  serverName?: string;
+  serverName?: string | undefined;
 }
 
 /**
