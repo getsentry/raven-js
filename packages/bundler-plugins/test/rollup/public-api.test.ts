@@ -1,32 +1,18 @@
 import { _createRollupPluginInternals, sentryRollupPlugin } from '../../src/rollup';
 import type { Plugin, SourceMap } from 'rollup';
 import { runInNewContext } from 'node:vm';
-import type * as Core from '../../src/core';
-import { describe, it, expect, test, beforeEach, vi } from 'vitest';
+import { loadParser } from '../../src/rewriter';
+import { parseAst } from 'rolldown/parseAst';
+import { beforeAll, describe, it, expect, test, beforeEach, vi } from 'vitest';
 
-const { createComponentNameAnnotateHooksMock } = vi.hoisted(() => {
-  return {
-    createComponentNameAnnotateHooksMock: vi.fn(() => ({
-      transform: vi.fn(async () => ({ code: 'annotated', map: null })),
-    })),
-  };
-});
-
-vi.mock('../../src/core', async importOriginal => {
-  return {
-    ...(await importOriginal<typeof Core>()),
-    createComponentNameAnnotateHooks: createComponentNameAnnotateHooksMock,
-  };
-});
-
-async function runTransform(plugin: Plugin, code: string, id: string): Promise<unknown> {
+async function runTransform(plugin: Plugin, code: string, id: string, context: object = {}): Promise<unknown> {
   const transform = plugin.transform;
 
   if (typeof transform === 'function') {
-    return await transform.call({} as never, code, id);
+    return await transform.call(context as never, code, id);
   }
 
-  return await transform?.handler.call({} as never, code, id);
+  return await transform?.handler.call(context as never, code, id);
 }
 
 function transformPlugin(...args: Parameters<typeof _createRollupPluginInternals>): Plugin {
@@ -40,56 +26,61 @@ test('Rollup plugin should exist', () => {
 
 describe('component annotation', () => {
   const code = 'export function App() { return <div />; }';
+  const options = { release: { inject: false as const }, reactComponentAnnotation: { enabled: true } };
 
-  beforeEach(() => {
-    vi.clearAllMocks();
+  beforeAll(async () => {
+    await loadParser();
   });
 
   it.each<[string, 'rollup' | 'vite', string | undefined]>([
     ['Rollup', 'rollup', undefined],
     ['Vite 7', 'vite', '7'],
-  ])('uses the default parser for %s', async (_name, buildTool, majorVersion) => {
-    const plugin = transformPlugin(
-      { release: { inject: false }, reactComponentAnnotation: { enabled: true } },
-      buildTool,
-      majorVersion,
-    );
+  ])('annotates on %s, with identifier names in the map', async (_name, buildTool, majorVersion) => {
+    const plugin = transformPlugin(options, buildTool, majorVersion);
 
-    await expect(runTransform(plugin, code, '/src/app.jsx')).resolves.toEqual({ code: 'annotated', map: null });
-
-    expect(createComponentNameAnnotateHooksMock).toHaveBeenCalledWith([], false, {
-      getParseAstAsync: undefined,
-      logger: expect.anything(),
+    await expect(runTransform(plugin, code, '/src/app.jsx')).resolves.toEqual({
+      code: 'export function App() { return <div data-sentry-component="App" data-sentry-source-file="app.jsx" />; }',
+      map: expect.objectContaining({ sources: ['/src/app.jsx'], names: ['App', 'div'] }),
     });
   });
 
-  it("uses Vite's parser for Vite 8", async () => {
-    const plugin = transformPlugin(
-      { release: { inject: false }, reactComponentAnnotation: { enabled: true } },
-      'vite',
-      '8',
-    );
+  it("parses with Vite 8's own parser", async () => {
+    const parse = vi.fn(parseAst);
+    const plugin = transformPlugin(options, 'vite', '8');
 
-    await expect(runTransform(plugin, code, '/src/app.jsx')).resolves.toEqual({ code: 'annotated', map: null });
-
-    expect(createComponentNameAnnotateHooksMock).toHaveBeenCalledWith([], false, {
-      getParseAstAsync: expect.any(Function),
-      logger: expect.anything(),
-    });
+    await expect(
+      runTransform(plugin, code, '/src/app.jsx', { meta: { rolldownVersion: '1.2.11' }, parse }),
+    ).resolves.toEqual(expect.objectContaining({ code: expect.stringContaining('data-sentry-component="App"') }));
+    expect(parse).toHaveBeenCalledWith(code, { lang: 'jsx', preserveParens: false });
   });
 
-  it('passes the HTML injection option', async () => {
+  it('passes the ignored components and the HTML injection option', async () => {
     const plugin = transformPlugin(
-      { release: { inject: false }, reactComponentAnnotation: { enabled: true, _experimentalInjectIntoHtml: true } },
+      {
+        ...options,
+        reactComponentAnnotation: { enabled: true, ignoredComponents: ['Skip'], _experimentalInjectIntoHtml: true },
+      },
       'rollup',
     );
+    const twoComponents = `${code}\nexport function Skip() { return <div />; }`;
 
-    await runTransform(plugin, code, '/src/app.jsx');
+    await expect(runTransform(plugin, twoComponents, '/src/app.jsx')).resolves.toEqual(
+      expect.objectContaining({
+        code: 'export function App() { return <div data-sentry-component="App" />; }\nexport function Skip() { return <div />; }',
+      }),
+    );
+  });
 
-    expect(createComponentNameAnnotateHooksMock).toHaveBeenCalledWith([], true, {
-      getParseAstAsync: undefined,
-      logger: expect.anything(),
-    });
+  it('annotates and replaces flags in one module', async () => {
+    const plugin = transformPlugin({ ...options, bundleSizeOptimizations: { excludeDebugStatements: true } }, 'rollup');
+
+    await expect(
+      runTransform(plugin, 'export const App = () => <div>{__SENTRY_DEBUG__}</div>;', '/src/app.jsx'),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        code: 'export const App = () => <div data-sentry-component="App" data-sentry-source-file="app.jsx">{false}</div>;',
+      }),
+    );
   });
 });
 

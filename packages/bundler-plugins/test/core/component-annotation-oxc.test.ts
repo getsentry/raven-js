@@ -1,15 +1,19 @@
 import { parseSync, transformAsync, traverse, types as t } from '@babel/core';
 import { parse } from '@babel/parser';
 import MagicString, { type SourceMap } from 'magic-string';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import componentNameAnnotatePlugin, { experimentalComponentNameAnnotatePlugin } from '../../src/babel-plugin';
+import { componentAnnotationRule } from '../../src/core/component-annotation-oxc';
 import {
-  createOxcComponentNameAnnotateHooks,
-  getOxcParseAstAsync,
-  type ComponentAnnotationTransformResult,
-} from '../../src/core/component-annotation-oxc';
-import type { ParseAstAsync } from '../../src/core/component-annotation-oxc-ast';
+  createCallSiteRewriter,
+  loadParser,
+  type ModuleParser,
+  parseModule,
+  type ProgramBody,
+  type RewriteOutput,
+  type TransformMeta,
+} from '../../src/rewriter';
 
 type Annotation = {
   elementName: string;
@@ -18,12 +22,15 @@ type Annotation = {
 
 const SENTRY_ATTRIBUTES = new Set(['data-sentry-component', 'data-sentry-element', 'data-sentry-source-file']);
 
-async function parseAstAsync(code: string, options: { lang: 'jsx' | 'tsx' }): Promise<unknown> {
-  return parse(code, {
+const parseWithBabel: ModuleParser = (code, id) =>
+  parse(code, {
     sourceType: 'module',
-    plugins: options.lang === 'tsx' ? ['jsx', 'typescript'] : ['jsx'],
-  });
-}
+    plugins: id.endsWith('.tsx') ? ['jsx', 'typescript'] : ['jsx'],
+  }) as unknown as ProgramBody;
+
+beforeAll(async () => {
+  await loadParser();
+});
 
 function collectAnnotations(code: string, id: string): Annotation[] {
   const ast = parseSync(code, {
@@ -94,18 +101,22 @@ async function annotateWithOxc(
   code: string,
   id: string,
   ignoredComponents: string[] = [],
-  getParseAstAsync: () => Promise<ParseAstAsync | null> = async () => parseAstAsync,
+  parseAst: ModuleParser = parseWithBabel,
   injectIntoHtml = false,
-): Promise<ComponentAnnotationTransformResult> {
-  const hooks = createOxcComponentNameAnnotateHooks(ignoredComponents, getParseAstAsync, injectIntoHtml);
+  meta?: TransformMeta,
+): Promise<RewriteOutput | null> {
+  const rewriter = createCallSiteRewriter([componentAnnotationRule({ ignoredComponents, injectIntoHtml })], {
+    parse: parseAst,
+    mapNames: true,
+  });
 
-  return hooks.transform(code, id);
+  return rewriter.transform(code, id, undefined, meta);
 }
 
-describe.each<[string, () => Promise<ParseAstAsync | null>]>([
-  ['@babel/parser', async () => parseAstAsync],
-  ['oxc-parser', getOxcParseAstAsync],
-])('createOxcComponentNameAnnotateHooks with %s', (_parserName, getParseAstAsync) => {
+describe.each<[string, ModuleParser]>([
+  ['@babel/parser', parseWithBabel],
+  ['oxc-parser', parseModule],
+])('componentAnnotationRule with %s', (_parserName, getParseAstAsync) => {
   it.each([
     [
       'function declarations and nested children',
@@ -499,46 +510,50 @@ export const List = <T,>(props: Props<T>) => {
   });
 });
 
-describe('createOxcComponentNameAnnotateHooks', () => {
+describe('componentAnnotationRule', () => {
   it('uses the native magicString object from transform metadata when it is available', async () => {
     const code = `export function App() {
   return <Custom />;
 }`;
-    const id = '/src/app.jsx';
     const magicString = new MagicString(code);
-    const hooks = createOxcComponentNameAnnotateHooks([], async () => parseAstAsync);
 
-    const result = await hooks.transform(code, id, { magicString });
+    const result = await annotateWithOxc(code, '/src/app.jsx', [], parseWithBabel, false, { magicString });
 
     expect(result?.code).toBe(magicString as unknown as string);
     expect(result?.code.toString()).toContain(`data-sentry-component="App"`);
   });
 
-  it('returns null without loading a parser when the file cannot contain annotations', async () => {
-    const getParseAstAsync = vi.fn(async () => parseAstAsync);
-    const hooks = createOxcComponentNameAnnotateHooks([], getParseAstAsync);
+  it.each([
+    ['is not a JSX file', 'export const App = () => <Custom />;', '/src/app.js'],
+    ['is in node_modules', 'export const App = () => <Custom />;', '/node_modules/lib/app.jsx'],
+    ['has no JSX tag', 'const value = 1;', '/src/app.jsx'],
+  ])('returns null without a parse when the file %s', async (_reason, code, id) => {
+    const parseAst = vi.fn(parseWithBabel);
 
-    await expect(hooks.transform('const value = 1;', '/src/app.js')).resolves.toBeNull();
-    expect(getParseAstAsync).not.toHaveBeenCalled();
+    await expect(annotateWithOxc(code, id, [], parseAst)).resolves.toBeNull();
+    expect(parseAst).not.toHaveBeenCalled();
   });
 
-  it('returns null when the parser cannot be loaded', async () => {
-    const hooks = createOxcComponentNameAnnotateHooks([], async () => null);
+  it('annotates a file with a query in its id', async () => {
+    const result = await annotateWithOxc('export const App = () => <Custom />;', '/src/app.tsx?v=1', [], parseModule);
 
-    await expect(hooks.transform('export const App = () => <Custom />;', '/src/app.jsx')).resolves.toBeNull();
+    expect(result?.code).toContain('data-sentry-source-file="app.tsx"');
+    expect(result?.map).toMatchObject({ sources: ['/src/app.tsx'] });
   });
 
   it('returns null when parsing fails', async () => {
-    const hooks = createOxcComponentNameAnnotateHooks([], async () => {
+    const parseAst = (): never => {
       throw new Error('parser unavailable');
-    });
+    };
 
-    await expect(hooks.transform('export const App = () => <Custom />;', '/src/app.jsx')).resolves.toBeNull();
+    await expect(
+      annotateWithOxc('export const App = () => <Custom />;', '/src/app.jsx', [], parseAst),
+    ).resolves.toBeNull();
   });
 
   it('returns null when oxc-parser reports a syntax error', async () => {
-    const hooks = createOxcComponentNameAnnotateHooks([], getOxcParseAstAsync);
-
-    await expect(hooks.transform('export const App = () => <Custom>;', '/src/app.tsx')).resolves.toBeNull();
+    await expect(
+      annotateWithOxc('export const App = () => <Custom>;', '/src/app.tsx', [], parseModule),
+    ).resolves.toBeNull();
   });
 });

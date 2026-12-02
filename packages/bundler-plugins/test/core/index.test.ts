@@ -1,7 +1,6 @@
 import { createComponentNameAnnotateHooks, getDebugIdSnippet, isInitialChunk } from '../../src/core';
-import { getOxcParseAstAsync } from '../../src/core/component-annotation-oxc';
 import { containsOnlyImports } from '../../src/core/utils';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 describe('createComponentNameAnnotateHooks', () => {
   it.each([
@@ -14,24 +13,6 @@ describe('createComponentNameAnnotateHooks', () => {
     const result = await transform(code, id);
 
     expect(result?.map).toMatchObject({ sources: [id] });
-  });
-
-  it('uses the given parser', async () => {
-    const getParseAstAsync = vi.fn(getOxcParseAstAsync);
-    const { transform } = createComponentNameAnnotateHooks([], false, { getParseAstAsync });
-
-    const result = await transform('export const App = () => <div />;', '/src/app.jsx');
-
-    expect(getParseAstAsync).toHaveBeenCalled();
-    expect(result?.code).toContain('data-sentry-component="App"');
-  });
-
-  it('falls back to oxc-parser when the given parser is unavailable', async () => {
-    const { transform } = createComponentNameAnnotateHooks([], false, { getParseAstAsync: async () => null });
-
-    const result = await transform('export const App = () => <div />;', '/src/app.jsx');
-
-    expect(result?.code).toContain('data-sentry-component="App"');
   });
 
   it('leaves files with syntax errors unchanged', async () => {

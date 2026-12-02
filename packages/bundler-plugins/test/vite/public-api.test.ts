@@ -62,7 +62,7 @@ describe('sentryVitePlugin', () => {
       reactComponentAnnotation: { enabled: true },
       bundleSizeOptimizations: { excludeDebugStatements: true },
     }) as Array<Plugin & { enforce?: string }>;
-    const { filter } = plugins[1]?.transform as { filter: { id: RegExp } };
+    const { filter } = plugins[1]?.transform as { filter: { id: RegExp[] } };
 
     expect(plugins.map(plugin => [plugin.name, plugin.enforce])).toEqual([
       ['sentry-vite-plugin', 'pre'],
@@ -71,10 +71,12 @@ describe('sentryVitePlugin', () => {
     ]);
     expect(plugins[0]?.transform).toBeUndefined();
 
-    expect(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1'].every(id => filter.id.test(id))).toBe(true);
+    expect(
+      ['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1'].every(id => filter.id.some(pattern => pattern.test(id))),
+    ).toBe(true);
     expect(
       ['/src/app.js', '/src/app.ts', '/node_modules/@sentry/core/build/esm/debug-build.js'].some(id =>
-        filter.id.test(id),
+        filter.id.some(pattern => pattern.test(id)),
       ),
     ).toBe(false);
   });

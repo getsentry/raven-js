@@ -9,13 +9,12 @@ import {
   getDebugIdSnippet,
   createDebugIdUploadFunction,
   globFiles,
-  createComponentNameAnnotateHooks,
   CodeInjection,
   getCodeInjectionPosition,
   getSourceMapFeatures,
 } from '../core';
-import type { ComponentAnnotationTransformMeta } from '../core/component-annotation-oxc';
-import { createCallSiteRewriter, type PluginContextLike, type TransformMeta } from '../rewriter';
+import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { createTransformPlugin } from '../rewriter';
 import type { SourceMap } from 'magic-string';
 import MagicString from 'magic-string';
 import * as path from 'node:path';
@@ -31,23 +30,8 @@ import {
   type ViteHookContext,
 } from '../vite/release-html-injection';
 
-// The subset of Rollup's `TransformResult` that this plugin's `transform`
-// hook actually returns. Defined locally instead of imported from `rollup`
-// because `rollup` is an optional dependency.
-type TransformResult = { code: string; map?: SourceMap | string | { mappings: string } | null } | null | undefined;
-
-type ViteModule = {
-  parseAstAsync?: (code: string, options: { lang: 'jsx' | 'tsx' }) => Promise<unknown>;
-};
-
-type ViteParseAstAsync = NonNullable<ViteModule['parseAstAsync']>;
-
-let viteParseAstAsyncPromise: Promise<ViteParseAstAsync | null> | undefined;
-
 // Rolldown sets `meta.rolldownVersion` on the plugin context.
 type PluginContext = ViteHookContext & { meta?: { rolldownVersion?: string } };
-
-const JSX_MODULE_ID_FILTER = /\.[jt]sx(?:[?#].*)?$/;
 
 function getRollupMajorVersion(): string | undefined {
   try {
@@ -61,32 +45,6 @@ function getRollupMajorVersion(): string | undefined {
   }
 
   return undefined;
-}
-
-function getViteParseAstAsync(): Promise<ViteParseAstAsync | null> {
-  if (!viteParseAstAsyncPromise) {
-    viteParseAstAsyncPromise = Promise.resolve()
-      .then(async () => {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore - Vite is an optional runtime peer for this package
-        const viteModule = createRequire(import.meta.url)('vite') as ViteModule;
-
-        if (typeof viteModule.parseAstAsync !== 'function') {
-          return null;
-        }
-
-        try {
-          await viteModule.parseAstAsync('const x = <div />;', { lang: 'tsx' });
-        } catch {
-          return null;
-        }
-
-        return viteModule.parseAstAsync;
-      })
-      .catch(() => null);
-  }
-
-  return viteParseAstAsyncPromise;
 }
 
 /**
@@ -168,21 +126,23 @@ export function _createRollupPluginInternals(
     );
   }
 
-  const transformAnnotations = options.reactComponentAnnotation?.enabled
-    ? createComponentNameAnnotateHooks(
-        options.reactComponentAnnotation?.ignoredComponents || [],
-        !!options.reactComponentAnnotation?._experimentalInjectIntoHtml,
-        {
-          // Vite 8 already loads an oxc-based parser, so reuse it.
-          getParseAstAsync: buildTool === 'vite' && buildToolMajorVersion === '8' ? getViteParseAstAsync : undefined,
-          logger,
-        },
-      )
-    : undefined;
-
   const flagReplacement = createFlagReplacement(buildTool, replacementValues);
-  const rewriter =
-    flagReplacement.rules.length > 0 ? createCallSiteRewriter(flagReplacement.rules, { logger }) : undefined;
+  const annotation = options.reactComponentAnnotation;
+  const transformPlugin = createTransformPlugin(
+    buildTool,
+    [
+      ...(annotation?.enabled
+        ? [
+            componentAnnotationRule({
+              ignoredComponents: annotation.ignoredComponents,
+              injectIntoHtml: annotation._experimentalInjectIntoHtml,
+            }),
+          ]
+        : []),
+      ...flagReplacement.rules,
+    ],
+    { logger, mapNames: !!annotation?.enabled },
+  );
 
   function buildStart(this: ViteHookContext | undefined, inputOptions?: BuildInputOptions): void {
     releaseHtmlInjection?.buildStart(this, inputOptions);
@@ -190,24 +150,6 @@ export function _createRollupPluginInternals(
     void sentryBuildPluginManager.telemetry.emitBundlerPluginExecutionSignal().catch(() => {
       // Telemetry failures are acceptable
     });
-  }
-
-  async function transform(
-    this: PluginContextLike | undefined,
-    code: string,
-    id: string,
-    meta?: ComponentAnnotationTransformMeta & TransformMeta,
-  ): Promise<TransformResult> {
-    // Component annotations are only in user code and boolean flag replacements are
-    // only in Sentry code. If we successfully add annotations, we can return early.
-    if (transformAnnotations) {
-      const result = await transformAnnotations.transform(code, id, meta);
-      if (result) {
-        return result;
-      }
-    }
-
-    return rewriter?.transform(code, id, this ?? undefined, meta) ?? null;
   }
 
   function renderChunk(
@@ -327,14 +269,6 @@ export function _createRollupPluginInternals(
   }
 
   const name = `sentry-${buildTool}-plugin`;
-  const transformPlugin =
-    transformAnnotations || rewriter
-      ? {
-          name: `sentry-${buildTool}-transform`,
-          transform: buildTool === 'vite' ? { filter: { id: JSX_MODULE_ID_FILTER }, handler: transform } : transform,
-        }
-      : undefined;
-
   // Vite warns about `rollupOptions.output.sourcemap`, so the Vite plugin
   // decides in a `config` hook instead.
   const viteSourceMapHooks =
