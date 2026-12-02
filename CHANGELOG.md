@@ -4,6 +4,28 @@
 
 - "You miss 100 percent of the chances you don't take. — Wayne Gretzky" — Michael Scott
 
+## 11.23.0
+
+- feat(server-utils): Support @mistralai/mistralai v4 ([#27020](https://github.com/getsentry/sentry-javascript/pull/27020))
+- fix(cloudflare): Keep Durable Object instance as `this` on non-RPC stubs ([#27057](https://github.com/getsentry/sentry-javascript/pull/27057))
+- fix(core): Reparent spans started under an ignored child span ([#26801](https://github.com/getsentry/sentry-javascript/pull/26801))
+- fix(deps): Bump `@sentry/node-cpu-profiler` to 2.4.6 ([#27051](https://github.com/getsentry/sentry-javascript/pull/27051))
+- fix(server-utils): Record time to first chunk on the first output chunk ([#27052](https://github.com/getsentry/sentry-javascript/pull/27052))
+- fix(sveltekit): Bundle OpenTelemetry API re-export when SSR allows no externals ([#27054](https://github.com/getsentry/sentry-javascript/pull/27054))
+
+<details>
+  <summary><strong>Internal Changes</strong></summary>
+
+- chore(deps): Bump rrweb to 2.48.2 ([#27062](https://github.com/getsentry/sentry-javascript/pull/27062))
+- fix(deps): Bump rolldown to 1.3.4 ([#26988](https://github.com/getsentry/sentry-javascript/pull/26988))
+- fix(deps): Bump tar to 7.5.24 ([#27060](https://github.com/getsentry/sentry-javascript/pull/27060))
+- test(cloudflare): Add Bun E2E test for Durable Object private fields behind withSentry ([#27058](https://github.com/getsentry/sentry-javascript/pull/27058))
+- test(nuxt): Follow the 4x nightly tag in Nuxt 4 canaries ([#27049](https://github.com/getsentry/sentry-javascript/pull/27049))
+- test(nuxt): Follow the 5x nightly tag in the Nuxt 5 canary script ([#27050](https://github.com/getsentry/sentry-javascript/pull/27050))
+- test(sveltekit): Run Cloudflare Workers e2e app on adapter-cloudflare 9 ([#27055](https://github.com/getsentry/sentry-javascript/pull/27055))
+
+</details>
+
 ## 11.22.0
 
 ### Important Changes
