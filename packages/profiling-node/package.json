@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "@sentry/conventions": "^0.37.0",
-    "@sentry/node-cpu-profiler": "^2.4.4",
+    "@sentry/node-cpu-profiler": "^2.4.6",
     "@sentry/core": "11.21.0",
     "@sentry/node": "11.21.0"
   },
