@@ -75,10 +75,31 @@ export const MyDurableObject = Sentry.instrumentDurableObjectWithSentry(
   MyDurableObjectBase,
 );
 
+export class Greeter extends WorkerEntrypoint {
+  fetch(): Response {
+    return new Response('hello from Greeter');
+  }
+}
+
+export class Receiver extends WorkerEntrypoint {
+  async call(fetcher: Fetcher): Promise<string> {
+    return (await fetcher.fetch('http://greeter/')).text();
+  }
+}
+
+interface CtxExports {
+  Greeter(options: { props: object }): Fetcher;
+  Receiver: { call(fetcher: Fetcher): Promise<string> };
+}
+
 class MyWorker extends WorkerEntrypoint {
   async fetch(request: Request) {
     const url = new URL(request.url);
     switch (url.pathname) {
+      case '/ctx-exports-stub-over-rpc': {
+        const exports = (this.ctx as unknown as { exports: CtxExports }).exports;
+        return new Response(await exports.Receiver.call(exports.Greeter({ props: {} })));
+      }
       case '/rpc/throwException':
         {
           const id = this.env.MY_DURABLE_OBJECT.idFromName('foo');
