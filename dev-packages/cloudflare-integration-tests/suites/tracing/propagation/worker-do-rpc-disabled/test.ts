@@ -25,3 +25,17 @@ it('does not trace an RPC method call when rpcTracePropagationBindings is empty'
 
   await runner.completed();
 });
+
+// Regression test: workerd rejects a Proxy around a Durable Object stub as an RPC argument.
+it('passes a Durable Object stub as an RPC argument', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .expect(envelope => {
+      const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
+      expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/rpc/pass-stub' });
+    })
+    .start(signal);
+
+  expect(await runner.makeRequest<string>('get', '/rpc/pass-stub')).toBe('Hello, stub!');
+
+  await runner.completed();
+});
