@@ -375,6 +375,14 @@ describe('makeAddSentryVitePlugin()', () => {
     );
   });
 
+  it("leaves out the bundler plugin's transform plugin, because the SDK adds its own", () => {
+    sentryVitePluginSpy.mockReturnValueOnce([mockedSentryVitePlugin, { name: 'sentry-vite-transform' }] as never);
+
+    const plugins = makeAddSentryVitePlugin({ reactComponentAnnotation: { enabled: true } });
+
+    expect(plugins.map(plugin => plugin.name)).toEqual(['sentry-vite-debug-id-upload-plugin']);
+  });
+
   it('passes undefined reactComponentAnnotation values when not configured', () => {
     makeAddSentryVitePlugin({});
 
