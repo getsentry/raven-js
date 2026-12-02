@@ -1,6 +1,6 @@
 {
   "name": "@sentry/browser-utils",
-  "version": "11.22.0",
+  "version": "11.23.0",
   "description": "Browser Utilities for all Sentry JavaScript SDKs",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/browser-utils",
@@ -33,12 +33,12 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/core": "11.22.0",
+    "@sentry/core": "11.23.0",
     "@sentry/conventions": "^0.37.0",
     "web-vitals": "^6.2.3"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.22.0"
+    "@sentry-internal/rollup-utils": "11.23.0"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

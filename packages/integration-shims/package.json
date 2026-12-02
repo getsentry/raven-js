@@ -1,6 +1,6 @@
 {
   "name": "@sentry-internal/integration-shims",
-  "version": "11.22.0",
+  "version": "11.23.0",
   "description": "Shims for integrations in Sentry SDK.",
   "main": "build/cjs/index.js",
   "module": "build/esm/index.js",
@@ -45,10 +45,10 @@
     "url": "https://github.com/getsentry/sentry-javascript/issues"
   },
   "dependencies": {
-    "@sentry/core": "11.22.0"
+    "@sentry/core": "11.23.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.22.0"
+    "@sentry-internal/rollup-utils": "11.23.0"
   },
   "engines": {
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
