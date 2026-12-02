@@ -10,6 +10,10 @@ class MyDurableObjectBase extends DurableObject<Env> {
   async sayHello(name: string): Promise<string> {
     return `Hello, ${name}!`;
   }
+
+  async greetThrough(other: DurableObjectStub<MyDurableObjectBase>): Promise<string> {
+    return other.sayHello('stub');
+  }
 }
 
 export const MyDurableObject = Sentry.instrumentDurableObjectWithSentry(
@@ -30,6 +34,10 @@ export default Sentry.withSentry(
       const url = new URL(request.url);
       const id = env.MY_DURABLE_OBJECT.idFromName('test');
       const stub = env.MY_DURABLE_OBJECT.get(id);
+
+      if (url.pathname === '/rpc/pass-stub') {
+        return new Response(await stub.greetThrough(env.MY_DURABLE_OBJECT.getByName('other')));
+      }
 
       if (url.pathname === '/rpc/hello') {
         return new Response(await stub.sayHello('World'));
