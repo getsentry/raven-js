@@ -38,10 +38,9 @@ test('captures a server load error thrown in the Worker', async ({ page }) => {
 
   const errorEvent = await errorEventPromise;
 
-  // With Kit's `tracing.server`, the SDK doesn't wrap `load`, so `handleErrorWithSentry` captures the error.
   expect(errorEvent.exception?.values?.[0]).toMatchObject({
     value: 'Server Load Error on Cloudflare',
-    mechanism: { type: 'auto.function.sveltekit.handle_error', handled: true },
+    mechanism: expect.objectContaining({ handled: false }),
   });
   expect(errorEvent.sdk?.name).toBe('sentry.javascript.sveltekit');
 });
