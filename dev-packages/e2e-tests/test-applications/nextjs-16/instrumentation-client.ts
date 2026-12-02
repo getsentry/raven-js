@@ -12,7 +12,6 @@ Sentry.init({
   tracesSampleRate: 1.0,
   _flushInterval: 100,
   integrations: [
-    Sentry.experimentalReportSdkConfigIntegration(),
     Sentry.thirdPartyErrorFilterIntegration({
       filterKeys: ['nextjs-16-e2e'],
       behaviour:
