@@ -12,6 +12,16 @@ function parseJS(code: string) {
   return parseModule(code, 'module.js') as unknown as { body: any[] };
 }
 
+function callTransform(
+  plugin: ReturnType<typeof sentryCloudflareAutoInstrumentPlugin>,
+  context: object,
+  code: string,
+  id: string,
+): any {
+  const { handler } = plugin.transform as { handler: (this: object, code: string, id: string) => unknown };
+  return handler.call(context, code, id);
+}
+
 beforeAll(async () => {
   await loadParser();
 });
@@ -48,10 +58,31 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
 
     // Bind a mock `this.parse` that delegates to oxc.
     const boundTransform = (code: string, id: string) =>
-      plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, id);
+      callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
 
     return { transform: boundTransform, entryPath, plugin };
   }
+
+  it('runs after the other plugins, under its own name', () => {
+    expect(sentryCloudflareAutoInstrumentPlugin()).toMatchObject({
+      name: 'sentry-cloudflare-auto-instrument',
+      enforce: 'post',
+      transform: { handler: expect.any(Function) },
+    });
+  });
+
+  it('only parses the entry', async () => {
+    const { plugin, entryPath } = createPlugin('main = "src/index.ts"');
+    const parse = vi.fn((code: string) => parseJS(code));
+    const context = { meta: { rolldownVersion: '1.0.0' }, parse };
+    const code = 'export default { fetch() { return new Response("ok"); } };';
+
+    await callTransform(plugin, context, code, '/some/other/file.ts');
+    expect(parse).not.toHaveBeenCalled();
+
+    await callTransform(plugin, context, code, entryPath);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
 
   it('transforms the entry file', async () => {
     const { transform: tx, entryPath } = createPlugin('main = "src/index.ts"');
@@ -71,7 +102,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       .mockResolvedValue({ id: join(dir, 'node_modules/@sentry/nextjs/build/esm/cloudflare/index.js') });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), resolve },
       code,
       join(dir, 'src/index.ts'),
@@ -95,7 +127,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       .mockResolvedValue({ id: join(dir, 'node_modules/@sentry/nextjs/build/esm/cloudflare/index.js') });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), resolve },
       code,
       join(dir, 'src/index.ts'),
@@ -116,7 +149,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const resolve = vi.fn().mockResolvedValue(null);
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), resolve },
       code,
       join(dir, 'src/index.ts'),
@@ -141,7 +175,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       );
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), resolve },
       code,
       join(dir, 'src/index.ts'),
@@ -163,14 +198,14 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       'export default withSentry((env) => ({}), { fetch() {} });',
     ].join('\n');
     // No DO classes configured and nothing to wrap → no transform result.
-    expect(await tx(code, entryPath)).toBeUndefined();
+    expect(await tx(code, entryPath)).toBeNull();
   });
 
   it('skips non-entry files', async () => {
     const { transform: tx } = createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    expect(await tx(code, '/some/other/file.ts')).toBeUndefined();
+    expect(await tx(code, '/some/other/file.ts')).toBeNull();
   });
 
   it('tolerates query params in module IDs', async () => {
@@ -195,7 +230,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const cssPath = entryPath.replace(/\.ts$/, '.css');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    expect(await tx(code, cssPath)).toBeUndefined();
+    expect(await tx(code, cssPath)).toBeNull();
   });
 
   it('matches Windows-style module IDs against the entry path', async () => {
@@ -210,12 +245,13 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const { entryPath, plugin } = createPlugin('main = "src/index.ts"');
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), environment: { name: 'client' } },
       code,
       entryPath,
     );
-    expect(result).toBeUndefined();
+    expect(result).toBeNull();
   });
 
   it('wraps a configured workflow class in the entry', async () => {
@@ -233,7 +269,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     plugin.configResolved({ root: dir });
 
     const code = ['class WorkflowEntrypoint {}', 'export class MyWorkflow extends WorkflowEntrypoint {}'].join('\n');
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result).toBeDefined();
     expect(result.code).toContain('__SENTRY__.instrumentWorkflowWithSentry(');
@@ -279,7 +315,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     // Base class is imported, so structural detection can't see it — the config
     // self-binding supplies the name instead.
     const code = ["import { BaseEntry } from './base';", 'export class AdminEntry extends BaseEntry {}'].join('\n');
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result).toBeDefined();
     expect(result.code).toContain('const __SENTRY_WRAPPED_AdminEntry__ = __SENTRY__.withSentry(');
@@ -308,7 +344,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       "import { BaseEntrypoint } from './base';",
       'export class BindingEntrypoint extends BaseEntrypoint {}',
     ].join('\n');
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result).toBeDefined();
     expect(result.code).toContain('const __SENTRY_WRAPPED_BindingEntrypoint__ = __SENTRY__.withSentry(');
@@ -328,7 +364,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     // Base class imported (structural blind), and the only service binding is
     // outward (names `worker-x`'s export), so there is nothing to wrap here.
     const code = ["import { BaseEntry } from './base';", 'export class RemoteEntry extends BaseEntry {}'].join('\n');
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result.code).toBe(`globalThis.__SENTRY_CLOUDFLARE_WORKER__ = {"name":"worker-self"};\n${code}`);
   });
@@ -341,7 +377,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result.code).toMatch(
       /^globalThis\.__SENTRY_CLOUDFLARE_WORKER__ = \{"name":"my-worker","compatibilityDate":"2025-06-17"\};\n/,
@@ -360,7 +396,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       "import * as Sentry from '@sentry/cloudflare';",
       'export default Sentry.withSentry(() => ({}), { fetch() { return new Response("ok"); } });',
     ].join('\n');
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'index.ts'));
 
     expect(result.code).toBe(
       `globalThis.__SENTRY_CLOUDFLARE_WORKER__ = {"name":"my-worker","compatibilityDate":"2025-06-17"};\n${code}`,
@@ -393,7 +429,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
         resolve: async (source: string) => ({ id: join(dir, `${source.replace(/^\.\//, '')}.ts`) }),
       };
 
-      return (code: string) => plugin.transform.call(ctx, code, join(dir, 'index.ts'));
+      return (code: string) => callTransform(plugin, ctx, code, join(dir, 'index.ts'));
     }
 
     it('wraps an Agent declared in the entry with instrumentAgentWithSentry', async () => {
@@ -510,7 +546,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
         'export const MyAgent = Sentry.instrumentAgentWithSentry((env) => ({}), MyAgentBase);',
       ].join('\n');
 
-      await plugin.transform.call(
+      await callTransform(
+        plugin,
         { parse: (c: string) => parseJS(c), warn: (msg: string) => warnings.push(msg) },
         code,
         join(dir, 'index.ts'),
@@ -536,7 +573,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const warnings: string[] = [];
     // A star re-export names nothing, so there is no specifier to re-point at a wrapper.
     const code = "export * from './do';";
-    await plugin.transform.call(
+    await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), warn: (msg: string) => warnings.push(msg) },
       code,
       join(dir, 'index.ts'),
@@ -564,7 +602,8 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       `export { VinextCachedResponse, VinextUncachedResponse } from ${adapter};`,
     ].join('\n');
 
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c), resolve },
       code,
       '\0virtual:cloudflare/worker-entry',
@@ -598,13 +637,14 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       'export * from "virtual:cloudflare/user-entry";',
       'export default mod.default ?? {};',
     ].join('\n');
-    const result = await plugin.transform.call(
+    const result = await callTransform(
+      plugin,
       { parse: (c: string) => parseJS(c) },
       code,
       '\0virtual:cloudflare/worker-entry',
     );
 
-    expect(result).toBeUndefined();
+    expect(result).toBeNull();
   });
 
   it('does not warn for a shim that re-exports everything from a query variant of the entry', async () => {
@@ -625,12 +665,14 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const warnings: string[] = [];
     const ctx = { parse: (c: string) => parseJS(c), warn: (msg: string) => warnings.push(msg) };
 
-    const originalResult = await plugin.transform.call(
+    const originalResult = await callTransform(
+      plugin,
       ctx,
       'export class MyDO {}\nexport default { fetch() {} };',
       `${entry}?sentry-tunnel-original`,
     );
-    const shimResult = await plugin.transform.call(
+    const shimResult = await callTransform(
+      plugin,
       ctx,
       `export * from ${original};\nexport { default } from ${original};`,
       entry,
@@ -650,12 +692,14 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const original = JSON.stringify(`${entry}?sentry-tunnel-original`);
     const ctx = { parse: (c: string) => parseJS(c) };
 
-    const originalResult = await plugin.transform.call(
+    const originalResult = await callTransform(
+      plugin,
       ctx,
       'export default { fetch() {} };',
       `${entry}?sentry-tunnel-original`,
     );
-    const shimResult = await plugin.transform.call(
+    const shimResult = await callTransform(
+      plugin,
       ctx,
       [
         `import serverEntry from ${original};`,
@@ -678,7 +722,7 @@ describe('wranglerConfigPath option', () => {
     plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const result = await plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, join(dir, 'src/agent.ts'));
+    const result = await callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, join(dir, 'src/agent.ts'));
 
     expect(result).toBeDefined();
     expect(result.code).toBe(
@@ -700,10 +744,10 @@ describe('wranglerConfigPath option', () => {
     plugin.configResolved({ root: dir });
 
     const code = 'export default { fetch() { return new Response("ok"); } };';
-    const tx = (id: string) => plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, id);
+    const tx = (id: string) => callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
 
     // The probed default config's entry must not be treated as the worker entry…
-    expect(await tx(join(dir, 'src/default.ts'))).toBeUndefined();
+    expect(await tx(join(dir, 'src/default.ts'))).toBeNull();
     // …while the explicit config's entry is.
     expect(await tx(join(dir, 'src/agent.ts'))).toBeDefined();
   });
@@ -749,7 +793,7 @@ describe('package specifier as wrangler `main`', () => {
     idResolver.mockImplementation(async (_env: unknown, id: string) => (id === MAIN ? entryPath : undefined));
     const warn = vi.fn();
     const tx = (id: string, environment = ssr) =>
-      plugin.transform.call({ parse: (c: string) => parseJS(c), warn, environment }, code, id);
+      callTransform(plugin, { parse: (c: string) => parseJS(c), warn, environment }, code, id);
     const buildStart = (resolve = vi.fn().mockResolvedValue(null)) =>
       plugin.buildStart.call({ warn, environment: ssr, resolve });
 
@@ -784,8 +828,8 @@ describe('package specifier as wrangler `main`', () => {
   it('does not treat the specifier as a path relative to the config', async () => {
     const { tx, dir } = createPlugin();
 
-    expect(await tx(join(dir, MAIN))).toBeUndefined();
-    expect(await tx(join(dir, `${MAIN}.js`))).toBeUndefined();
+    expect(await tx(join(dir, MAIN))).toBeNull();
+    expect(await tx(join(dir, `${MAIN}.js`))).toBeNull();
   });
 
   it('imports instrument.server.* from beside the wrangler config', async () => {
@@ -803,8 +847,8 @@ describe('package specifier as wrangler `main`', () => {
     idResolver.mockResolvedValue(undefined);
 
     await buildStart();
-    expect(await tx(join(dir, 'a.js'))).toBeUndefined();
-    expect(await tx(join(dir, 'b.js'))).toBeUndefined();
+    expect(await tx(join(dir, 'a.js'))).toBeNull();
+    expect(await tx(join(dir, 'b.js'))).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       '[sentry] Could not resolve the wrangler `main` "vinext/server/fetch-handler". Auto-instrumentation disabled.',
@@ -834,7 +878,7 @@ describe('virtual module as wrangler `main`', () => {
     const resolve = vi.fn(async (source: string) => (source === MAIN ? { id: RESOLVED_ID } : null));
     const context = { parse: (c: string) => parseJS(c), warn, environment: ssr, resolve };
     const buildStart = () => plugin.buildStart.call(context);
-    const tx = (id: string) => plugin.transform.call(context, code, id);
+    const tx = (id: string) => callTransform(plugin, context, code, id);
 
     return { plugin, tx, buildStart, resolve, dir, warn };
   }
@@ -853,8 +897,8 @@ describe('virtual module as wrangler `main`', () => {
     const { tx, buildStart, dir } = createPlugin();
 
     await buildStart();
-    expect(await tx(join(dir, 'src/app.js'))).toBeUndefined();
-    expect(await tx(`${RESOLVED_ID}-impl`)).toBeUndefined();
+    expect(await tx(join(dir, 'src/app.js'))).toBeNull();
+    expect(await tx(`${RESOLVED_ID}-impl`)).toBeNull();
   });
 
   it('imports instrument.server.* by its absolute path', async () => {
@@ -902,7 +946,7 @@ describe('instrument file auto-detection', () => {
     const entryPath = join(dir, mainMatch?.[1] ?? 'index.ts');
 
     const boundTransform = (code: string, id: string) =>
-      plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, id);
+      callTransform(plugin, { parse: (c: string) => parseJS(c) }, code, id);
 
     return { transform: boundTransform, entryPath, dir };
   }

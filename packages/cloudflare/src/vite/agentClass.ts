@@ -35,7 +35,6 @@ const MAX_DEPTH = 8;
  * are therefore read straight off disk; see {@link getModuleShape}.
  */
 export interface ModuleResolver {
-  parse(code: string): ProgramBody;
   resolve?(source: string, importer: string): Promise<{ id: string } | null | undefined>;
   readFile?(id: string): string | undefined;
 }
