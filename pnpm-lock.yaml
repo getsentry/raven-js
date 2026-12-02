@@ -308,11 +308,11 @@ importers:
         specifier: 11.22.0
         version: link:../../packages/replay-canvas
       '@sentry/rrweb':
-        specifier: 2.47.0
-        version: 2.47.0
+        specifier: 2.48.2
+        version: 2.48.2
       '@sentry/rrweb-types':
-        specifier: ^2.47.0
-        version: 2.47.0
+        specifier: ^2.48.2
+        version: 2.48.2
       '@sentry/wasm':
         specifier: 11.22.0
         version: link:../../packages/wasm
@@ -2110,8 +2110,8 @@ importers:
         specifier: 11.22.0
         version: link:../../dev-packages/rollup-utils
       '@sentry/rrweb':
-        specifier: 2.47.0
-        version: 2.47.0
+        specifier: 2.48.2
+        version: 2.48.2
 
   packages/replay-internal:
     dependencies:
@@ -2132,11 +2132,11 @@ importers:
         specifier: ^0.37.0
         version: 0.37.0
       '@sentry/rrweb':
-        specifier: 2.47.0
-        version: 2.47.0
+        specifier: 2.48.2
+        version: 2.48.2
       '@sentry/rrweb-snapshot':
-        specifier: 2.47.0
-        version: 2.47.0
+        specifier: 2.48.2
+        version: 2.48.2
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -7735,17 +7735,17 @@ packages:
     resolution: {integrity: sha512-tF8eI4Z5YP6l7piLcy4BeGv6J96Y2ttssAAVFPgdzxzsT9i+S2olqGWgA9qav6+Gzs6E5pC9PAkObp2eDftabQ==}
     engines: {node: '>=18'}
 
-  '@sentry/rrdom@2.47.0':
-    resolution: {integrity: sha512-T+Cs6uTN0ZUYLq1QK+1tH+66o5bPNff0UxZaybFoBxfXZ7Vb3Pyjh3Mk2F1bFmm15CNwHQNCu+J6LV6zr/bEgg==}
+  '@sentry/rrdom@2.48.2':
+    resolution: {integrity: sha512-ncQbHx1yun7Q6fc5AAwrB7KoQXzmMyRRILpOJCSTknnYCHC7a+3Uhp269LtBoUjRseiwlWn+HWV6An2ficp2Nw==}
 
-  '@sentry/rrweb-snapshot@2.47.0':
-    resolution: {integrity: sha512-evQPMB/UyZxxLaYhu8K5n6DGBpgs2r0yZbcrqVEj5Wo2x9FgDvJSkDicsn9w5OWrBxKgxhYB1k/5z9n+CRX4Rg==}
+  '@sentry/rrweb-snapshot@2.48.2':
+    resolution: {integrity: sha512-926N6VYWhTpfm12srd9JHZp9QVUXuLNzlyiadWEvbrjQeLaNp5JzdSDTltE/gYoxXGbVieXqDk2jYBpCUvmY5Q==}
 
-  '@sentry/rrweb-types@2.47.0':
-    resolution: {integrity: sha512-iQ8oNOHQFaS8oAwzuAyaiZy8ZVUrBMXJ4fcTA6QRBH2bRbWYyspjzw3OGa/C65fNewVgUSQyrkDivyz9PWpknw==}
+  '@sentry/rrweb-types@2.48.2':
+    resolution: {integrity: sha512-TRsnlexMXzeIrNOoRiCw9VBiBwRvDcamFJeY9egGoEZ+6asYEBhXPJDZd9yOyr35Rw7+lwfJQb/+EbF0vAMf1Q==}
 
-  '@sentry/rrweb@2.47.0':
-    resolution: {integrity: sha512-6I2Z9ZbC3zhTRAkqHREN3ter7qq9NSoLiLdrjY5M1t1JrKgpMxn3dTDjMLau7SdOoG9K+fFwICdnSbbMKgnwxQ==}
+  '@sentry/rrweb@2.48.2':
+    resolution: {integrity: sha512-2LFY+QJViUGyq2REWXc3JAcxddzPdkwm/fgek+FFy8W5zJV7kiyjh9I7wXiq3v6P26OduJTWCydK5xkyeKQEjg==}
 
   '@shikijs/core@1.29.2':
     resolution: {integrity: sha512-vju0lY9r27jJfOY4Z7+Rt/nIOjzJpZ3y+nYpqtUZInVoXQ/TJZcfGnNOGnKjFdVZb8qexiCuSlZRKcGfhhTTZQ==}
@@ -25482,22 +25482,24 @@ snapshots:
       detect-libc: 2.1.2
       node-abi: 3.89.0
 
-  '@sentry/rrdom@2.47.0':
+  '@sentry/rrdom@2.48.2':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.47.0
+      '@sentry/rrweb-snapshot': 2.48.2
 
-  '@sentry/rrweb-snapshot@2.47.0': {}
-
-  '@sentry/rrweb-types@2.47.0':
+  '@sentry/rrweb-snapshot@2.48.2':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.47.0
+      postcss: 8.5.32
+
+  '@sentry/rrweb-types@2.48.2':
+    dependencies:
+      '@sentry/rrweb-snapshot': 2.48.2
       '@types/css-font-loading-module': 0.0.7
 
-  '@sentry/rrweb@2.47.0':
+  '@sentry/rrweb@2.48.2':
     dependencies:
-      '@sentry/rrdom': 2.47.0
-      '@sentry/rrweb-snapshot': 2.47.0
-      '@sentry/rrweb-types': 2.47.0
+      '@sentry/rrdom': 2.48.2
+      '@sentry/rrweb-snapshot': 2.48.2
+      '@sentry/rrweb-types': 2.48.2
       '@types/css-font-loading-module': 0.0.7
       '@xstate/fsm': 1.6.5
       base64-arraybuffer: 1.0.2
