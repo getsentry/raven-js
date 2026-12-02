@@ -107,6 +107,7 @@ const EXCLUDED_OPTIONS = new Set(['dist', 'dsn', 'environment', 'integrations', 
 function buildConfigAttributes(client: Client): Record<string, string> {
   const {
     sdk,
+    frameworks,
     optionsSetByUser = [],
     integrationsSetByUser,
     removedDefaultIntegrations,
@@ -148,6 +149,7 @@ function buildConfigAttributes(client: Client): Record<string, string> {
     version: 4,
     sdk: serialize(sdk),
     runtime: serialize(runtime),
+    frameworks: serialize(frameworks),
     // Not an init() option, so it stays out of `options`.
     ...(removedDefaultIntegrations && { removed_default_integrations: removedDefaultIntegrations }),
     options: serialize(options),

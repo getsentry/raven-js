@@ -1,0 +1,24 @@
+import { expect, test } from '@playwright/test';
+import { waitForError, waitForMetric } from '@sentry-internal/test-utils';
+import { version as nextVersion } from 'next/package.json';
+
+test.skip(!!process.env.VINEXT, 'Next.js version injection requires a Next.js build');
+
+test('reports the Next.js build version and running React version in the browser SDK config', async ({ page }) => {
+  const configReport = waitForMetric('nextjs-16', metric => metric.name === 'sdk.config');
+  const errorReport = waitForError(
+    'nextjs-16',
+    event => event.exception?.values?.some(value => value.value === 'first-party-error') ?? false,
+  );
+
+  await page.goto('/third-party-filter');
+  await page.waitForFunction(() => '__SENTRY__' in window);
+  await page.locator('#first-party-error-btn').click();
+
+  const [metric, error] = await Promise.all([configReport, errorReport]);
+  const reactVersion = error.contexts?.react?.version;
+  const payload = JSON.parse(metric.attributes['sentry.sdk_config.payload']!.value as string);
+  expect(typeof reactVersion).toBe('string');
+  expect(payload.frameworks).toEqual({ nextjs: nextVersion, react: reactVersion });
+  expect(payload.runtime).toEqual({ name: 'browser' });
+});

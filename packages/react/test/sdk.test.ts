@@ -20,4 +20,10 @@ describe('init', () => {
   it('returns client from init', () => {
     expect(init({})).not.toBeUndefined();
   });
+
+  it('preserves wrapper framework metadata when adding the React version', () => {
+    const client = init({ _metadata: { frameworks: { nextjs: '16.0.3' } } });
+
+    expect(client?.getSdkMetadata()?.frameworks).toEqual({ nextjs: '16.0.3', react: version });
+  });
 });
