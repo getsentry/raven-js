@@ -4,7 +4,6 @@ import {
   _INTERNAL_captureLog,
   addExceptionMechanism,
   captureException,
-  captureMessage,
   defineIntegration,
   isObjectLike,
   severityLevelFromString,
@@ -171,6 +170,9 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
             contexts: { pino: pinoContext },
           };
 
+          const error = captureObj[errorKey];
+          const syntheticException = error ? undefined : new Error(logMessage);
+
           withScope(scope => {
             scope.addEventProcessor(event => {
               event.logger = 'pino';
@@ -183,13 +185,15 @@ const _pinoIntegration = defineIntegration((userOptions: DeepPartial<PinoOptions
               return event;
             });
 
-            const error = captureObj[errorKey];
             if (error) {
               captureException(error, captureContext);
               return;
             }
 
-            captureMessage(logMessage, captureContext);
+            scope.captureMessage(logMessage, captureContext.level, {
+              captureContext,
+              syntheticException,
+            });
           });
         }
       }
