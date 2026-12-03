@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
-import { HTTP_ROUTE, SENTRY_ORIGIN, SENTRY_SEGMENT_NAME_SOURCE, URL_PATH } from '@sentry/conventions/attributes';
+import {
+  HTTP_ROUTE,
+  SENTRY_ORIGIN,
+  SENTRY_SEGMENT_NAME_SOURCE,
+  URL_PATH,
+  URL_PATH_PARAMETER_KEY_BASE,
+} from '@sentry/conventions/attributes';
 import { HANDLER, HTTP_SERVER, MIDDLEWARE } from '@sentry/conventions/op';
 
 const APP_NAME = 'node-nitro-3';
@@ -22,7 +28,7 @@ test('sends one `http.server` segment span per request, named after the route', 
   expect(getSpanOp(segmentSpan)).toBe(HTTP_SERVER);
   expect(segmentSpan.attributes[HTTP_ROUTE]?.value).toBe('/api/test-param/:id');
   expect(segmentSpan.attributes[SENTRY_SEGMENT_NAME_SOURCE]?.value).toBe('route');
-  expect(segmentSpan.attributes['url.path.parameter.id']?.value).toBe('123');
+  expect(segmentSpan.attributes[`${URL_PATH_PARAMETER_KEY_BASE}.id`]?.value).toBe('123');
 });
 
 test('creates h3 spans from the tracing channels the module turned on', async ({ request }) => {
