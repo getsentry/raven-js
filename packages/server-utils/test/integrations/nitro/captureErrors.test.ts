@@ -142,6 +142,18 @@ describe('nitro error capture', () => {
         expect(shouldHandleError).toHaveBeenCalledWith(error, {});
       });
 
+      it('does not capture any error when it is `false`', async () => {
+        vi.spyOn(SentryCore, 'getClient').mockReturnValue({
+          getIntegrationByName: (name: string) =>
+            name === 'Nitro' ? { name, getShouldHandleError: () => false } : undefined,
+        } as unknown as SentryCore.Client);
+
+        await captureNitroRequestError(new Error('Database unavailable'));
+
+        expect(captureExceptionSpy).not.toHaveBeenCalled();
+        expect(flushSpy).not.toHaveBeenCalled();
+      });
+
       it('still does not capture an HTTPError whose cause was already captured', async () => {
         mockShouldHandleError(() => true);
 

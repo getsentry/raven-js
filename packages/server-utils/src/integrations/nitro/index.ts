@@ -36,6 +36,9 @@ export interface NitroIntegrationOptions {
    * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
    * Errors thrown by Nitro tasks are not passed to it.
    *
+   * Set to `false` to turn off Sentry's capture of these errors; you can then capture them yourself with
+   * `Sentry.captureException`.
+   *
    * @example
    *
    * ```javascript

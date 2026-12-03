@@ -40,7 +40,7 @@ export async function captureNitroRequestError(
     getClient()?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)?.getShouldHandleError?.() ??
     defaultShouldHandleError;
 
-  if (!shouldHandleError(error, errorContext ?? {})) {
+  if (shouldHandleError === false || !shouldHandleError(error, errorContext ?? {})) {
     return;
   }
 
