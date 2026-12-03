@@ -64,12 +64,16 @@ describe('sentryVitePlugin', () => {
     }) as Array<Plugin>;
     const { filter } = plugin?.transform as { filter: { id: RegExp } };
 
-    expect(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1'].every(id => filter.id.test(id))).toBe(true);
-    expect(
-      ['/src/app.js', '/src/app.ts', '/node_modules/@sentry/core/build/esm/debug-build.js'].some(id =>
-        filter.id.test(id),
-      ),
-    ).toBe(false);
+    const ids = [
+      '/src/app.jsx',
+      '/src/app.tsx',
+      '/src/app.tsx?v=1',
+      '/src/app.js',
+      '/src/app.ts',
+      '/node_modules/@sentry/core/build/esm/debug-build.js',
+    ];
+
+    expect(ids.filter(id => filter.id.test(id))).toEqual(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1']);
   });
 
   it.each([
