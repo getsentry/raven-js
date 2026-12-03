@@ -17,7 +17,7 @@ export function readVercelCronsJson(rootDir: string): string | undefined {
     return Array.isArray(vercelJson.crons) && vercelJson.crons.length ? JSON.stringify(vercelJson.crons) : undefined;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      // eslint-disable-next-line no-console
+      // oxlint-disable-next-line sdk/no-unsandboxed-console -- build-time plugin output
       console.warn('[Sentry] Could not read the cron jobs of vercel.json. Vercel Cron Jobs are not monitored.', error);
     }
     return undefined;
