@@ -120,6 +120,67 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     expect(event.exception?.values?.[0]?.value).toBe('Upstream returned 500');
   });
 
+  it('adds the hint to errors whose message has only a getter, like an aborted fetch', async () => {
+    const server = createServer(callbackKey);
+    const error = new DOMException('This operation was aborted', 'AbortError');
+    addFeedbackTool(server);
+    server.registerTool('aborted', {}, () => {
+      throw error;
+    });
+
+    await expect(server.call('aborted')).rejects.toBe(error);
+    expect(error.message).toBe(`This operation was aborted\n\n${HINT}`);
+
+    const event = runEventProcessors({ exception: { values: [{ type: 'Error', value: error.message }] } }, error);
+    expect(event.exception?.values?.[0]?.value).toBe('This operation was aborted');
+  });
+
+  it('throws a new error with the hint when the thrown value cannot take one', async () => {
+    const server = createServer(callbackKey);
+    const frozen = Object.freeze(new Error('Upstream returned 500'));
+    addFeedbackTool(server);
+    server.registerTool('frozen', {}, () => {
+      throw frozen;
+    });
+    server.registerTool('string', {}, () => {
+      throw 'boom';
+    });
+
+    await expect(server.call('frozen')).rejects.toMatchObject({
+      message: `Upstream returned 500\n\n${HINT}`,
+      cause: frozen,
+    });
+    await expect(server.call('string')).rejects.toMatchObject({ message: `boom\n\n${HINT}`, cause: 'boom' });
+    expect(frozen.message).toBe('Upstream returned 500');
+  });
+
+  it('reads the status of thrown non-Error objects', async () => {
+    const server = createServer(callbackKey);
+    const notFound = { status: 404, message: 'Not found' };
+    addFeedbackTool(server);
+    server.registerTool('not-found', {}, () => {
+      throw notFound;
+    });
+
+    await expect(server.call('not-found')).rejects.toBe(notFound);
+  });
+
+  it('rethrows the original error when reading its message throws', async () => {
+    const server = createServer(callbackKey);
+    const error = new Error('Upstream returned 500');
+    Object.defineProperty(error, 'message', {
+      get() {
+        throw new Error('no message');
+      },
+    });
+    addFeedbackTool(server);
+    server.registerTool('broken', {}, () => {
+      throw error;
+    });
+
+    await expect(server.call('broken')).rejects.toBe(error);
+  });
+
   it('does not add the hint to the feedback tool itself', async () => {
     const server = createServer(callbackKey);
     addFeedbackTool(server);

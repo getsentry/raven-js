@@ -1,5 +1,5 @@
 import type { Event, EventHint } from '@sentry/core';
-import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
+import { fill, getGlobalScope, isError, isObjectLike } from '@sentry/core';
 import type { RegisteredFeedbackTool } from './feedback';
 import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './feedback';
 
@@ -185,18 +185,64 @@ async function callWithHint(
 
     return { ...result, content: [...result.content, { type: 'text', text: hint }] };
   } catch (error) {
-    if (error instanceof Error && shouldHint(name, error)) {
-      const message = originalMessages.get(error) ?? error.message;
-      originalMessages.set(error, message);
-      error.message = `${message}\n\n${hint}`;
+    throw addHintToError(error, name, hint, shouldHint);
+  }
+}
+
+/**
+ * Returns what a failed tool call rethrows. That is the thrown error with the hint in its message, or a new error
+ * with the hint when the thrown value can't take one (a string, a plain object, a frozen error).
+ * `wrapMcpServerWithSentry` captures the thrown value inside this wrapper, so only the client sees the new error.
+ */
+function addHintToError(thrown: unknown, name: string, hint: string, shouldHint: ErrorHintFilter): unknown {
+  try {
+    const failure = toError(thrown);
+    if (!shouldHint(name, failure)) {
+      return thrown;
     }
 
-    throw error;
+    const message = originalMessages.get(failure) ?? failure.message;
+    const hinted = `${message}\n\n${hint}`;
+    if (failure === thrown && setMessage(failure, hinted)) {
+      originalMessages.set(failure, message);
+
+      return failure;
+    }
+
+    return Object.assign(new Error(hinted), { cause: thrown });
+  } catch {
+    // A throwing `message` getter, `toString` or filter must not replace the tool's error.
+    return thrown;
+  }
+}
+
+/**
+ * Turns a thrown non-Error into an Error for the `errorHints` filter, keeping fields like `status` and `code` it reads.
+ */
+function toError(thrown: unknown): Error {
+  if (isError(thrown)) {
+    return thrown;
+  }
+
+  return Object.assign(new Error(String(thrown)), isObjectLike(thrown) ? thrown : undefined, { cause: thrown });
+}
+
+/**
+ * Sets `message` as an own property, since `DOMException` and some error subclasses only have a getter for it.
+ * Returns false when the error can't take it, e.g. when it is frozen.
+ */
+function setMessage(error: Error, message: string): boolean {
+  try {
+    Object.defineProperty(error, 'message', { value: message, writable: true, configurable: true });
+
+    return true;
+  } catch {
+    return false;
   }
 }
 
 function mentions(failure: Error | ToolErrorResult, text: string): boolean {
-  if (failure instanceof Error) {
+  if (isError(failure)) {
     return failure.message.includes(text);
   }
 
@@ -221,7 +267,7 @@ function addRestoreMessageProcessor(): void {
 
 function restoreOriginalMessage(event: Event, hint: EventHint): Event {
   const error = hint.originalException;
-  const original = error instanceof Error ? originalMessages.get(error) : undefined;
+  const original = isError(error) ? originalMessages.get(error) : undefined;
   if (original === undefined) {
     return event;
   }
