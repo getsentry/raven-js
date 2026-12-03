@@ -1,6 +1,7 @@
 import type { Context, Span, SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
 import { context, createContextKey, trace } from '@opentelemetry/api';
 import { ATTR_NEXT_SPAN_NAME, ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
+import { isTraceHandOffSpanStart, markTraceHandOffSpan } from '../common/utils/traceHandOff';
 
 const APP_RENDER_BODY_SPAN_TYPE = 'AppRender.getBodyResult';
 const PRERENDER_ROUTE_SPAN_NAME_PREFIX = 'prerender route';
@@ -53,11 +54,22 @@ function wrapTracer(tracer: Tracer): Tracer {
       if (isPrerenderSpanStart(name, options)) {
         prerenderSpans.add(span);
       }
+      if (isTraceHandOffSpanStart(options)) {
+        markTraceHandOffSpan(span, ctx ?? context.active(), options);
+      }
       return span;
     },
     startActiveSpan: (name: string, ...args: unknown[]) => {
       const startActiveSpan = tracer.startActiveSpan.bind(tracer) as (name: string, ...args: unknown[]) => unknown;
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
+      if (isTraceHandOffSpanStart(options)) {
+        const parentContext = args.length === 3 ? (args[1] as Context) : context.active();
+        const callback = args[args.length - 1] as (span: Span) => unknown;
+        args[args.length - 1] = (span: Span) => {
+          markTraceHandOffSpan(span, parentContext, options);
+          return callback(span);
+        };
+      }
       if (!isPrerenderSpanStart(name, options)) {
         return startActiveSpan(name, ...args);
       }
@@ -74,8 +86,9 @@ function wrapTracer(tracer: Tracer): Tracer {
 const markedProviders = new WeakSet<TracerProvider>();
 
 /**
- * Makes a tracer provider mark prerenders of Next.js on the OpenTelemetry context, by wrapping the
- * tracers it hands out. `NextSentryPropagator` relies on the mark. The SDK calls this for the provider it
+ * Makes a tracer provider mark prerenders of Next.js on the OpenTelemetry context, and the spans Next.js hands the
+ * trace of a proxy over to its render in, by wrapping the tracers it hands out. `NextSentryPropagator` relies on the
+ * marks. The SDK calls this for the provider it
  * registers; an app that sets up OpenTelemetry itself calls it with its own provider. Safe to call
  * repeatedly with the same provider, which the per-request `init` on Cloudflare does.
  */
