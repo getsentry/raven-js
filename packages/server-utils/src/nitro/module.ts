@@ -24,6 +24,8 @@ export type SentryNitroOptions = Pick<
 
 type NitroBundlerConfig = { plugins?: unknown };
 
+type NitroBuildConfig = { builder?: string; rollup?: NitroBundlerConfig; rolldown?: NitroBundlerConfig };
+
 /**
  * The parts of a Nitro instance that the module reads or changes. Nitro is not a dependency of this package, so
  * this stands in for `nitro/types`' `Nitro`, which must stay assignable to it.
@@ -37,12 +39,11 @@ export interface NitroLike {
     tracingChannel?: unknown;
     virtual: Record<string, string | (() => string | Promise<string>)>;
   };
+  meta?: { version?: string };
   logger: { warn: (message: string) => void };
   hooks: {
-    hook: (
-      name: 'build:config',
-      callback: (nitro: unknown, config: { rollup?: NitroBundlerConfig; rolldown?: NitroBundlerConfig }) => void,
-    ) => unknown;
+    hook(name: 'build:config', callback: (nitro: unknown, config: NitroBuildConfig) => void): unknown;
+    hook(name: 'rollup:before', callback: (nitro: unknown, config: NitroBundlerConfig) => void): unknown;
   };
 }
 
@@ -209,25 +210,39 @@ function isNitroPlugin(nitro: NitroLike, file: string): boolean {
 /**
  * Adds the orchestrion code transform to Nitro's Rollup or Rolldown build, so instrumented dependencies publish
  * `diagnostics_channel` events from the bundle.
+ *
+ * Nitro 3 betas have no `build:config` hook and pass the bundler config to `rollup:before`. The release candidates
+ * still call `rollup:before`, but warn that it is deprecated, so it is only used on the betas.
  */
 function addOrchestrionTransform(nitro: NitroLike): void {
+  if (/-(alpha|beta)\b/.test(nitro.meta?.version ?? '')) {
+    nitro.hooks.hook('rollup:before', (_nitro, bundlerConfig) => addOrchestrionPlugin(nitro, bundlerConfig));
+    return;
+  }
+
   nitro.hooks.hook('build:config', (_nitro, buildConfig) => {
     const bundlerConfig = buildConfig.rolldown ?? buildConfig.rollup;
     if (!bundlerConfig) {
-      return;
-    }
-
-    const plugins = flattenPlugins(bundlerConfig.plugins);
-    if (plugins.some(isOrchestrionPlugin)) {
-      // A file transformed twice fails the build.
       nitro.logger.warn(
-        "[Sentry] Nitro's bundler config already has Sentry's code transform, for example from `sentryRollupPlugin` in `rollupConfig.plugins`. The `sentryNitro()` module does not add it again. Using `sentryNitro()` together with `sentryRollupPlugin` is not supported.",
+        `[Sentry] Sentry's code transform supports only the \`rollup\` and \`rolldown\` builders, so with the \`${buildConfig.builder ?? 'unknown'}\` builder, the dependencies bundled into the server are not instrumented.`,
       );
       return;
     }
-
-    bundlerConfig.plugins = [...plugins, sentryOrchestrionPlugin()];
+    addOrchestrionPlugin(nitro, bundlerConfig);
   });
+}
+
+function addOrchestrionPlugin(nitro: NitroLike, bundlerConfig: NitroBundlerConfig): void {
+  const plugins = flattenPlugins(bundlerConfig.plugins);
+  if (plugins.some(isOrchestrionPlugin)) {
+    // A file transformed twice fails the build.
+    nitro.logger.warn(
+      "[Sentry] Nitro's bundler config already has Sentry's code transform, for example from `sentryRollupPlugin` in `rollupConfig.plugins`. The `sentryNitro()` module does not add it again. Using `sentryNitro()` together with `sentryRollupPlugin` is not supported.",
+    );
+    return;
+  }
+
+  bundlerConfig.plugins = [...plugins, sentryOrchestrionPlugin()];
 }
 
 function flattenPlugins(plugins: unknown): unknown[] {

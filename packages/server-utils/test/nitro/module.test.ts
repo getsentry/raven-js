@@ -9,25 +9,31 @@ const USER_PLUGIN = '/app/server/plugins/user.ts';
 const RUNTIME_PLUGIN_ID = '#sentry/nitro-plugin';
 const RUNTIME_PLUGIN_FILE = resolve(__dirname, '../../src/integrations/nitro/runtimePlugin.js');
 
-type BuildConfig = Parameters<Parameters<NitroLike['hooks']['hook']>[1]>[1];
+type BundlerConfig = { plugins?: unknown };
+type BuildConfig = { builder?: string; rollup?: BundlerConfig; rolldown?: BundlerConfig };
+type HookName = 'build:config' | 'rollup:before';
 
 let rootDir: string;
 
-function createNitro(options: Partial<NitroLike['options']> = {}) {
-  const buildConfigHooks: Array<(nitro: unknown, config: BuildConfig) => void> = [];
+function createNitro(options: Partial<NitroLike['options']> = {}, version = '3.0.261103-rc') {
+  const hooks: Array<{ name: HookName; callback: (nitro: unknown, config: never) => void }> = [];
+  const callHook = (name: HookName, config: BuildConfig | BundlerConfig) =>
+    hooks.filter(hook => hook.name === name).forEach(hook => hook.callback(nitro, config as never));
   const nitro = {
     options: { rootDir, modules: [], plugins: [USER_PLUGIN], scanDirs: [], virtual: {}, ...options },
+    meta: { version },
     logger: { warn: vi.fn() },
     hooks: {
-      hook: vi.fn((_name: 'build:config', callback: (nitro: unknown, config: BuildConfig) => void) => {
-        buildConfigHooks.push(callback);
+      hook: vi.fn((name: HookName, callback: (nitro: unknown, config: never) => void) => {
+        hooks.push({ name, callback });
       }),
     },
   } satisfies NitroLike;
 
   return {
     nitro,
-    callBuildConfig: (config: BuildConfig) => buildConfigHooks.forEach(callback => callback(nitro, config)),
+    callBuildConfig: (config: BuildConfig) => callHook('build:config', config),
+    callRollupBefore: (config: BundlerConfig) => callHook('rollup:before', config),
     renderRuntimePlugin: () => (nitro.options.virtual as Record<string, () => string>)[RUNTIME_PLUGIN_ID]!(),
   };
 }
@@ -207,6 +213,36 @@ describe('createSentryNitroModule', () => {
 
       expect(rollup.plugins).toBe(plugins);
       expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('`sentryRollupPlugin`'));
+    });
+
+    it('warns and adds no transform with a builder other than Rollup or Rolldown', () => {
+      const { nitro, callBuildConfig } = createNitro();
+
+      setup(nitro);
+      callBuildConfig({ builder: 'rspack' });
+
+      expect(nitro.logger.warn).toHaveBeenCalledWith(expect.stringContaining('with the `rspack` builder'));
+    });
+
+    it('adds the transform in `rollup:before` on Nitro betas, which have no `build:config` hook', () => {
+      const { nitro, callRollupBefore } = createNitro({}, '3.0.260903-beta');
+      const rolldown = { plugins: [{ name: 'user-plugin' }] };
+
+      setup(nitro);
+      callRollupBefore(rolldown);
+
+      expect(nitro.hooks.hook).toHaveBeenCalledTimes(1);
+      expect(nitro.hooks.hook).toHaveBeenCalledWith('rollup:before', expect.any(Function));
+      expect(pluginNames(rolldown.plugins)).toEqual(['user-plugin', 'code-transformer']);
+    });
+
+    it('does not hook `rollup:before` on Nitro release candidates, where it is deprecated', () => {
+      const { nitro } = createNitro();
+
+      setup(nitro);
+
+      expect(nitro.hooks.hook).toHaveBeenCalledTimes(1);
+      expect(nitro.hooks.hook).toHaveBeenCalledWith('build:config', expect.any(Function));
     });
 
     it('adds no transform when `buildTimeInstrumentation` is `false`', () => {
