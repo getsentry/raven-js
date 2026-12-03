@@ -110,7 +110,6 @@ function wrapSites({ ast, id, state }: RuleContext, findSites: SiteFinder, debug
 
     const didWrap = wrapArrayLiteral(state, value, label, names => `${WRAPPER}({ ${names.join(', ')} })`);
     if (didWrap && debug) {
-      // eslint-disable-next-line no-console
       console.log(`[Sentry] Auto-wrapping ${label} in ${id}`);
     }
   });
@@ -180,7 +179,6 @@ export function makeAutoInstrumentMiddlewarePlugin(options: AutoInstrumentMiddle
     {
       logger: {
         warn: message =>
-          // eslint-disable-next-line no-console
           console.warn(`${message} To instrument these middlewares, use wrapMiddlewaresWithSentry() manually. `),
       },
     },
