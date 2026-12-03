@@ -51,3 +51,13 @@ test('does not capture an `HTTPError` with a 4xx status', async ({ request }) =>
 
   expect(errors).toHaveLength(0);
 });
+
+test('does not capture an error that `shouldHandleError` rejects', async ({ request }) => {
+  const errors = collectErrors(event => !!event.exception?.values?.some(v => v.value === 'Ignored test error'));
+
+  const response = await request.get('/api/test-error-ignored');
+  expect(response.status()).toBe(500);
+  await flushEvents(request);
+
+  expect(errors).toHaveLength(0);
+});

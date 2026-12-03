@@ -24,7 +24,10 @@ describe('setupSentryNitroApp', () => {
   beforeEach(() => {
     captureExceptionSpy = vi.spyOn(SentryCore, 'captureException').mockImplementation(() => 'id');
     vi.spyOn(SentryCoreServer, 'flushIfServerless').mockResolvedValue(undefined);
-    vi.spyOn(SentryCore, 'getClient').mockReturnValue({ getOptions: () => ({}) } as SentryCore.Client);
+    vi.spyOn(SentryCore, 'getClient').mockReturnValue({
+      getOptions: () => ({}),
+      getIntegrationByName: () => undefined,
+    } as unknown as SentryCore.Client);
   });
 
   afterEach(() => {

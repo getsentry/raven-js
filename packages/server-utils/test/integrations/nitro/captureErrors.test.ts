@@ -99,6 +99,58 @@ describe('nitro error capture', () => {
       expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
     });
 
+    describe('with `shouldHandleError` set on `nitroIntegration`', () => {
+      function mockShouldHandleError(shouldHandleError: (error: unknown) => boolean): MockInstance {
+        const shouldHandleErrorSpy = vi.fn(shouldHandleError);
+        vi.spyOn(SentryCore, 'getClient').mockReturnValue({
+          getIntegrationByName: (name: string) =>
+            name === 'Nitro' ? { name, getShouldHandleError: () => shouldHandleErrorSpy } : undefined,
+        } as unknown as SentryCore.Client);
+        return shouldHandleErrorSpy;
+      }
+
+      it('does not capture an error the callback rejects', async () => {
+        const shouldHandleError = mockShouldHandleError(() => false);
+        const error = new Error('Database unavailable');
+        const errorContext = { event: { req: { method: 'GET', url: 'https://api.example.com/users' } }, tags: [] };
+
+        await captureNitroRequestError(error, errorContext);
+
+        expect(shouldHandleError).toHaveBeenCalledWith(error, errorContext);
+        expect(captureExceptionSpy).not.toHaveBeenCalled();
+        expect(flushSpy).not.toHaveBeenCalled();
+      });
+
+      it('replaces the default filter, so it can capture a 4xx HTTPError', async () => {
+        mockShouldHandleError(() => true);
+        const error = makeHTTPError(404);
+
+        await captureNitroRequestError(error);
+
+        expect(captureExceptionSpy).toHaveBeenCalledWith(error, {
+          captureContext: { contexts: { nitro: {} } },
+          mechanism: REQUEST_MECHANISM,
+        });
+      });
+
+      it('passes an empty context when Nitro passes none', async () => {
+        const shouldHandleError = mockShouldHandleError(() => true);
+        const error = new Error('Database unavailable');
+
+        await captureNitroRequestError(error);
+
+        expect(shouldHandleError).toHaveBeenCalledWith(error, {});
+      });
+
+      it('still does not capture an HTTPError whose cause was already captured', async () => {
+        mockShouldHandleError(() => true);
+
+        await captureNitroRequestError(makeHTTPError(500, makeCapturedError()));
+
+        expect(captureExceptionSpy).not.toHaveBeenCalled();
+      });
+    });
+
     it('captures a plain object shaped like an HTTPError', async () => {
       const error = { name: 'HTTPError', status: 404, message: 'Not found' };
 

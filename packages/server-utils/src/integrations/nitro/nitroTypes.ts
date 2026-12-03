@@ -58,6 +58,9 @@ export interface NitroCapturedErrorContext {
   tags?: string[];
 }
 
+/** Decides whether an error that reaches Nitro's `error` hook is sent to Sentry. */
+export type NitroShouldHandleError = (error: unknown, context: NitroCapturedErrorContext) => boolean;
+
 /** Minimal shape of a Nitro task (`nitro/types`' `Task`). */
 export interface NitroTask {
   run: (event: unknown) => unknown;

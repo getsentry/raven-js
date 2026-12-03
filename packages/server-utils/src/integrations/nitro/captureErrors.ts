@@ -1,15 +1,12 @@
-import { captureException, isAlreadyCaptured, parseUrl } from '@sentry/core';
+import type { Integration } from '@sentry/core';
+import { captureException, getClient, isAlreadyCaptured, parseUrl } from '@sentry/core';
 import { flushIfServerless } from '@sentry/core/server';
-import type { NitroCapturedErrorContext } from './nitroTypes';
+import type { NitroCapturedErrorContext, NitroShouldHandleError } from './nitroTypes';
+import { defaultShouldHandleError, INTEGRATION_NAME, isH3HTTPError } from './utils';
 
-interface H3HTTPError extends Error {
-  status: number;
-  cause?: unknown;
-}
-
-// Same check as h3's `HTTPError.isError`, so we don't depend on h3.
-function isH3HTTPError(error: unknown): error is H3HTTPError {
-  return error instanceof Error && error.name === 'HTTPError' && (error as H3HTTPError).status > 99;
+/** The `nitroIntegration` instance, as the error capture reads it from the client. */
+export interface NitroIntegration extends Integration {
+  getShouldHandleError?: () => NitroShouldHandleError | undefined;
 }
 
 function extractErrorContext(errorContext: NitroCapturedErrorContext | undefined): Record<string, unknown> {
@@ -32,14 +29,18 @@ function extractErrorContext(errorContext: NitroCapturedErrorContext | undefined
 }
 
 /**
- * Captures an error passed to Nitro's `error` hook and sends it to Sentry.
+ * Captures an error passed to Nitro's `error` hook and sends it to Sentry, unless the `shouldHandleError` option of
+ * `nitroIntegration` skips it.
  */
 export async function captureNitroRequestError(
   error: unknown,
   errorContext?: NitroCapturedErrorContext,
 ): Promise<void> {
-  // Do not report HTTPErrors with 3xx or 4xx status codes
-  if (isH3HTTPError(error) && error.status >= 300 && error.status < 500) {
+  const shouldHandleError =
+    getClient()?.getIntegrationByName<NitroIntegration>(INTEGRATION_NAME)?.getShouldHandleError?.() ??
+    defaultShouldHandleError;
+
+  if (!shouldHandleError(error, errorContext ?? {})) {
     return;
   }
 

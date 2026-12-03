@@ -2,9 +2,9 @@ import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration } from '@sentry/core';
 import { captureStorageEvents } from './captureStorageEvents';
 import { captureTracingEvents } from './captureTracingEvents';
+import type { NitroShouldHandleError } from './nitroTypes';
 import { captureServerTimingHeaders } from './setServerTimingHeaders';
-
-const INTEGRATION_NAME = 'Nitro' as const;
+import { INTEGRATION_NAME } from './utils';
 
 export interface NitroIntegrationOptions {
   /**
@@ -28,10 +28,35 @@ export interface NitroIntegrationOptions {
    * @default true
    */
   storage?: boolean;
+
+  /**
+   * Callback deciding whether an error that reaches Nitro's `error` hook should be captured and sent to Sentry.
+   * The second argument is Nitro's error context, with the request `event` when the error came from a request.
+   *
+   * By default, all errors are sent except h3 `HTTPError`s with a 3xx or 4xx status.
+   * Errors thrown by Nitro tasks are not passed to it.
+   *
+   * @example
+   *
+   * ```javascript
+   * import { HTTPError } from 'nitro/h3';
+   *
+   * Sentry.init({
+   *   integrations: [
+   *     Sentry.nitroIntegration({
+   *       shouldHandleError(error) {
+   *         return !HTTPError.isError(error) || error.status >= 500;
+   *       },
+   *     }),
+   *   ],
+   * });
+   * ```
+   */
+  shouldHandleError?: NitroShouldHandleError;
 }
 
 const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
-  const { middleware = true, serverTiming = true, storage = true } = options;
+  const { middleware = true, serverTiming = true, storage = true, shouldHandleError } = options;
 
   return {
     name: INTEGRATION_NAME,
@@ -46,6 +71,9 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
         captureServerTimingHeaders();
       }
     },
+    getShouldHandleError() {
+      return shouldHandleError;
+    },
   };
 }) satisfies IntegrationFn;
 
@@ -57,6 +85,7 @@ const _nitroIntegration = ((options: NitroIntegrationOptions = {}) => {
  *
  * Registered regardless of whether tracing is enabled, because trace propagation must work in
  * tracing-without-performance mode too; without tracing, the spans it starts are non-recording.
- * Error capture is handled by the `@sentry/nitro` runtime plugin's Nitro `error` hook.
+ * Errors are captured by the Nitro `error` hook of the `sentryNitro()` module or the `@sentry/nitro` runtime plugin,
+ * which read `shouldHandleError` from this integration.
  */
 export const nitroIntegration = defineIntegration(_nitroIntegration);
