@@ -1,6 +1,6 @@
 import { SERVER_ADDRESS } from '@sentry/conventions/attributes';
 import { createCheckInEnvelope } from './checkin';
-import { Client } from './client';
+import { Client, isExceptionEvent } from './client';
 import { getIsolationScope } from './currentScopes';
 import { DEBUG_BUILD } from './debug-build';
 import {
@@ -19,6 +19,7 @@ import type { BaseTransportOptions, Transport } from './types/transport';
 import { debug } from './utils/debug-logger';
 import { eventFromMessage, eventFromUnknownInput } from './utils/eventbuilder';
 import { uuid4 } from './utils/misc';
+import { addPendingRequestSessionError } from './utils/requestSession';
 import { makePromiseBuffer } from './utils/promisebuffer';
 import { resolvedSyncPromise } from './utils/syncpromise';
 import { _getTraceInfoFromScope } from './utils/trace-info';
@@ -107,6 +108,24 @@ export class ServerRuntimeClient<
     }
 
     return super.captureEvent(event, hint, scope);
+  }
+
+  /**
+   * @inheritDoc
+   */
+  protected override _processEvent(
+    event: Event,
+    hint: EventHint,
+    currentScope: Scope,
+    isolationScope: Scope,
+  ): PromiseLike<Event> {
+    if (!isExceptionEvent(event)) {
+      return super._processEvent(event, hint, currentScope, isolationScope);
+    }
+
+    const processedEvent = super._processEvent(event, hint, currentScope, isolationScope);
+    addPendingRequestSessionError(isolationScope, processedEvent);
+    return processedEvent;
   }
 
   /**
