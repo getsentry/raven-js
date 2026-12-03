@@ -112,7 +112,6 @@ describe('generateValueInjectionRules', () => {
                 loader: '/mocked/path/to/valueInjectionLoader.js',
                 options: {
                   values: {
-                    __SENTRY_SERVER_MODULES__: expect.any(Object),
                     _sentryTurbopack: true,
                     _sentryDeterministicPrerenders: 'true',
                   },

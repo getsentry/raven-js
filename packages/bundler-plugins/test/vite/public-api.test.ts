@@ -30,7 +30,7 @@ describe('sentryVitePlugin', () => {
   it('replaces the module versions placeholder only in its own plugin, for server environments', () => {
     const plugins = sentryVitePlugin({ telemetry: false });
     const main = plugins.find(plugin => plugin.name === 'sentry-vite-plugin');
-    const moduleVersions = plugins.find(plugin => plugin.name === 'sentry-vite-module-versions') as {
+    const moduleVersions = plugins.find(plugin => plugin.name === 'sentry-vite-module-versions') as unknown as {
       applyToEnvironment: (environment: { config: { consumer: string } }) => boolean;
       transform: { filter: { code: string } };
     };
