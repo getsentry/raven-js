@@ -51,8 +51,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.1",
-    "@sentry/browser-utils": "11.23.0",
     "@sentry/conventions": "^0.37.0",
     "@sentry/core": "11.23.0",
     "@sentry/node": "11.23.0",

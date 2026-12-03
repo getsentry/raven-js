@@ -1,3 +1,4 @@
+import { tracingChannel } from 'node:diagnostics_channel';
 import * as Sentry from '@sentry/node';
 import { noul, TypeSafeClient } from '@typesafe-ai/sdk';
 import express from 'express';
@@ -20,6 +21,11 @@ const server = app.listen(0, async () => {
     });
     Sentry.getCurrentScope().setTag('privacy', 'public');
     return pending;
+  }
+
+  const systemOneChannel = tracingChannel('orchestrion:@typesafe-ai/sdk:system-one');
+  while (systemOneChannel.hasSubscribers === false) {
+    await new Promise(resolve => setTimeout(resolve, 1));
   }
 
   await Sentry.startSpan({ op: 'function', name: 'main' }, async () => {
