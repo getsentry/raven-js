@@ -175,13 +175,13 @@ test.describe('database integration', () => {
     const transaction = await transactionPromise;
 
     const dbBreadcrumb = transaction.breadcrumbs?.find(
-      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO error_logs'),
+      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO exec_logs'),
     );
 
     expect(dbBreadcrumb).toBeDefined();
     expect(dbBreadcrumb?.category).toBe('query');
-    expect(dbBreadcrumb?.message).toBe(`INSERT INTO error_logs (message, level) VALUES (?, ?)`);
-    expect(dbBreadcrumb?.data?.['db.query.text']).toBe(`INSERT INTO error_logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.message).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.data?.['db.query.text']).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
   });
 
   test('multiple database operations in single request create multiple spans', async ({ request }) => {
