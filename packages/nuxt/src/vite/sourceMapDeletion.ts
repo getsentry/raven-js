@@ -72,7 +72,6 @@ export function isViteBuilder(nuxt: { options: { builder?: unknown } }): boolean
 export function logSentryEnabledSourceMaps(fallback: DeletionFallback, deleteOption?: boolean): void {
   for (const side of ['client', 'server'] as const) {
     if (fallback[side] && deleteOption !== undefined) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. ${
           deleteOption
@@ -81,7 +80,6 @@ export function logSentryEnabledSourceMaps(fallback: DeletionFallback, deleteOpt
         }`,
       );
     } else if (fallback[side]) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. Sentry deletes them after the upload, unless you set \`sourcemaps.filesToDeleteAfterUpload\`.`,
       );
@@ -128,8 +126,9 @@ export function withClientSourceMapDeletion(
       ...options.sourcemaps,
       filesToDeleteAfterUpload: undefined,
       delete: undefined,
-      // The Vite plugin reads these in its `config` hook, after `modules:done` set the fallback.
-      deleteSourcemapsAfterUpload: environment => {
+      deleteSourcemapsAfterUpload: undefined,
+      // The Vite plugin reads this in its `config` hook, after `modules:done` set the fallback.
+      sdkDeleteSourceMaps: environment => {
         const side = getSide(environment);
         if (side === undefined) {
           return undefined;
@@ -138,11 +137,6 @@ export function withClientSourceMapDeletion(
           return userSourcemaps.delete;
         }
         return fallback[side] && userSourcemaps?.filesToDeleteAfterUpload === undefined ? true : undefined;
-      },
-      // Makes the plugin remove every source map of the environment, not only those of uploaded chunks.
-      sdkEnabledSourceMaps: environment => {
-        const side = getSide(environment);
-        return side !== undefined && (userSourcemaps?.delete === true || fallback[side]);
       },
     },
   };
@@ -156,14 +150,15 @@ function isClientEnvironment(environment: string | undefined): boolean {
   return environment === undefined || environment === 'client';
 }
 
-export function withoutSourceMapDeletion(options: Options): Options {
+export function withoutSourceMapDeletion(options: Options): InternalOptions {
   return {
     ...options,
     sourcemaps: {
       ...options.sourcemaps,
       filesToDeleteAfterUpload: undefined,
       delete: undefined,
-      deleteSourcemapsAfterUpload: false,
+      deleteSourcemapsAfterUpload: undefined,
+      sdkDeleteSourceMaps: false,
     },
   };
 }
@@ -216,7 +211,6 @@ export async function deletePublicSourceMaps(options: Options, publicDir: string
 
 function logDebug(options: Options, ...messages: unknown[]): void {
   if (options.debug) {
-    // eslint-disable-next-line no-console
     console.log('[Sentry]', ...messages);
   }
 }

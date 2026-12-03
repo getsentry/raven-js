@@ -219,7 +219,6 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
       isStaticBeforeSendSpanCallback(beforeSendSpan) !== (traceLifecycle === 'static')
     ) {
       consoleSandbox(() => {
-        // oxlint-disable-next-line no-console
         console.warn(
           `Ignoring \`beforeSendSpan\`: ${
             traceLifecycle === 'static' ? 'wrap it with' : 'remove'
@@ -234,12 +233,17 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
         options.tunnel,
         options._metadata ? options._metadata.sdk : undefined,
       );
-      this._transport = options.transport({
-        tunnel: this._options.tunnel,
-        recordDroppedEvent: this.recordDroppedEvent.bind(this),
-        ...options.transportOptions,
-        url,
-      });
+      this._transport = safeCallback<Transport | undefined>(
+        DEBUG_BUILD ? 'Failed to create the transport, client will not send events:' : '',
+        () =>
+          options.transport({
+            tunnel: this._options.tunnel,
+            recordDroppedEvent: this.recordDroppedEvent.bind(this),
+            ...options.transportOptions,
+            url,
+          }),
+        () => undefined,
+      );
     }
   }
 
@@ -421,6 +425,12 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
     }
 
     const clientFinished = await this._isClientDoneProcessing(timeout);
+    // Flush outcomes only once processing has settled, so that drops recorded during async event
+    // processing (e.g. `beforeSend` returning `null`) are part of this flush, and not left behind once
+    // `close()` stops the other client report triggers.
+    if (this._options.sendClientReports) {
+      this._flushOutcomes();
+    }
     const transportFlushed = await transport.flush(timeout);
 
     return clientFinished && transportFlushed;
@@ -1346,6 +1356,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
     let ticked = 0;
 
     while (!timeout || ticked < timeout) {
+      // oxlint-disable-next-line sdk/require-timer-unref -- `flush()` and `close()` wait on this loop for in-flight processing to finish
       await new Promise(resolve => setTimeout(resolve, 1));
 
       if (!this._numProcessing) {

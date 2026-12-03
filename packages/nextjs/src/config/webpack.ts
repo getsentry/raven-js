@@ -729,6 +729,7 @@ function addValueInjectionLoader({
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
     // Inject Vercel crons config for server-side cron auto-instrumentation
     _sentryVercelCronsConfig: vercelCronsConfig ? JSON.stringify(vercelCronsConfig) : undefined,
+    _sentryDeterministicPrerenders: userSentryOptions.deterministicPrerenders ? 'true' : undefined,
   };
 
   const clientValues = {

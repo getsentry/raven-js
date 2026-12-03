@@ -18,6 +18,10 @@ export function init(options: BrowserOptions): Client | undefined {
   };
 
   applySdkMetadata(opts, 'react');
+  opts._metadata = {
+    ...opts._metadata,
+    frameworks: { ...opts._metadata?.frameworks, react: version },
+  };
   setContext('react', { version });
   const client = browserInit(opts);
 
