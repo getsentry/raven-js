@@ -41,9 +41,17 @@ function dataSpanAttributes(name: string): Record<string, string> {
 }
 
 /** The error that `$fetch` rejects with. ofetch sets `status` and `statusCode`; the tests set one of them. */
-function fetchError(response: { status?: number; statusCode?: number }): Error {
+function fetchError(response: { status?: number; statusCode?: number; cause?: Error }): Error {
   const message = '[GET] "https://api.example.com/sessions?token=secret-token": request failed';
   return Object.assign(new Error(message), { name: 'FetchError' }, response);
+}
+
+function abortError(): Error {
+  return new DOMException('AsyncData request cancelled by deduplication', 'AbortError');
+}
+
+function timeoutError(): Error {
+  return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 }
 
 type PublishOptions = { rejects?: boolean };
@@ -471,9 +479,10 @@ describe('nuxtTracingChannelIntegration', () => {
       { description: 'a 401 response', error: fetchError({ status: 401 }), statusMessage: 'unauthenticated' },
       { description: 'a 503 response', error: fetchError({ statusCode: 503 }), statusMessage: 'unavailable' },
       { description: 'a request with no response', error: fetchError({}), statusMessage: 'internal_error' },
+      { description: 'a timeout', error: timeoutError(), statusMessage: 'internal_error' },
       {
-        description: 'a timeout',
-        error: new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+        description: 'a `useFetch` timeout',
+        error: fetchError({ cause: timeoutError() }),
         statusMessage: 'internal_error',
       },
       { description: 'a rejection with no error object', error: 'no session', statusMessage: 'internal_error' },
@@ -492,10 +501,17 @@ describe('nuxtTracingChannelIntegration', () => {
       expect(dataSpan?.attributes[SENTRY_STATUS_MESSAGE]).toBe(statusMessage);
     });
 
-    it('keeps the ok status for a handler that Nuxt aborts, because a new call with the same key replaced it', async () => {
+    // Nuxt aborts a handler when a new call with the same key replaces it.
+    it.each([
+      { description: 'a handler', error: abortError() },
+      {
+        description: 'a `useFetch` call, where `$fetch` wraps the abort error',
+        error: fetchError({ cause: abortError() }),
+      },
+    ])('keeps the ok status for $description that Nuxt aborts', async ({ error }) => {
       const spans = await loadData(
         { key: 'active-sessions', functionName: 'useAsyncData' },
-        () => Promise.reject(new DOMException('AsyncData request cancelled by deduplication', 'AbortError')),
+        () => Promise.reject(error),
         { rejects: true },
       );
 

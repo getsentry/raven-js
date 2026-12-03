@@ -139,7 +139,7 @@ function startDataSpan({ key, functionName }: NuxtDataPayload): Span | undefined
       [SENTRY_OP]: FUNCTION,
       [SENTRY_ORIGIN]: 'auto.function.nuxt.data',
       [CODE_FUNCTION_NAME]: name,
-      // The key can have request data, for example an id, so it is not in the span name.
+      // The key can be different for each request, for example with an id, so it is not in the span name.
       ...(description && { [SENTRY_DESCRIPTION]: description }),
     },
   });
@@ -150,10 +150,14 @@ function setDataResult(span: Span, data: TracingChannelPayloadWithSpan<NuxtDataP
     return;
   }
 
-  const error: { name?: unknown; status?: unknown; statusCode?: unknown } = isObjectLike(data.error) ? data.error : {};
+  const error: { name?: unknown; cause?: unknown; status?: unknown; statusCode?: unknown } = isObjectLike(data.error)
+    ? data.error
+    : {};
+  const cause = isObjectLike(error.cause) ? error.cause : {};
 
   // Nuxt aborts a handler when a new call with the same key replaces it, and does not treat that as an error.
-  if (error.name === 'AbortError') {
+  // `$fetch` wraps the `AbortError` of a `useFetch` call in a `FetchError`, with the `AbortError` as its cause.
+  if (error.name === 'AbortError' || cause.name === 'AbortError') {
     span.setStatus({ code: SPAN_STATUS_ERROR, message: 'cancelled' });
     span.setAttribute(ERROR_TYPE, undefined);
     return;
