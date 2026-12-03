@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
+import { collectStreamedSpans, collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { MONGOOSE_UNSUPPORTED, RUNTIME } from './runtime';
 
@@ -25,7 +25,18 @@ test('Instruments ioredis automatically', async ({ baseURL }) => {
   // publishes native channels and does work in dev; mysql requires its file lazily, after init.)
   test.skip(process.env.TEST_ENV === 'development', 'ioredis <5.11 loads before runtime injection is active in dev');
 
-  const spansPromise = collectRequestSpans('/api/db-ioredis');
+  const spansPromise = collectStreamedSpans('nuxt-4', spans => {
+    return (
+      spans.some(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-ioredis') &&
+      ['set', 'get'].every(operation =>
+        spans.some(
+          span =>
+            span.attributes['sentry.origin']?.value === 'auto.db.redis' &&
+            span.attributes['db.operation.name']?.value === operation,
+        ),
+      )
+    );
+  });
 
   const response = await fetch(`${baseURL}/api/db-ioredis`);
   expect(response.status).toBe(200);
@@ -37,6 +48,7 @@ test('Instruments ioredis automatically', async ({ baseURL }) => {
   expect(rootSpan).toBeDefined();
   expect(getSpanOp(rootSpan!)).toBe('http.server');
 
+  expect(spans.filter(span => span.attributes['sentry.origin']?.value === 'auto.db.redis')).toHaveLength(2);
   expect(spans).toContainEqual(
     expect.objectContaining({
       name: 'set localhost:6379',
