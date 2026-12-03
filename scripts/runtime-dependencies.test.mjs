@@ -85,7 +85,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/tanstackstart-react': ['@sentry/conventions'],
   '@sentry/typescript': ['typescript'],
   '@sentry/vercel-edge': ['@opentelemetry/api'],
-  '@sentry/vue': ['@sentry/conventions', '@tanstack/vue-router', 'pinia', 'vue'],
+  '@sentry/vue': ['@sentry/conventions', '@tanstack/vue-router', 'vue'],
   '@sentry/webpack-plugin': ['webpack'],
 };
 
