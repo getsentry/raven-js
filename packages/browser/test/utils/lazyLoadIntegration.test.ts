@@ -18,10 +18,7 @@ const globalLocation = global.location;
 
 describe('lazyLoadIntegration', () => {
   beforeEach(() => {
-    const dom = new JSDOM('<body></body>', {
-      runScripts: 'dangerously',
-      resources: 'usable',
-    });
+    const dom = new JSDOM('<body></body>');
 
     global.document = dom.window.document;
     // @ts-expect-error need to override global document
@@ -70,15 +67,14 @@ describe('lazyLoadIntegration', () => {
       httpClientIntegration: undefined,
     };
 
-    try {
-      await lazyLoadIntegration('httpClientIntegration');
-    } catch {
-      // skip
-    }
+    const integrationPromise = lazyLoadIntegration('httpClientIntegration');
+    const script = global.document.querySelector('script');
 
     expect(global.document.querySelectorAll('script')).toHaveLength(1);
-    expect(global.document.querySelector('script')?.src).toEqual(
-      `https://browser.sentry-cdn.com/${SDK_VERSION}/httpclient.min.js`,
-    );
+    expect(script?.src).toEqual(`https://browser.sentry-cdn.com/${SDK_VERSION}/httpclient.min.js`);
+
+    script!.dispatchEvent(new global.window.Event('error'));
+
+    await expect(integrationPromise).rejects.toThrow('Error when loading integration: httpClientIntegration');
   });
 });

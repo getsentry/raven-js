@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { collectReport } from './weekly-flaky-tests.mjs';
+import { collectReport, renderReport } from './weekly-flaky-tests.mjs';
 
 const REPOSITORY_URL = 'https://github.com/getsentry/sentry-javascript';
 const context = { repo: { owner: 'getsentry', repo: 'sentry-javascript' }, serverUrl: 'https://github.com', runId: 99 };
@@ -24,7 +24,7 @@ function job(id, name, conclusion, steps) {
   };
 }
 
-function collect(jobs, annotationsByJob) {
+function collect(jobs, annotationsByJob, runs = [{ id: 7, event: 'push', conclusion: 'failure', run_attempt: 1 }]) {
   const github = {
     rest: {
       actions: { listWorkflowRuns: vi.fn(), listJobsForWorkflowRun: vi.fn() },
@@ -32,18 +32,82 @@ function collect(jobs, annotationsByJob) {
     },
     paginate: vi.fn(async (method, params) => {
       if (method === github.rest.actions.listWorkflowRuns) {
-        return [{ id: 7, event: 'push', conclusion: 'failure', run_attempt: 1 }];
+        return runs;
       }
       if (method === github.rest.actions.listJobsForWorkflowRun) {
-        return jobs;
+        return typeof jobs === 'function' ? jobs(params.run_id) : jobs;
       }
-      return annotationsByJob[params.check_run_id] ?? [];
+      const annotations = annotationsByJob[params.check_run_id] ?? [];
+      if (annotations instanceof Error) {
+        throw annotations;
+      }
+      return annotations;
     }),
   };
   return collectReport({ github, context, core: { info: vi.fn() }, now });
 }
 
 describe('collectReport', () => {
+  it('continues collecting other runs when fetching jobs fails', async () => {
+    const report = await collect(
+      runId => {
+        if (runId === 7) {
+          throw new Error('Server Error');
+        }
+        return [job(11, 'Lint', 'failure', [['Lint source files', 'failure']])];
+      },
+      { 11: [processExit] },
+      [
+        { id: 7, event: 'push', conclusion: 'failure', run_attempt: 1 },
+        { id: 8, event: 'push', conclusion: 'failure', run_attempt: 1 },
+      ],
+    );
+
+    expect(report.warnings).toEqual(['Jobs unavailable for run 7: Server Error. Report is incomplete.']);
+    expect(report.failedJobs).toBe(1);
+    expect(report.unavailableRuns).toBe(1);
+    expect(report.unavailableJobs).toBe(0);
+    expect(renderReport(report, context)).toContain(
+      'Missing data: jobs for 1 CI run; annotations for 0 jobs. Failure counts exclude this data.',
+    );
+    expect(report.steps).toEqual([
+      {
+        family: 'Lint',
+        name: 'Lint source files',
+        outcome: 'failed',
+        runs: new Map([[8, `${REPOSITORY_URL}/actions/runs/7/job/11`]]),
+      },
+    ]);
+  });
+
+  it('continues collecting other jobs when fetching annotations fails', async () => {
+    const report = await collect(
+      [
+        job(11, 'Lint', 'failure', [['Lint source files', 'failure']]),
+        job(12, 'Build', 'failure', [['Build packages', 'failure']]),
+      ],
+      { 11: new Error('Server Error'), 12: [processExit] },
+    );
+
+    expect(report.warnings).toEqual([
+      'Annotations unavailable for job 11 in run 7: Server Error. Report is incomplete.',
+    ]);
+    expect(report.failedJobs).toBe(1);
+    expect(report.unavailableRuns).toBe(0);
+    expect(report.unavailableJobs).toBe(1);
+    expect(renderReport(report, context)).toContain(
+      'Missing data: jobs for 0 CI runs; annotations for 1 job. Failure counts exclude this data.',
+    );
+    expect(report.steps).toEqual([
+      {
+        family: 'Build',
+        name: 'Build packages',
+        outcome: 'failed',
+        runs: new Map([[7, `${REPOSITORY_URL}/actions/runs/7/job/12`]]),
+      },
+    ]);
+  });
+
   it('reports the failed step of a job that failed outside a test', async () => {
     const report = await collect(
       [

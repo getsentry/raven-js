@@ -115,14 +115,14 @@ test.describe('database integration', () => {
     const transaction = await transactionPromise;
 
     const dbSpan = transaction.spans?.find(
-      span => span.op === 'db.query' && span.description?.includes('INSERT INTO logs'),
+      span => span.op === 'db.query' && span.description?.includes('INSERT INTO exec_logs'),
     );
 
     expect(dbSpan).toBeDefined();
     expect(dbSpan?.op).toBe('db.query');
-    expect(dbSpan?.description).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
+    expect(dbSpan?.description).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
     expect(dbSpan?.data?.['db.system.name']).toBe('sqlite');
-    expect(dbSpan?.data?.['db.query.text']).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
+    expect(dbSpan?.data?.['db.query.text']).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
     expect(dbSpan?.data?.['sentry.origin']).toBe('auto.db.nuxt');
   });
 
@@ -175,13 +175,13 @@ test.describe('database integration', () => {
     const transaction = await transactionPromise;
 
     const dbBreadcrumb = transaction.breadcrumbs?.find(
-      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO logs'),
+      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO exec_logs'),
     );
 
     expect(dbBreadcrumb).toBeDefined();
     expect(dbBreadcrumb?.category).toBe('query');
-    expect(dbBreadcrumb?.message).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
-    expect(dbBreadcrumb?.data?.['db.query.text']).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.message).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.data?.['db.query.text']).toBe(`INSERT INTO exec_logs (message, level) VALUES (?, ?)`);
   });
 
   test('multiple database operations in single request create multiple spans', async ({ request }) => {

@@ -132,11 +132,7 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
   } else if ((viteConfig as Record<string, unknown>)[SDK_ENABLED_SOURCE_MAPS_KEY] === true) {
     updatedFilesToDeleteAfterUpload = defaultFilesToDelete;
     debug &&
-      console.info(
-        `[Sentry] Automatically setting \`sourcemaps.filesToDeleteAfterUpload: ${JSON.stringify(
-          updatedFilesToDeleteAfterUpload,
-        )}\` to delete generated source maps after they were uploaded to Sentry.`,
-      );
+      console.info(`[Sentry] Deleting the generated source maps after the upload: ${defaultFilesToDelete.join(', ')}`);
   }
   if (updatedFilesToDeleteAfterUpload) {
     try {
