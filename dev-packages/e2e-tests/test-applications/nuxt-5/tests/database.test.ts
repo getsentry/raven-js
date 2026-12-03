@@ -1,3 +1,5 @@
+import { URL_PATH } from '@sentry/conventions/attributes';
+import { DB_QUERY } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { DB_ORIGIN, DB_SYSTEM_NAME, RUNTIME } from './runtime';
@@ -9,15 +11,19 @@ const DB_ERROR_MECHANISM =
     ? { handled: false, type: 'auto.function.nuxt.nitro', exception_id: 0 }
     : { handled: false, type: 'auto.db.nuxt' };
 
-async function collectDbSpans() {
-  const spans = await collectStreamedSpansUntilSegment(
+function collectRequestSpans() {
+  return collectStreamedSpansUntilSegment(
     'nuxt-5',
-    span => span.attributes['url.path']?.value === '/api/db-test',
-    span => getSpanOp(span) === 'db.query',
+    span => span.attributes[URL_PATH]?.value === '/api/db-test',
+    span => getSpanOp(span) === DB_QUERY,
   );
-  const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-test');
+}
 
-  return spans.filter(span => span.trace_id === rootSpan?.trace_id && getSpanOp(span) === 'db.query');
+async function collectDbSpans() {
+  const spans = await collectRequestSpans();
+  const rootSpan = spans.find(span => span.is_segment && span.attributes[URL_PATH]?.value === '/api/db-test');
+
+  return spans.filter(span => span.trace_id === rootSpan?.trace_id && getSpanOp(span) === DB_QUERY);
 }
 
 test.describe('database integration', () => {
@@ -116,24 +122,24 @@ test.describe('database integration', () => {
     await request.get('/api/db-test?method=exec');
 
     const dbSpans = await dbSpansPromise;
-    const insertSpan = dbSpans.find(span => span.name === 'INSERT logs');
+    const insertSpan = dbSpans.find(span => span.name === 'INSERT exec_logs');
 
     expect(insertSpan).toBeDefined();
     expect(insertSpan?.attributes).toMatchObject({
-      'db.query.summary': { type: 'string', value: 'INSERT logs' },
-      'db.query.text': { type: 'string', value: `INSERT INTO logs (message, level) VALUES (?, ?)` },
+      'db.query.summary': { type: 'string', value: 'INSERT exec_logs' },
+      'db.query.text': { type: 'string', value: `INSERT INTO exec_logs (message, level) VALUES (?, ?)` },
       'db.system.name': { type: 'string', value: DB_SYSTEM_NAME },
       'sentry.origin': { type: 'string', value: DB_ORIGIN },
     });
 
     // DDL statements are summarized as `{operation} {table}` as well, with the statement on the attribute
-    expect(dbSpans.find(span => span.name === 'DROP TABLE logs')?.attributes).toMatchObject({
-      'db.query.text': { type: 'string', value: 'DROP TABLE IF EXISTS logs' },
+    expect(dbSpans.find(span => span.name === 'DROP TABLE exec_logs')?.attributes).toMatchObject({
+      'db.query.text': { type: 'string', value: 'DROP TABLE IF EXISTS exec_logs' },
     });
-    expect(dbSpans.find(span => span.name === 'CREATE TABLE logs')?.attributes).toMatchObject({
+    expect(dbSpans.find(span => span.name === 'CREATE TABLE exec_logs')?.attributes).toMatchObject({
       'db.query.text': {
         type: 'string',
-        value: 'CREATE TABLE logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)',
+        value: 'CREATE TABLE exec_logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)',
       },
     });
   });
@@ -185,15 +191,15 @@ test.describe('database integration', () => {
     const error = await errorPromise;
 
     const dbBreadcrumb = error.breadcrumbs?.find(
-      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO logs'),
+      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO error_logs'),
     );
 
     expect(dbBreadcrumb).toBeDefined();
-    expect(dbBreadcrumb?.message).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.message).toBe(`INSERT INTO error_logs (message, level) VALUES (?, ?)`);
     expect(dbBreadcrumb?.data).toMatchObject(
       RUNTIME === 'cloudflare'
         ? { 'db.operation.name': 'exec' }
-        : { 'db.query.text': `INSERT INTO logs (message, level) VALUES (?, ?)` },
+        : { 'db.query.text': `INSERT INTO error_logs (message, level) VALUES (?, ?)` },
     );
   });
 
@@ -206,5 +212,18 @@ test.describe('database integration', () => {
 
     expect(dbSpans.length).toBeGreaterThanOrEqual(1);
     expect(dbSpans.every(span => !span.is_segment)).toBe(true);
+  });
+
+  test('makes each db.query span a child of the request root span', async ({ request }) => {
+    const spansPromise = collectRequestSpans();
+
+    await request.get('/api/db-test?method=prepare-get');
+
+    const spans = await spansPromise;
+    const rootSpan = spans.find(span => span.is_segment);
+    const dbSpans = spans.filter(span => getSpanOp(span) === DB_QUERY);
+    const parentSpanIds = new Set(dbSpans.map(span => span.parent_span_id));
+
+    expect(parentSpanIds).toEqual(new Set([rootSpan?.span_id]));
   });
 });

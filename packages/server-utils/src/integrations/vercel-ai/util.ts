@@ -116,8 +116,7 @@ export function tapModelCallStream(
 
           return;
         }
-        // The model emits `stream-start` before the response arrives.
-        if ((value as StreamChunk | undefined)?.type !== 'stream-start') {
+        if (hasOutput(value)) {
           recordTimeToFirstChunk(span);
         }
         text += accumulateChunk(state, value) ?? '';
@@ -135,6 +134,35 @@ export function tapModelCallStream(
       return reader.cancel(reason);
     },
   });
+}
+
+/**
+ * Whether a chunk carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * `stream-start`, `response-metadata`, empty `*-start` and `finish` chunks do not.
+ */
+function hasOutput(chunk: unknown): boolean {
+  if (!isObjectLike(chunk)) {
+    return false;
+  }
+  const { type, delta, textDelta, argsTextDelta } = chunk as StreamChunk & { argsTextDelta?: unknown };
+  switch (type) {
+    case 'text-delta':
+    case 'reasoning-delta':
+    case 'tool-input-delta':
+      return !!(delta ?? textDelta);
+    // v4 streams reasoning on `textDelta` and tool arguments on `argsTextDelta`.
+    case 'reasoning':
+      return !!textDelta;
+    case 'tool-call-delta':
+      return !!argsTextDelta;
+    // These carry a tool name, a whole tool call or a generated file.
+    case 'tool-input-start':
+    case 'tool-call':
+    case 'file':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /**
@@ -189,4 +217,14 @@ function accumulateChunk(state: StreamedModelCallResult, chunk: unknown): string
     default:
       return undefined;
   }
+}
+
+/** Maps each object value of `record` and keeps the other values as they are. */
+export function mapObjectValues(
+  record: Record<string, unknown>,
+  fn: (value: Record<string, unknown>, key: string) => unknown,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, isObjectLike(value) ? fn(value, key) : value]),
+  );
 }

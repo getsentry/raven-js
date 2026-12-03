@@ -185,7 +185,7 @@ function createSourcemapUploadIgnorePattern(
 
 /**
  * Creates file patterns for deletion after the source map upload that runs after the production compile.
- * The webpack plugin removes the maps of webpack builds itself (see `deleteSourcemapsAfterUpload`).
+ * The webpack plugin removes the maps of webpack builds itself (see `sdkDeleteSourceMaps`).
  */
 function createFilesToDeleteAfterUploadPattern(
   normalizedDistPath: string,
@@ -302,7 +302,7 @@ export function getBuildPluginOptions({
   const loggerPrefix = LOGGER_PREFIXES[buildTool];
   const widenClientFileUpload = sentryBuildOptions.widenClientFileUpload ?? false;
   const userSourcemaps = sentryBuildOptions.sourcemaps;
-  const deleteSourcemapsAfterUpload = getDeleteSourceMapsOption(userSourcemaps) ?? false;
+  const deleteSourcemapsAfterUpload = getDeleteSourceMapsOption(sentryBuildOptions) ?? false;
   // `sourcemaps.delete: true` removes the source maps next to the user's `filesToDeleteAfterUpload`.
   const userFilesReplaceDeletion = userSourcemaps?.delete !== true;
 
@@ -368,11 +368,10 @@ export function getBuildPluginOptions({
       rewriteSources: sentryBuildOptions.sourcemaps?.rewriteSources ?? rewriteWebpackSources,
       assets: sentryBuildOptions.sourcemaps?.assets ?? sourcemapUploadAssets,
       ignore: finalIgnorePatterns,
-      filesToDeleteAfterUpload,
-      deleteSourcemapsAfterUpload: webpackPluginDeletesSourcemaps,
+      sdkFilesToDeleteAfterUpload: filesToDeleteAfterUpload,
       // Every client map goes, also those the user turned on with `productionBrowserSourceMaps` or
       // `devtool`, and those of chunks the upload leaves out.
-      sdkEnabledSourceMaps: webpackPluginDeletesSourcemaps,
+      sdkDeleteSourceMaps: webpackPluginDeletesSourcemaps,
       resolveSourceMap: sentryBuildOptions.sourcemaps?.resolveSourceMap,
     },
     release: createReleaseConfig(releaseName, sentryBuildOptions),

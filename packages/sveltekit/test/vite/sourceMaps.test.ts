@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Plugin } from 'vite';
 import * as vite from 'vite';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViteUserConfig } from 'vitest/config';
 import { _getUpdatedSourceMapSettings, makeCustomSentryVitePlugins } from '../../src/vite/sourceMaps';
 
@@ -46,6 +46,8 @@ vi.mock('sorcery', async () => {
 beforeEach(() => {
   vi.clearAllMocks();
 });
+
+const CREDENTIALS = { authToken: 'token', org: 'org', project: 'project' };
 
 async function getSentryViteSubPlugin(name: string): Promise<Plugin | undefined> {
   const plugins = await makeCustomSentryVitePlugins(
@@ -383,7 +385,10 @@ describe('_getUpdatedSourceMapSettings', () => {
     it.each([[undefined], ['invalid'], ['something'], [null]])(
       'should set sourcemap to hidden when value is %s',
       input => {
-        const result = _getUpdatedSourceMapSettings({ build: { sourcemap: input as any } }, { debug: true });
+        const result = _getUpdatedSourceMapSettings(
+          { build: { sourcemap: input as any } },
+          { ...CREDENTIALS, debug: true },
+        );
 
         expect(result).toBe('hidden');
         // eslint-disable-next-line no-console
@@ -396,7 +401,7 @@ describe('_getUpdatedSourceMapSettings', () => {
     );
 
     it('should set sourcemap to hidden when build config is empty', () => {
-      const result = _getUpdatedSourceMapSettings({}, { debug: true });
+      const result = _getUpdatedSourceMapSettings({}, { ...CREDENTIALS, debug: true });
 
       expect(result).toBe('hidden');
       // eslint-disable-next-line no-console
@@ -415,6 +420,10 @@ describe('_getUpdatedSourceMapSettings with the source map options', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it.each([
     [{ upload: false }, undefined],
     [{ injectDebugIds: false }, undefined],
@@ -425,6 +434,16 @@ describe('_getUpdatedSourceMapSettings with the source map options', () => {
     [{ disable: true }, undefined],
     [{ disable: 'disable-upload' }, 'hidden'],
   ] as const)('with an unset setting and %j it returns %s', (sourcemaps, expected) => {
+    expect(_getUpdatedSourceMapSettings({}, { ...CREDENTIALS, sourcemaps })).toBe(expected);
+  });
+
+  it.each([
+    [{}, undefined],
+    [{ disable: 'disable-upload' }, 'hidden'],
+    [{ delete: false }, 'hidden'],
+  ] as const)('without upload credentials, with an unset setting and %j it returns %s', (sourcemaps, expected) => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', '');
+
     expect(_getUpdatedSourceMapSettings({}, { sourcemaps })).toBe(expected);
   });
 
@@ -464,8 +483,13 @@ describe('source map deletion with `sourcemaps.delete`', () => {
     // @ts-expect-error this function exists!
     await deletionPlugin.configResolved();
 
-    expect(mergedOptions.sourcemaps).toMatchObject({ deleteSourcemapsAfterUpload: false, delete: undefined });
-    return mergedOptions.sourcemaps?.filesToDeleteAfterUpload;
+    expect(mergedOptions.sourcemaps).toMatchObject({
+      deleteSourcemapsAfterUpload: undefined,
+      sdkDeleteSourceMaps: false,
+      delete: undefined,
+      filesToDeleteAfterUpload: undefined,
+    });
+    return mergedOptions.sourcemaps?.sdkFilesToDeleteAfterUpload;
   }
 
   beforeEach(() => {
@@ -600,8 +624,8 @@ describe('deleteFilesAfterUpload', () => {
         inject: false,
       },
       sourcemaps: {
-        filesToDeleteAfterUpload: expect.any(Promise),
-        deleteSourcemapsAfterUpload: false,
+        sdkFilesToDeleteAfterUpload: expect.any(Promise),
+        sdkDeleteSourceMaps: false,
       },
     });
 
@@ -620,7 +644,7 @@ describe('deleteFilesAfterUpload', () => {
     // @ts-expect-error this function exists!
     await filesToDeleteAfterUploadSettingPlugin.configResolved();
 
-    await expect(mergedOptions.sourcemaps.filesToDeleteAfterUpload).resolves.toEqual([
+    await expect(mergedOptions.sourcemaps.sdkFilesToDeleteAfterUpload).resolves.toEqual([
       './.*/**/*.map',
       './.svelte-kit/output/**/*.map',
     ]);
@@ -680,8 +704,8 @@ describe('deleteFilesAfterUpload', () => {
           inject: false,
         },
         sourcemaps: {
-          filesToDeleteAfterUpload: expect.any(Promise),
-          deleteSourcemapsAfterUpload: false,
+          sdkFilesToDeleteAfterUpload: expect.any(Promise),
+          sdkDeleteSourceMaps: false,
         },
       });
 
@@ -700,7 +724,7 @@ describe('deleteFilesAfterUpload', () => {
       // @ts-expect-error this function exists!
       await filesToDeleteAfterUploadSettingPlugin.configResolved();
 
-      await expect(mergedOptions.sourcemaps.filesToDeleteAfterUpload).resolves.toEqual(
+      await expect(mergedOptions.sourcemaps.sdkFilesToDeleteAfterUpload).resolves.toEqual(
         filesToDeleteAfterUploadExpected,
       );
     },

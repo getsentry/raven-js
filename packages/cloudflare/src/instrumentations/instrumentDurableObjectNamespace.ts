@@ -1,4 +1,5 @@
 import type { DurableObjectNamespace, DurableObjectStub } from '@cloudflare/workers-types';
+import { isJSRPC } from '../utils/isBinding';
 import { appendRpcMeta } from '../utils/rpcMeta';
 import { instrumentFetcher } from './worker/instrumentFetcher';
 
@@ -57,6 +58,10 @@ export function instrumentDurableObjectNamespace(
  * @param propagateRpcTrace - Whether RPC method calls carry trace context
  */
 function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace: boolean): DurableObjectStub {
+  // Outside workerd (e.g. a test harness), `get()` can return the Durable Object instance itself.
+  // Its methods must run with the instance as `this`, or `#private` fields throw.
+  const isRpcStub = isJSRPC(stub);
+
   return new Proxy(stub, {
     get(target, prop) {
       const value = Reflect.get(target, prop);
@@ -76,6 +81,10 @@ function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace:
         !STUB_NON_RPC_METHODS.has(prop)
       ) {
         return (...args: unknown[]) => Reflect.apply(value, target, appendRpcMeta(args));
+      }
+
+      if (!isRpcStub && typeof value === 'function') {
+        return (...args: unknown[]) => Reflect.apply(value, target, args);
       }
 
       return value;

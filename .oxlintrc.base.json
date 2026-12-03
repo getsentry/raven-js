@@ -76,6 +76,7 @@
     {
       "files": ["**/src/**/*.ts", "**/src/**/*.tsx"],
       "rules": {
+        "sdk/require-timer-unref": "error",
         "sdk/no-unfiltered-url-attributes": "error"
       }
     },
@@ -88,12 +89,14 @@
       }
     },
     {
-      // The rule itself decides which files are browser-facing (see `no-unguarded-span-apis.js`);
+      // The rules themselves decide which files are browser-facing (see `utils/browser-facing.js`);
       // oxlint resolves `files` globs relative to each package's own config, so scoping it to
       // individual packages here is not possible.
       "files": ["**/src/**/*.ts", "**/src/**/*.tsx", "**/addon/**/*.ts"],
       "rules": {
-        "sdk/no-unguarded-span-apis": "error"
+        "sdk/no-unguarded-span-apis": "error",
+        "sdk/no-unguarded-debug-logs": "error",
+        "sdk/require-define-integration": "error"
       }
     },
     {
@@ -247,6 +250,21 @@
       }
     },
     {
+      // SDK source may only call `console.*` inside `consoleSandbox()`, see `no-unsandboxed-console.js`.
+      "files": ["**/src/**"],
+      "rules": {
+        "no-console": "off",
+        "sdk/no-unsandboxed-console": "error"
+      }
+    },
+    {
+      // Vite plugins run at build time and log to the terminal, not through an instrumented `console`.
+      "files": ["**/src/vite/**"],
+      "rules": {
+        "sdk/no-unsandboxed-console": "off"
+      }
+    },
+    {
       "files": ["**/scenarios/**", "**/rollup-utils/**"],
       "rules": {
         "no-console": "off"
@@ -255,7 +273,11 @@
     {
       "files": ["**/src/**"],
       "rules": {
-        "no-restricted-globals": ["error", "window", "document", "location", "navigator"]
+        "no-restricted-globals": ["error", "window", "document", "location", "navigator"],
+        "no-eval": "error",
+        "no-new-func": "error",
+        "sdk/require-exception-mechanism": "error",
+        "sdk/no-unsafe-html-writes": "error"
       }
     },
     {
