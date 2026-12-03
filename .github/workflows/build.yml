@@ -222,7 +222,7 @@ jobs:
   job_size_check:
     name: Size Check
     needs: job_plan_ci
-    timeout-minutes: 15
+    timeout-minutes: 25
     runs-on: ubuntu-24.04-arm
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (github.event_name == 'pull_request' ||

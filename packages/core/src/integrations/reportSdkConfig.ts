@@ -107,6 +107,7 @@ const EXCLUDED_OPTIONS = new Set(['dist', 'dsn', 'environment', 'integrations', 
 function buildConfigAttributes(client: Client): Record<string, string> {
   const {
     sdk,
+    frameworks,
     optionsSetByUser = [],
     integrationsSetByUser,
     removedDefaultIntegrations,
@@ -114,6 +115,17 @@ function buildConfigAttributes(client: Client): Record<string, string> {
   const clientOptions = client.getOptions();
   // Server clients set their runtime as an option; browser clients have none.
   const runtime = 'runtime' in clientOptions ? clientOptions.runtime : isBrowser() ? { name: 'browser' } : undefined;
+  const reportedSdk = frameworks
+    ? {
+        ...sdk,
+        packages: [
+          ...(sdk?.packages || []),
+          ...Object.keys(frameworks)
+            .sort()
+            .map(name => ({ name: `npm:${name}`, version: frameworks[name] })),
+        ],
+      }
+    : sdk;
 
   // Only what the user passed, so SDK defaults never show up as config.
   const options: Record<string, unknown> = Object.fromEntries(
@@ -145,8 +157,8 @@ function buildConfigAttributes(client: Client): Record<string, string> {
 
   // The hash covers the whole payload, so a payload cached by its hash is never stale.
   const payload = JSON.stringify({
-    version: 4,
-    sdk: serialize(sdk),
+    version: 5,
+    sdk: serialize(reportedSdk),
     runtime: serialize(runtime),
     // Not an init() option, so it stays out of `options`.
     ...(removedDefaultIntegrations && { removed_default_integrations: removedDefaultIntegrations }),

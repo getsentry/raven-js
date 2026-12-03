@@ -99,6 +99,32 @@ describe('generateValueInjectionRules', () => {
     });
   });
 
+  describe('with deterministicPrerenders', () => {
+    it('injects the flag only into the server instrumentation file', () => {
+      const result = generateValueInjectionRules({ deterministicPrerenders: true });
+
+      expect(result).toEqual([
+        {
+          matcher: '**/instrumentation.*',
+          rule: {
+            loaders: [
+              {
+                loader: '/mocked/path/to/valueInjectionLoader.js',
+                options: {
+                  values: {
+                    __SENTRY_SERVER_MODULES__: expect.any(Object),
+                    _sentryTurbopack: true,
+                    _sentryDeterministicPrerenders: 'true',
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ]);
+    });
+  });
+
   describe('with nextJsVersion only', () => {
     it('should generate client and server rules when nextJsVersion is provided', () => {
       const result = generateValueInjectionRules({

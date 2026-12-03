@@ -1,6 +1,6 @@
 {
   "name": "@sentry/gatsby",
-  "version": "11.21.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK for Gatsby.js",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/gatsby",
@@ -38,16 +38,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/core": "11.21.0",
-    "@sentry/react": "11.21.0",
-    "@sentry/bundler-plugins": "11.21.0"
+    "@sentry/core": "11.23.0",
+    "@sentry/react": "11.23.0",
+    "@sentry/bundler-plugins": "11.23.0"
   },
   "peerDependencies": {
     "gatsby": "^3.0.0 || ^4.0.0 || ^5.0.0",
     "react": "17.x || 18.x || 19.x"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry-internal/rollup-utils": "11.23.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "webpack": "^5.112.2"

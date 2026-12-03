@@ -988,6 +988,27 @@ describe('release value injection', () => {
     expect(getInjectedValues(finalWebpackConfig)).toMatchObject({ values: { SENTRY_RELEASE: undefined } });
   });
 
+  it('injects `deterministicPrerenders` into the server build only', async () => {
+    const sentryBuildTimeOptions = { deterministicPrerenders: true };
+    const serverConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: serverWebpackConfig,
+      incomingWebpackBuildContext: serverBuildContext,
+      sentryBuildTimeOptions,
+    });
+    const clientConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: clientWebpackConfig,
+      incomingWebpackBuildContext: clientBuildContext,
+      sentryBuildTimeOptions,
+    });
+
+    expect(getInjectedValues(serverConfig)).toMatchObject({ values: { _sentryDeterministicPrerenders: 'true' } });
+    expect(getInjectedValues(clientConfig)).toEqual({
+      values: expect.not.objectContaining({ _sentryDeterministicPrerenders: expect.anything() }),
+    });
+  });
+
   it.each([
     ['server', serverBuildContext],
     ['edge', edgeBuildContext],

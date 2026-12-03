@@ -80,6 +80,8 @@ package. Please refer to the README and instructions of those SDKs for more deta
 - [`@sentry/deno`](https://github.com/getsentry/sentry-javascript/tree/master/packages/deno): SDK for Deno
 - [`@sentry/cloudflare`](https://github.com/getsentry/sentry-javascript/tree/master/packages/cloudflare): SDK for
   Cloudflare
+- [`@sentry/mcp`](https://github.com/getsentry/sentry-javascript/tree/master/packages/mcp): Helpers for MCP servers
+  instrumented with a Sentry SDK
 
 ## Version Support Policy
 

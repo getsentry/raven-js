@@ -42,17 +42,21 @@ function namedExportsOf(ast: ProgramBody): ExportNamedNode[] {
 }
 
 describe('collectors', () => {
-  const ast = parseModule(
-    [
-      "import { imported } from './a';",
-      'class Local {}',
-      'export class Exported {}',
-      'const handWrapped = wrap(Local);',
-      'export const alsoHandWrapped = ns.wrap(Local), plain = 1;',
-      'function fn() {}',
-    ].join('\n'),
-    'module.js',
-  );
+  let ast: ProgramBody;
+
+  beforeAll(() => {
+    ast = parseModule(
+      [
+        "import { imported } from './a';",
+        'class Local {}',
+        'export class Exported {}',
+        'const handWrapped = wrap(Local);',
+        'export const alsoHandWrapped = ns.wrap(Local), plain = 1;',
+        'function fn() {}',
+      ].join('\n'),
+      'module.js',
+    );
+  });
 
   it('collects top-level classes, exported or not', () => {
     expect([...collectTopLevelClasses(ast).keys()]).toEqual(['Local', 'Exported']);
