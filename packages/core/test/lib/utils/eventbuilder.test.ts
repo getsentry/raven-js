@@ -213,6 +213,7 @@ describe('eventFromMessage', () => {
       },
       level: 'info',
       message: 'Test Message',
+      sdkProcessingMetadata: { isMessageWithStacktrace: true },
     });
   });
 

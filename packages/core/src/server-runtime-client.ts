@@ -129,7 +129,7 @@ export class ServerRuntimeClient<
     currentScope: Scope,
     isolationScope: Scope,
   ): PromiseLike<Event> {
-    if (!isExceptionEvent(event)) {
+    if (!isRequestSessionError(event)) {
       return super._processEvent(event, hint, currentScope, isolationScope);
     }
 
@@ -206,7 +206,7 @@ export class ServerRuntimeClient<
     if (super._canErrorChangeSessions(event, hint, currentScope, isolationScope)) {
       return true;
     }
-    if (!isExceptionEvent(event)) {
+    if (!isRequestSessionError(event)) {
       return false;
     }
 
@@ -219,7 +219,7 @@ export class ServerRuntimeClient<
    */
   protected override _updateSessions(event: Event, currentScope: Scope, isolationScope: Scope): void {
     super._updateSessions(event, currentScope, isolationScope);
-    if (isExceptionEvent(event)) {
+    if (isRequestSessionError(event)) {
       setRequestSessionErroredOrCrashed(isolationScope, hasUnhandledException(event));
     }
   }
@@ -403,6 +403,14 @@ export class ServerRuntimeClient<
       }
     });
   }
+}
+
+/**
+ * Whether the event counts as an error in request sessions. The sessions spec says that a `captureMessage` event
+ * must never count, so this excludes a message that has exception values because of `attachStacktrace`.
+ */
+function isRequestSessionError(event: Event): boolean {
+  return isExceptionEvent(event) && !event.sdkProcessingMetadata?.isMessageWithStacktrace;
 }
 
 /**

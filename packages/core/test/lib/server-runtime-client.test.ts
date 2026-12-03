@@ -459,6 +459,29 @@ describe('ServerRuntimeClient', () => {
     });
 
     it.each([
+      ['a sent message', 1],
+      ['a sampled-out message', 0],
+    ])('does not count %s that has a synthetic stack trace', async (_, sampleRate) => {
+      const beforeSend = vi.fn((event: ErrorEvent) => event);
+      client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          sampleRate,
+          beforeSend,
+          attachStacktrace: true,
+          stackParser: () => [{ filename: 'file.js', function: 'fn' }],
+        }),
+      );
+      startRequestSession(client, { requestIsolationScope: getIsolationScope() });
+
+      client.captureMessage('message', 'error', { syntheticException: new Error('message') });
+      await client.flush();
+
+      expect(beforeSend).toHaveBeenCalledTimes(sampleRate);
+      expect(getIsolationScope().getScopeData().sdkProcessingMetadata.requestSession?.status).toBe('ok');
+    });
+
+    it.each([
       ['errored for a handled exception', undefined, 'errored'],
       ['crashed for an unhandled exception', { mechanism: { type: 'test', handled: false } }, 'crashed'],
     ] as const)('records a request whose error overflows the buffer as %s', (_, hint, status) => {
