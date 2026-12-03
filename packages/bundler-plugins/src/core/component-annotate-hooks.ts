@@ -2,7 +2,7 @@ import { createCallSiteRewriter, type RewriteOutput, type TransformMeta } from '
 import { componentAnnotationRule } from './component-annotation-oxc';
 import type { Logger } from './logger';
 
-/** For a loader, which has no plugin to give rules to. */
+/** The SDKs do not call this. It stays for users of `@sentry/bundler-plugins/core`. */
 export function createComponentNameAnnotateHooks(
   ignoredComponents: string[],
   injectIntoHtml: boolean,
