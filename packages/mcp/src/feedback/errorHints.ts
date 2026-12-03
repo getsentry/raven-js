@@ -1,6 +1,6 @@
 import { fill, isError, isObjectLike } from '@sentry/core';
-import type { RegisteredFeedbackTool } from './feedback';
-import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './feedback';
+import type { RegisteredFeedbackTool } from './captureFeedback';
+import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './captureFeedback';
 
 /**
  * A tool result with `isError: true`.
