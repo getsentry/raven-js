@@ -59,7 +59,7 @@ export function parseModule(code: string, id: string, lang: ModuleLang = langFro
   if (!oxc) {
     if (oxc === null && !warnedParserUnavailable) {
       warnedParserUnavailable = true;
-      // eslint-disable-next-line no-console
+      // oxlint-disable-next-line sdk/no-unsandboxed-console -- build-time plugin output
       console.warn(PARSER_UNAVAILABLE_MESSAGE);
     }
     throw new Error(oxc === null ? PARSER_UNAVAILABLE_MESSAGE : '`oxc-parser` has not loaded yet');
