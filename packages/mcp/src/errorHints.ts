@@ -1,6 +1,7 @@
 import type { Event, EventHint } from '@sentry/core';
 import { fill, getGlobalScope, isObjectLike } from '@sentry/core';
-import { formatFeedbackHint, isFeedbackAvailable } from './feedback';
+import type { RegisteredFeedbackTool } from './feedback';
+import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './feedback';
 
 /**
  * A tool result with `isError: true`.
@@ -55,28 +56,39 @@ export function shouldHintFeedback(failure: unknown): boolean {
 }
 
 /**
- * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
+ * Wraps every other tool on the server, registered before or after, so `feedbackHint` inside their calls uses this
+ * feedback tool, and adds the feedback hint to their errors unless `errorHints` is `false`.
  * Thrown errors carry it in their message because MCP SDKs build the error result from the message alone;
- * an event processor restores the original message for Sentry.
+ * an event processor restores the original message for Sentry. Does nothing without a server.
  */
 export function addErrorHints(
-  server: Record<string, unknown>,
-  feedbackToolName: string,
-  recipient: string | undefined,
-  filter?: ErrorHintFilter,
+  feedbackTool: RegisteredFeedbackTool,
+  errorHints: boolean | ErrorHintFilter | undefined,
 ): void {
+  const server = feedbackTool.server as Record<string, unknown> | undefined;
+  if (!server) {
+    return;
+  }
+
   addRestoreMessageProcessor();
 
-  const filterFailure: ErrorHintFilter = filter ?? ((_toolName, failure) => shouldHintFeedback(failure));
+  const feedbackToolName = feedbackTool.name;
+  const filterFailure: ErrorHintFilter =
+    typeof errorHints === 'function' ? errorHints : (_toolName, failure) => shouldHintFeedback(failure);
   // Every hint ends with this, so a failure that already has one (written by the tool) gets no second one.
   const hintMarker = `with \`${feedbackToolName}\``;
-  // Checked per failure, since on Cloudflare the client only exists inside a request.
+  // Checked per failure, since on Cloudflare the client only exists inside a request, and the feedback tool can be
+  // registered or disabled after this runs.
   const shouldHint: ErrorHintFilter = (toolName, failure) =>
-    isFeedbackAvailable() && !mentions(failure, hintMarker) && filterFailure(toolName, failure);
-  const hint = formatFeedbackHint(feedbackToolName, recipient);
+    errorHints !== false &&
+    isFeedbackAvailable() &&
+    isFeedbackToolVisible(server, feedbackToolName) &&
+    !mentions(failure, hintMarker) &&
+    filterFailure(toolName, failure);
+  const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
-      wrapRegisteredTool(name, tool, hint, shouldHint);
+      wrapRegisteredTool(name, tool, feedbackTool, hint, shouldHint);
     }
   };
 
@@ -108,7 +120,13 @@ export function addErrorHints(
 // MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
 const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
 
-function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHint: ErrorHintFilter): void {
+function wrapRegisteredTool(
+  name: string,
+  tool: unknown,
+  feedbackTool: RegisteredFeedbackTool,
+  hint: string,
+  shouldHint: ErrorHintFilter,
+): void {
   if (!isObjectLike(tool) || wrappedTools.has(tool)) {
     return;
   }
@@ -127,7 +145,9 @@ function wrapRegisteredTool(name: string, tool: unknown, hint: string, shouldHin
     }
 
     const wrapped = function (this: unknown, ...args: unknown[]): Promise<unknown> {
-      return callWithHint(() => original.apply(this, args), toolName, hint, shouldHint);
+      return withFeedbackTool(feedbackTool, () =>
+        callWithHint(() => original.apply(this, args), toolName, hint, shouldHint),
+      );
     };
     hintCallbacks.add(wrapped);
     tool[key] = wrapped;

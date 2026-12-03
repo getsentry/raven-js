@@ -1,4 +1,12 @@
-import { captureFeedback, getClient, getCombinedScopeData, getCurrentScope, getIsolationScope } from '@sentry/core';
+import {
+  captureFeedback,
+  getClient,
+  getCombinedScopeData,
+  getCurrentScope,
+  getIsolationScope,
+  isObjectLike,
+  withScope,
+} from '@sentry/core';
 import * as z from 'zod/v4';
 
 /**
@@ -39,7 +47,7 @@ export interface AgentFeedback {
   kind: 'missing' | 'broken' | 'confusing' | 'idea';
   impact: 'blocked' | 'worked_around' | 'friction';
   description: string;
-  toolName?: string;
+  toolName?: string | undefined;
 }
 
 /**
@@ -80,14 +88,14 @@ export interface FeedbackToolDescriptionOptions {
   /**
    * Names the server in the description. Defaults to "this MCP server".
    */
-  serverName?: string;
+  serverName?: string | undefined;
 }
 
 /**
  * Returns the feedback tool's description.
  */
 export function getFeedbackToolDescription(options: FeedbackToolDescriptionOptions = {}): string {
-  const server = options.serverName ? `the ${options.serverName} MCP server` : 'this MCP server';
+  const server = options.serverName ? `the ${options.serverName} server` : 'this MCP server';
 
   return (
     `Report friction with ${server} to its maintainers: a missing tool, a tool that failed or returned wrong data, a confusing tool, or an idea. ` +
@@ -104,16 +112,16 @@ export interface CaptureAgentFeedbackOptions {
   /**
    * Name of the agent client that sent the report, for example `cursor`. Shown as the feedback's name.
    */
-  clientName?: string;
+  clientName?: string | undefined;
   /**
    * ID of the user the agent acts for. Defaults to the user set on the scope.
    * Left out of the feedback's name when `dataCollection.userInfo` is `false`.
    */
-  userId?: string;
+  userId?: string | undefined;
   /**
    * Runs after the built-in token and email scrubbing. Feedback events skip `beforeSend`, so remove sensitive data here.
    */
-  scrub?: (message: string) => string;
+  scrub?: ((message: string) => string) | undefined;
 }
 
 /**
@@ -176,22 +184,69 @@ export function captureAgentFeedback(
 }
 
 /**
- * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. A process runs one server config, so
- * the last call wins.
+ * The feedback tool `addFeedbackTool` or `createFeedbackTool` made, as the hints name it.
  */
-let registeredTool: { name: string; recipient: string | undefined } | undefined;
+export interface RegisteredFeedbackTool {
+  name: string;
+  recipient: string | undefined;
+  server: object | undefined;
+}
+
+/**
+ * The feedback tool from the last `addFeedbackTool` or `createFeedbackTool` call. Used outside the tool calls of a
+ * server that has one, where the last call wins.
+ */
+let registeredTool: RegisteredFeedbackTool | undefined;
+
+// Scope metadata is copied when the handler forks the scope (e.g. `startSpan`) and is dropped before events are sent.
+const FEEDBACK_TOOL_METADATA_KEY = 'mcpFeedbackTool';
 
 /**
  * Records the tool `addFeedbackTool` or `createFeedbackTool` made, so `feedbackHint` and `withFeedbackHint` use it.
  */
-export function setRegisteredFeedbackTool(name: string, recipient: string | undefined): void {
-  registeredTool = { name, recipient };
+export function setRegisteredFeedbackTool(tool: RegisteredFeedbackTool): void {
+  registeredTool = tool;
+}
+
+/**
+ * Runs a tool call of the feedback tool's server, so `feedbackHint` and `withFeedbackHint` inside it use that server's
+ * feedback tool even when several servers have one.
+ */
+export function withFeedbackTool<T>(tool: RegisteredFeedbackTool, callback: () => T): T {
+  return withScope(scope => {
+    scope.setSDKProcessingMetadata({ [FEEDBACK_TOOL_METADATA_KEY]: tool });
+
+    return callback();
+  });
+}
+
+function getFeedbackTool(): RegisteredFeedbackTool | undefined {
+  const scopeTool = getCurrentScope().getScopeData().sdkProcessingMetadata[FEEDBACK_TOOL_METADATA_KEY];
+
+  return (scopeTool as RegisteredFeedbackTool | undefined) ?? registeredTool;
+}
+
+/**
+ * Whether the tool is registered and enabled on the server, so agents can call it.
+ * Both MCP SDKs skip tools with `enabled: false` in `tools/list` and `tools/call`.
+ * True without a server, or for one that does not keep its tools in `_registeredTools`.
+ */
+export function isFeedbackToolVisible(server: object | undefined, name: string): boolean {
+  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
+  const tools = (server as Record<string, unknown> | undefined)?.['_registeredTools'];
+  if (!isObjectLike(tools)) {
+    return true;
+  }
+
+  const tool = tools[name];
+
+  return isObjectLike(tool) && tool['enabled'] !== false;
 }
 
 /**
  * Returns the sentence that points the agent at the tool `addFeedbackTool` or `createFeedbackTool` made, for tool errors.
- * Empty until one of them made the tool, and while Sentry has no client, so agents are never sent to a tool they
- * cannot call.
+ * Empty until one of them made the tool, while Sentry has no client, and while the tool is not registered or is
+ * disabled on the server given to them, so agents are never sent to a tool they cannot call.
  * `condition` defaults to "If this keeps failing after you adjust your request".
  *
  * @example
@@ -200,11 +255,12 @@ export function setRegisteredFeedbackTool(name: string, recipient: string | unde
  * ```
  */
 export function feedbackHint(condition?: string): string {
-  if (!registeredTool || !isFeedbackAvailable()) {
+  const tool = getFeedbackTool();
+  if (!tool || !isFeedbackAvailable() || !isFeedbackToolVisible(tool.server, tool.name)) {
     return '';
   }
 
-  return formatFeedbackHint(registeredTool.name, registeredTool.recipient, condition);
+  return formatFeedbackHint(tool.name, tool.recipient, condition);
 }
 
 /**

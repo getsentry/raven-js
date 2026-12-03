@@ -143,7 +143,7 @@ describe('feedbackHint', () => {
 
   it('points the agent at the feedback tool', () => {
     mockClient();
-    setRegisteredFeedbackTool('submit_feedback', undefined);
+    setRegisteredFeedbackTool({ name: 'submit_feedback', recipient: undefined, server: undefined });
 
     expect(feedbackHint()).toBe(
       "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.",
@@ -168,7 +168,7 @@ describe('feedbackHint', () => {
 
 describe('getFeedbackToolDescription', () => {
   it('names the server when given', () => {
-    expect(getFeedbackToolDescription({ serverName: 'Acme' })).toContain('Report friction with the Acme MCP server');
+    expect(getFeedbackToolDescription({ serverName: 'Acme' })).toContain('Report friction with the Acme server');
     expect(getFeedbackToolDescription()).toContain('Report friction with this MCP server');
   });
 

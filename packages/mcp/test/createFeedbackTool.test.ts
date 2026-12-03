@@ -35,7 +35,7 @@ describe('createFeedbackTool', () => {
     expect(tool.name).toBe('submit_feedback');
     expect(tool.config).toEqual({
       title: 'Submit Feedback',
-      description: expect.stringContaining('the Orders MCP server'),
+      description: expect.stringContaining('the Orders server'),
       inputSchema: feedbackInputSchema,
       outputSchema: feedbackOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
@@ -103,6 +103,39 @@ describe('createFeedbackTool', () => {
       expect(await tools['search']!.handler()).toEqual({ ...failed, content });
     },
   );
+
+  it('adds no hints while the tool is not registered or is disabled on the server', async () => {
+    type Handler = (...args: never[]) => unknown;
+    const tools: Record<string, { handler: Handler; enabled?: boolean }> = {};
+    const server = {
+      _registeredTools: tools,
+      registerTool: (name: string, _config: unknown, handler: Handler) => (tools[name] = { handler }),
+    };
+    const failed = { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
+    const hint =
+      "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.";
+
+    const tool = createFeedbackTool({ server });
+    server.registerTool('search', {}, () => failed);
+
+    expect(await tools['search']!.handler()).toEqual(failed);
+    expect(feedbackHint()).toBe('');
+    expect(withFeedbackHint({ content: [] })).toEqual({ content: [] });
+
+    server.registerTool(tool.name, tool.config, tool.handler);
+
+    expect(await tools['search']!.handler()).toEqual({
+      ...failed,
+      content: [...failed.content, { type: 'text', text: hint }],
+    });
+    expect(feedbackHint()).toBe(hint);
+
+    tools[tool.name]!.enabled = false;
+
+    expect(await tools['search']!.handler()).toEqual(failed);
+    expect(feedbackHint()).toBe('');
+    expect(withFeedbackHint({ content: [] })).toEqual({ content: [] });
+  });
 
   it('returns an error while Sentry has no client', () => {
     vi.mocked(getClient).mockReturnValue(undefined);

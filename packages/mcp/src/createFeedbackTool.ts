@@ -17,33 +17,33 @@ import {
  */
 export interface CreateFeedbackToolOptions {
   /**
-   * Names the server in the tool description and in the hints, which then say
-   * "report it to the {serverName} team". Defaults to "this MCP server".
+   * Full name of the server, such as `Acme MCP`. The tool description then says "the {serverName} server" and the
+   * hints say "report it to the {serverName} team". Defaults to "this MCP server".
    */
-  serverName?: string;
+  serverName?: string | undefined;
   /**
    * Name of the tool. Defaults to `submit_feedback`.
    */
-  name?: string;
+  name?: string | undefined;
   /**
    * Replaces the default tool description.
    */
-  description?: string;
+  description?: string | undefined;
   /**
    * Extra scrubbing applied to each report's message. See `captureAgentFeedback`.
    */
-  scrub?: (message: string) => string;
+  scrub?: ((message: string) => string) | undefined;
   /**
    * The MCP server the tool is registered on. Each report then names the agent that sent it, and the server's
    * other tools get error hints.
    */
-  server?: object;
+  server?: object | undefined;
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool. Needs `server`.
    * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
    * Pass a function to choose per failure, or `false` to turn the hints off.
    */
-  errorHints?: boolean | ErrorHintFilter;
+  errorHints?: boolean | ErrorHintFilter | undefined;
 }
 
 interface McpServerWithClient {
@@ -116,16 +116,10 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
     };
   };
 
-  setRegisteredFeedbackTool(name, recipient);
+  const registered = { name, recipient, server: options.server };
+  setRegisteredFeedbackTool(registered);
 
-  if (options.server && options.errorHints !== false) {
-    addErrorHints(
-      options.server as Record<string, unknown>,
-      name,
-      recipient,
-      typeof options.errorHints === 'function' ? options.errorHints : undefined,
-    );
-  }
+  addErrorHints(registered, options.errorHints);
 
   return {
     name,

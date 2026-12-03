@@ -144,7 +144,7 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
     const { tools } = await client.listTools();
     const feedbackTool = tools.find(tool => tool.name === 'submit_feedback');
 
-    expect(feedbackTool?.description).toContain('Report friction with the Echo-V2 MCP server');
+    expect(feedbackTool?.description).toContain('Report friction with the Echo-V2 server');
     expect(feedbackTool?.inputSchema).toMatchObject({
       type: 'object',
       properties: {
@@ -212,6 +212,21 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
         ),
       },
     ]);
+  });
+
+  // Runs last: the feedback tool stays disabled for the rest of the app's life.
+  await test.step('stops pointing at the feedback tool once it is disabled', async () => {
+    await client.callTool({ name: 'disable-feedback', arguments: {} });
+
+    const { tools } = await client.listTools();
+    expect(tools.map(tool => tool.name)).not.toContain('submit_feedback');
+
+    const result = await client.callTool({ name: 'always-error', arguments: {} });
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([
+      { type: 'text', text: expect.stringContaining('intentional error for span status testing') },
+    ]);
+    expect(JSON.stringify(result.content)).not.toContain('submit_feedback');
   });
 
   await client.close();
