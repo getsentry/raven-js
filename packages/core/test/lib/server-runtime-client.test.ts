@@ -431,5 +431,22 @@ describe('ServerRuntimeClient', () => {
 
       expect(emitSpy).not.toHaveBeenCalledWith('afterWrapMcpServer', expect.anything());
     });
+
+    it('holds at most 100 servers wrapped before any client existed', () => {
+      for (let i = 0; i < 101; i++) {
+        wrapMcpServerWithSentry(createMockMcpServerWithRegisterApi());
+      }
+
+      const onServerWrapped = vi.fn();
+      const client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          integrations: [{ name: 'Test', setup: c => void c.on('afterWrapMcpServer', onServerWrapped) }],
+        }),
+      );
+      client.init();
+
+      expect(onServerWrapped).toHaveBeenCalledTimes(100);
+    });
   });
 });

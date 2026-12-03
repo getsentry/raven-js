@@ -1,6 +1,6 @@
 import type { Client } from '@sentry/core';
 import { getClient } from '@sentry/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
 import type { FeedbackToolDefinition } from '../../src/feedback/createFeedbackTool';
 import { mcpFeedbackIntegration } from '../../src/feedback/integration';
@@ -20,29 +20,26 @@ function createServer(serverInfo: { name: string; title?: string } = { name: 'ac
   return { _registeredTools, registerTool, server: { _serverInfo: serverInfo } };
 }
 
-// Sets the integration up on a client and returns what core's `wrapMcpServerWithSentry` does for each server it wraps.
+// Sets the integration up on the current client and returns what core's `wrapMcpServerWithSentry` does for each
+// server it wraps.
 function setUp(integration: ReturnType<typeof mcpFeedbackIntegration>): (server: object) => void {
   const listeners: Array<(server: object) => void> = [];
   const client = {
+    getDsn: () => ({}),
+    getDataCollectionOptions: () => ({ userInfo: true }),
     on: (hook: string, listener: (server: object) => void) => {
       if (hook === 'afterWrapMcpServer') {
         listeners.push(listener);
       }
     },
   } as unknown as Client;
+  vi.mocked(getClient).mockReturnValue(client);
   integration.setup!(client);
 
   return server => listeners.forEach(listener => listener(server));
 }
 
 describe('mcpFeedbackIntegration', () => {
-  beforeEach(() => {
-    vi.mocked(getClient).mockReturnValue({
-      getDsn: () => ({}),
-      getDataCollectionOptions: () => ({ userInfo: true }),
-    } as unknown as ReturnType<typeof getClient>);
-  });
-
   afterEach(() => {
     vi.clearAllMocks();
   });
@@ -101,5 +98,17 @@ describe('mcpFeedbackIntegration', () => {
 
     expect(registerTools[0]).toHaveBeenCalledTimes(1);
     expect(registerTools[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns and adds nothing when @sentry/mcp sees another client than the SDK, as with a second @sentry/core', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const on = vi.fn();
+    vi.mocked(getClient).mockReturnValue(undefined);
+
+    mcpFeedbackIntegration().setup!({ on } as unknown as Client);
+
+    expect(on).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('different version than your Sentry SDK'));
+    warn.mockRestore();
   });
 });

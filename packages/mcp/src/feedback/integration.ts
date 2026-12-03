@@ -1,5 +1,5 @@
 import type { IntegrationFn } from '@sentry/core';
-import { defineIntegration, isObjectLike } from '@sentry/core';
+import { consoleSandbox, defineIntegration, getClient, isObjectLike } from '@sentry/core';
 import { addFeedbackTool } from './addFeedbackTool';
 import type { FeedbackToolOptions } from './createFeedbackTool';
 import type { ErrorHintFilter } from './errorHints';
@@ -22,6 +22,16 @@ const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) =
   return {
     name: INTEGRATION_NAME,
     setup(client) {
+      // A second copy of `@sentry/core` keeps its scopes apart, so it would see no client and every report would fail.
+      if (getClient() !== client) {
+        consoleSandbox(() => {
+          console.warn(
+            '[Sentry] `mcpFeedbackIntegration` is off: `@sentry/mcp` is on a different version than your Sentry SDK. Keep all `@sentry/*` packages on the same version.',
+          );
+        });
+        return;
+      }
+
       client.on('afterWrapMcpServer', server => {
         // oxlint-disable-next-line typescript/no-deprecated
         addFeedbackTool(server, { ...options, serverName: options.serverName ?? getServerName(server) });

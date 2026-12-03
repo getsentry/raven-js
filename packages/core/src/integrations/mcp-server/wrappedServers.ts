@@ -1,16 +1,28 @@
 import type { Client } from '../../client';
 import { getClient } from '../../currentScopes';
 
-// Servers wrapped at module scope, before `Sentry.init()`, such as on Cloudflare where `init` runs in the first request.
+/**
+ * Servers wrapped at module scope, before `Sentry.init()`, such as on Cloudflare where `init` runs in the first
+ * request.
+ */
 const serversWrappedBeforeInit = new Set<object>();
 
 /**
- * Emits `afterWrapMcpServer` for a freshly wrapped server, or holds the server until a client inits.
+ * Module-scope servers are few. The cap stops an app that never calls `init` but wraps a server per request from
+ * holding every server forever.
+ */
+const MAX_SERVERS_WRAPPED_BEFORE_INIT = 100;
+
+/**
+ * Emits `afterWrapMcpServer` for a freshly wrapped server, or holds up to 100 servers until a client inits.
  */
 export function notifyMcpServerWrapped(server: object): void {
   const client = getClient();
   if (!client) {
-    serversWrappedBeforeInit.add(server);
+    if (serversWrappedBeforeInit.size < MAX_SERVERS_WRAPPED_BEFORE_INIT) {
+      serversWrappedBeforeInit.add(server);
+    }
+
     return;
   }
 
