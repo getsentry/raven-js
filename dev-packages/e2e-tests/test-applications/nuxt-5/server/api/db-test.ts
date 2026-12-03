@@ -18,10 +18,10 @@ export default defineHandler(async event => {
 
     case 'prepare-all': {
       await db.exec('CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY, name TEXT, price REAL)');
-      await db.exec(`INSERT OR REPLACE INTO products (id, name, price) VALUES
-        (1, 'Product A', 10.99),
-        (2, 'Product B', 20.50),
-        (3, 'Product C', 15.25)`);
+      // One line, because D1 runs every line of `exec` as a statement of its own.
+      await db.exec(
+        `INSERT OR REPLACE INTO products (id, name, price) VALUES (1, 'Product A', 10.99), (2, 'Product B', 20.50), (3, 'Product C', 15.25)`,
+      );
       const stmt = db.prepare('SELECT * FROM products WHERE price > ?');
       const results = await stmt.all(10);
       return { success: true, count: results.length, results };
@@ -36,10 +36,9 @@ export default defineHandler(async event => {
 
     case 'prepare-bind': {
       await db.exec('CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, category TEXT, value INTEGER)');
-      await db.exec(`INSERT OR REPLACE INTO items (id, category, value) VALUES
-        (1, 'electronics', 100),
-        (2, 'books', 50),
-        (3, 'electronics', 200)`);
+      await db.exec(
+        `INSERT OR REPLACE INTO items (id, category, value) VALUES (1, 'electronics', 100), (2, 'books', 50), (3, 'electronics', 200)`,
+      );
       const stmt = db.prepare('SELECT * FROM items WHERE category = ?');
       const boundStmt = stmt.bind('electronics');
       const results = await boundStmt.all();
@@ -54,17 +53,17 @@ export default defineHandler(async event => {
     }
 
     case 'exec': {
-      await db.exec('DROP TABLE IF EXISTS logs');
-      await db.exec('CREATE TABLE logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)');
-      const result = await db.exec(`INSERT INTO logs (message, level) VALUES ('Test log', 'INFO')`);
+      await db.exec('DROP TABLE IF EXISTS exec_logs');
+      await db.exec('CREATE TABLE exec_logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)');
+      const result = await db.exec(`INSERT INTO exec_logs (message, level) VALUES ('Test log', 'INFO')`);
       return { success: true, result };
     }
 
     case 'error': {
       // A successful query runs first so the captured error carries a query breadcrumb: with span
       // streaming there is no transaction event left to read breadcrumbs off.
-      await db.exec('CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)');
-      await db.exec(`INSERT INTO logs (message, level) VALUES ('Test log', 'INFO')`);
+      await db.exec('CREATE TABLE IF NOT EXISTS error_logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)');
+      await db.exec(`INSERT INTO error_logs (message, level) VALUES ('Test log', 'INFO')`);
 
       const stmt = db.prepare('SELECT * FROM nonexistent_table WHERE invalid_column = ?');
       await stmt.get(1);

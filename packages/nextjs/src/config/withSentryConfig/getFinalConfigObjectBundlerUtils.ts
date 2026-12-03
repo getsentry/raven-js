@@ -6,6 +6,12 @@ import {
 import { getBuildLogger } from '../buildLogger';
 import { handleRunAfterProductionCompile } from '../handleRunAfterProductionCompile';
 import type { RouteManifest } from '../manifest/types';
+import {
+  getDeleteSourceMapsOption,
+  SDK_DELETES_SOURCE_MAPS_MESSAGE,
+  sentryEnablesSourceMaps,
+  setSdkDeletesSourceMaps,
+} from '../sourceMapOptions';
 import { constructTurbopackConfig } from '../turbopack';
 import type { NextConfigObject, SentryBuildOptions, TurbopackOptions } from '../types';
 import { detectActiveBundler, supportsProductionCompileHook, supportsTurbopackRuleCondition } from '../util';
@@ -164,6 +170,8 @@ export function resolveUseRunAfterProductionCompileHookOption(
  * Hooks into Next.js' `compiler.runAfterProductionCompile` to run Sentry release/sourcemap handling.
  *
  * Note: this mutates `incomingUserNextConfigObject`.
+ *
+ * @returns Whether the hook is set up.
  */
 export function maybeSetUpRunAfterProductionCompileHook({
   incomingUserNextConfigObject,
@@ -181,31 +189,30 @@ export function maybeSetUpRunAfterProductionCompileHook({
   bundlerInfo: BundlerInfo;
   turboPackConfig: TurbopackOptions | undefined;
   shouldUseRunAfterProductionCompileHook: boolean;
-}): void {
-  if (!shouldUseRunAfterProductionCompileHook) {
-    return;
+}): boolean {
+  if (!shouldUseRunAfterProductionCompileHook || !supportsProductionCompileHook(nextJsVersion ?? '')) {
+    return false;
   }
 
-  if (!supportsProductionCompileHook(nextJsVersion ?? '')) {
-    return;
-  }
+  const runSentryHook = (distDir: string): Promise<void> =>
+    handleRunAfterProductionCompile(
+      {
+        releaseName,
+        distDir,
+        buildTool: bundlerInfo.isTurbopack ? 'turbopack' : 'webpack',
+        usesNativeDebugIds: bundlerInfo.isTurbopack ? turboPackConfig?.debugIds : undefined,
+        sriEnabled: !!incomingUserNextConfigObject.experimental?.sri,
+      },
+      userSentryOptions,
+    );
 
   if (incomingUserNextConfigObject?.compiler?.runAfterProductionCompile === undefined) {
     incomingUserNextConfigObject.compiler ??= {};
 
     incomingUserNextConfigObject.compiler.runAfterProductionCompile = async ({ distDir }) => {
-      await handleRunAfterProductionCompile(
-        {
-          releaseName,
-          distDir,
-          buildTool: bundlerInfo.isTurbopack ? 'turbopack' : 'webpack',
-          usesNativeDebugIds: bundlerInfo.isTurbopack ? turboPackConfig?.debugIds : undefined,
-          sriEnabled: !!incomingUserNextConfigObject.experimental?.sri,
-        },
-        userSentryOptions,
-      );
+      await runSentryHook(distDir);
     };
-    return;
+    return true;
   }
 
   if (typeof incomingUserNextConfigObject.compiler.runAfterProductionCompile === 'function') {
@@ -215,39 +222,37 @@ export function maybeSetUpRunAfterProductionCompileHook({
         async apply(target, thisArg, argArray) {
           const { distDir }: { distDir: string } = argArray[0] ?? { distDir: '.next' };
           await target.apply(thisArg, argArray);
-          await handleRunAfterProductionCompile(
-            {
-              releaseName,
-              distDir,
-              buildTool: bundlerInfo.isTurbopack ? 'turbopack' : 'webpack',
-              usesNativeDebugIds: bundlerInfo.isTurbopack ? turboPackConfig?.debugIds : undefined,
-              sriEnabled: !!incomingUserNextConfigObject.experimental?.sri,
-            },
-            userSentryOptions,
-          );
+          await runSentryHook(distDir);
         },
       },
     );
-    return;
+    return true;
   }
 
   getBuildLogger(userSentryOptions.silent).warn(
     '[@sentry/nextjs] The configured `compiler.runAfterProductionCompile` option is not a function. Will not run source map and release management logic.',
   );
+  return false;
 }
 
 /**
  * For supported turbopack builds, auto-enables browser sourcemaps and defaults to deleting them after upload.
  *
- * Note: this mutates both `incomingUserNextConfigObject` and `userSentryOptions`.
+ * Note: this mutates `incomingUserNextConfigObject`.
+ *
+ * @param hookIsSetUp Whether the `runAfterProductionCompile` hook is set up. Only this hook uploads and
+ * deletes the source maps of a turbopack build. Without it they would stay in `.next/static`, where
+ * they are served publicly.
  */
 export function maybeEnableTurbopackSourcemaps(
   incomingUserNextConfigObject: NextConfigObject,
   userSentryOptions: SentryBuildOptions,
   bundlerInfo: BundlerInfo,
+  hookIsSetUp: boolean,
 ): void {
   // Enable source maps for turbopack builds
-  if (!bundlerInfo.isTurbopackSupported || !bundlerInfo.isTurbopack || userSentryOptions.sourcemaps?.disable) {
+  const { isTurbopack, isTurbopackSupported } = bundlerInfo;
+  if (!isTurbopackSupported || !isTurbopack || !sentryEnablesSourceMaps(userSentryOptions, hookIsSetUp)) {
     return;
   }
 
@@ -264,20 +269,15 @@ export function maybeEnableTurbopackSourcemaps(
   incomingUserNextConfigObject.productionBrowserSourceMaps = true;
 
   // Enable source map deletion if not explicitly disabled
-  if (userSentryOptions.sourcemaps?.deleteSourcemapsAfterUpload !== undefined) {
+  if (getDeleteSourceMapsOption(userSentryOptions) !== undefined) {
     return;
   }
 
   if (userSentryOptions.debug) {
-    logger.warn(
-      '[@sentry/nextjs] Source maps will be automatically deleted after being uploaded to Sentry. If you want to keep the source maps, set the `sourcemaps.deleteSourcemapsAfterUpload` option to false in `withSentryConfig()`. If you do not want to generate and upload sourcemaps at all, set the `sourcemaps.disable` option to true.',
-    );
+    logger.warn(SDK_DELETES_SOURCE_MAPS_MESSAGE);
   }
 
-  userSentryOptions.sourcemaps = {
-    ...userSentryOptions.sourcemaps,
-    deleteSourcemapsAfterUpload: true,
-  };
+  setSdkDeletesSourceMaps(userSentryOptions);
 }
 
 /**
@@ -332,6 +332,7 @@ export function getWebpackPatch({
   routeManifest,
   nextJsVersion,
   shouldUseRunAfterProductionCompileHook,
+  hookIsSetUp,
   bundlerInfo,
   vercelCronsConfigResult,
 }: {
@@ -341,6 +342,7 @@ export function getWebpackPatch({
   routeManifest: RouteManifest | undefined;
   nextJsVersion: string | undefined;
   shouldUseRunAfterProductionCompileHook: boolean;
+  hookIsSetUp: boolean;
   bundlerInfo: BundlerInfo;
   vercelCronsConfigResult: VercelCronsConfigResult;
 }): Partial<NextConfigObject> {
@@ -356,6 +358,8 @@ export function getWebpackPatch({
       routeManifest,
       nextJsVersion,
       useRunAfterProductionCompileHook: shouldUseRunAfterProductionCompileHook,
+      // With the hook option, the webpack plugins leave the upload and the deletion to the hook.
+      sourceMapUploadStepRuns: !shouldUseRunAfterProductionCompileHook || hookIsSetUp,
       vercelCronsConfigResult,
     }),
   };

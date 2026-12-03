@@ -4,7 +4,7 @@ import type { Client } from '@sentry/core';
 import {
   _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
-  _INTERNAL_applyBrowserTunnelDefaults as applyBrowserTunnelDefaults,
+  applyBrowserTunnelDefaults,
   consoleSandbox,
   GLOBAL_OBJ,
   setTag,
@@ -31,7 +31,6 @@ export function init(userOptions: BrowserOptions): Client | undefined {
 
     if (hasBrowserTracing) {
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.warn(
           'browserTracingIntegration is not fully compatible with @sentry/react-router. Please use reactRouterTracingIntegration instead.',
         );

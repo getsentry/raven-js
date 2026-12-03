@@ -3,11 +3,9 @@ import {
   debug,
   getActiveSpan,
   getClient,
-  getRootSpan,
   hasSpanStreamingEnabled,
   LRUMap,
   SPAN_STATUS_ERROR,
-  spanIsIgnored,
   spanToJSON,
   startInactiveSpan,
   stringify,
@@ -71,6 +69,16 @@ interface LangChainRun {
 }
 
 /**
+ * Whether a streamed token carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Chat models report tool-call chunks with an empty token.
+ */
+function hasOutput(token: string, fields: unknown): boolean {
+  const toolCallChunks = (fields as { chunk?: { message?: { tool_call_chunks?: unknown[] } } } | undefined)?.chunk
+    ?.message?.tool_call_chunks;
+  return !!(token || toolCallChunks?.length);
+}
+
+/**
  * Creates a Sentry callback handler for LangChain
  * Returns a plain object that LangChain will call via duck-typing
  *
@@ -124,19 +132,11 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
     return ancestors;
   };
 
-  // LangChain never makes our run spans active, so a run starts under its nearest ancestor run span. Like core,
-  // an ignored span only parents when it is a root, which drops its subtree. The active span stays the parent
-  // if the ancestor run has no span, or if another span was opened since that run started.
+  // LangChain never makes our run spans active, so a run starts under its nearest ancestor run span. The active
+  // span stays the parent if there is no ancestor run, or if another span was opened since that run started.
   const getParentRunSpan = (ancestors: LangChainRun[], activeSpan: Span | undefined): Span | undefined => {
-    for (const run of ancestors) {
-      if (run.activeSpan !== activeSpan) {
-        return undefined;
-      }
-      if (!spanIsIgnored(run.span) || getRootSpan(run.span) === run.span) {
-        return run.span;
-      }
-    }
-    return undefined;
+    const [run] = ancestors;
+    return run && run.activeSpan === activeSpan ? run.span : undefined;
   };
 
   const startRunSpan = (call: LangChainRunCallInfo, recordOutputs: boolean, start: () => Span): LangChainRun => {
@@ -302,9 +302,16 @@ export function createLangChainCallbackHandler(options: LangChainOptions = {}): 
     },
 
     // Called for each streamed chunk.
-    handleLLMNewToken(_token: string, _idx: unknown, runId: string) {
+    handleLLMNewToken(
+      token: string,
+      _idx: unknown,
+      runId: string,
+      _parentRunId?: string,
+      _tags?: string[],
+      fields?: unknown,
+    ) {
       const span = runs.get(runId)?.span;
-      if (span) {
+      if (span && hasOutput(token, fields)) {
         recordTimeToFirstChunk(span);
       }
     },

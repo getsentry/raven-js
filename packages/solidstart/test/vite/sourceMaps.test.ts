@@ -1,7 +1,10 @@
-import type { SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
+import type { SentryVitePluginInternalOptions } from '@sentry/bundler-plugins/vite';
+import { escapeStringForRegex } from '@sentry/core';
 import type { Plugin, UserConfig } from 'vite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentrySolidStart } from '../../src/vite/sentrySolidStart';
+import { sentrySolidStartVite } from '../../src/vite/sentrySolidStartVite';
+import type { SourceMapState } from '../../src/vite/sourceMaps';
 import {
   getUpdatedSourceMapSettings,
   makeAddSentryVitePlugin,
@@ -9,25 +12,46 @@ import {
   makeEnableSourceMapsVitePlugin,
 } from '../../src/vite/sourceMaps';
 
-const mockedSentryVitePlugin = {
-  name: 'sentry-vite-debug-id-upload-plugin',
-  writeBundle: vi.fn(),
-};
+let lastPluginOptions: SentryVitePluginInternalOptions | undefined;
 
-// Captured so tests can await the deferred `filesToDeleteAfterUpload` promise, which
-// `toHaveBeenCalledWith` can only match by identity.
-let lastPluginOptions: SentryVitePluginOptions | undefined;
+/** What the options returned when the mocked Sentry plugin's `config` hook ran. */
+let optionsAtSentryConfigHook: { deletion?: boolean; sdkDelete?: boolean } | undefined;
 
-const sentryVitePluginSpy = vi.fn((options: SentryVitePluginOptions) => {
+const sentryVitePluginSpy = vi.fn((options: SentryVitePluginInternalOptions): Plugin[] => {
   lastPluginOptions = options;
-  return [mockedSentryVitePlugin];
+  return [
+    {
+      name: 'sentry-vite-debug-id-upload-plugin',
+      config() {
+        optionsAtSentryConfigHook = { deletion: getDeleteOption(), sdkDelete: getSdkDeleteOption() };
+      },
+    },
+  ];
 });
 
-/** Runs a plugin's `config` hook the way Vite does. */
-function runConfigHook(plugin: Plugin, config: UserConfig = {}): void {
-  const hook = plugin.config;
-  const handler = typeof hook === 'function' ? hook : hook?.handler;
-  handler?.call({} as never, config, { command: 'build', mode: 'production' });
+/** Runs each plugin's `config` hook in order over one config, merging `build` the way Vite does. */
+function runConfigHooks(plugins: Plugin[], config: UserConfig): UserConfig {
+  for (const plugin of plugins) {
+    const hook = plugin.config;
+    const handler = typeof hook === 'function' ? hook : hook?.handler;
+    const contributed = handler?.call({} as never, config, { command: 'build', mode: 'production' }) as
+      | UserConfig
+      | undefined;
+    if (contributed?.build) {
+      config.build = { ...config.build, ...contributed.build };
+    }
+  }
+  return config;
+}
+
+/** The plugin's delete value without `sourcemaps.delete`: the user's value wins over the SDK's. */
+function getDeleteOption(environment?: string): boolean | undefined {
+  return lastPluginOptions?.sourcemaps?.deleteSourcemapsAfterUpload ?? getSdkDeleteOption(environment);
+}
+
+function getSdkDeleteOption(environment?: string): boolean | undefined {
+  const value = lastPluginOptions?.sourcemaps?.sdkDeleteSourceMaps;
+  return typeof value === 'function' ? value(environment) : value;
 }
 
 vi.mock('@sentry/bundler-plugins/vite', async () => {
@@ -35,12 +59,13 @@ vi.mock('@sentry/bundler-plugins/vite', async () => {
 
   return {
     ...original,
-    sentryVitePlugin: (options: SentryVitePluginOptions) => sentryVitePluginSpy(options),
+    sentryVitePlugin: (options: SentryVitePluginInternalOptions) => sentryVitePluginSpy(options),
   };
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  optionsAtSentryConfigHook = undefined;
 });
 
 describe('makeSourceMapsVitePlugin()', () => {
@@ -73,26 +98,44 @@ describe('makeSourceMapsVitePlugin()', () => {
 
     expect(contributed).toEqual({ build: { sourcemap: 'hidden' } });
   });
+
+  it('records that it enabled source maps', () => {
+    const state: SourceMapState = { sdkEnabledSourceMaps: false };
+
+    runConfigHooks(makeEnableSourceMapsVitePlugin({}, state), {});
+
+    expect(state.sdkEnabledSourceMaps).toBe(true);
+  });
+
+  it.each([['hidden'], ['inline'], [true], [false]] as const)(
+    'does not record a `%s` setting the user made',
+    setting => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const state: SourceMapState = { sdkEnabledSourceMaps: true };
+
+      runConfigHooks(makeEnableSourceMapsVitePlugin({}, state), { build: { sourcemap: setting } });
+
+      expect(state.sdkEnabledSourceMaps).toBe(false);
+    },
+  );
 });
 
 describe('makeAddSentryVitePlugin()', () => {
   it('passes user-specified vite plugin options to vite plugin', () => {
-    makeAddSentryVitePlugin(
-      {
-        org: 'my-org',
-        authToken: 'my-token',
-        applicationKey: 'my-app-key',
-        sentryUrl: 'https://my.sentry.io',
-        moduleMetadata: { team: 'sdk' },
-        sourcemaps: {
-          filesToDeleteAfterUpload: ['baz/*.js'],
-        },
-        bundleSizeOptimizations: {
-          excludeTracing: true,
-        },
+    makeAddSentryVitePlugin({
+      org: 'my-org',
+      authToken: 'my-token',
+      applicationKey: 'my-app-key',
+      sentryUrl: 'https://my.sentry.io',
+      moduleMetadata: { team: 'sdk' },
+      sourcemaps: {
+        filesToDeleteAfterUpload: ['baz/*.js'],
       },
-      {},
-    );
+      bundleSizeOptimizations: {
+        excludeTracing: true,
+      },
+    });
 
     expect(sentryVitePluginSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -104,73 +147,12 @@ describe('makeAddSentryVitePlugin()', () => {
         moduleMetadata: { team: 'sdk' },
         sourcemaps: {
           filesToDeleteAfterUpload: ['baz/*.js'],
+          deleteSourcemapsAfterUpload: undefined,
+          sdkDeleteSourceMaps: expect.any(Function),
         },
         bundleSizeOptimizations: {
           excludeTracing: true,
         },
-      }),
-    );
-  });
-
-  it('should update `filesToDeleteAfterUpload` if source map generation was previously not defined', () => {
-    makeAddSentryVitePlugin(
-      {
-        org: 'my-org',
-        authToken: 'my-token',
-        bundleSizeOptimizations: {
-          excludeTracing: true,
-        },
-      },
-      {},
-    );
-
-    expect(sentryVitePluginSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourcemaps: expect.objectContaining({
-          filesToDeleteAfterUpload: ['.*/**/*.map'],
-        }),
-      }),
-    );
-  });
-
-  it('should not update `filesToDeleteAfterUpload` if source map generation was previously enabled', () => {
-    makeAddSentryVitePlugin(
-      {
-        org: 'my-org',
-        authToken: 'my-token',
-        bundleSizeOptimizations: {
-          excludeTracing: true,
-        },
-      },
-      { build: { sourcemap: true } },
-    );
-
-    expect(sentryVitePluginSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourcemaps: expect.objectContaining({
-          filesToDeleteAfterUpload: undefined,
-        }),
-      }),
-    );
-  });
-
-  it('should not update `filesToDeleteAfterUpload` if source map generation was previously disabled', () => {
-    makeAddSentryVitePlugin(
-      {
-        org: 'my-org',
-        authToken: 'my-token',
-        bundleSizeOptimizations: {
-          excludeTracing: true,
-        },
-      },
-      { build: { sourcemap: false } },
-    );
-
-    expect(sentryVitePluginSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourcemaps: expect.objectContaining({
-          filesToDeleteAfterUpload: undefined,
-        }),
       }),
     );
   });
@@ -221,35 +203,6 @@ describe('makeAddSentryVitePluginSolidStart2()', () => {
     );
   });
 
-  // `filesToDeleteAfterUpload` is resolved through a deferred promise, because the default depends
-  // on whether the user set `build.sourcemap` themselves - only known once Vite resolves its config.
-  it('resolves `filesToDeleteAfterUpload` to the user-specified value', async () => {
-    const plugins = makeAddSentryVitePluginSolidStart2({
-      sourcemaps: { filesToDeleteAfterUpload: ['custom/**/*.map'] },
-    });
-
-    runConfigHook(plugins[0]!);
-
-    await expect(lastPluginOptions?.sourcemaps?.filesToDeleteAfterUpload).resolves.toEqual(['custom/**/*.map']);
-  });
-
-  // Only clean up source maps the SDK turned on itself.
-  it('defaults `filesToDeleteAfterUpload` only when the user left `build.sourcemap` unset', async () => {
-    const plugins = makeAddSentryVitePluginSolidStart2({ org: 'my-org' });
-
-    runConfigHook(plugins[0]!);
-
-    await expect(lastPluginOptions?.sourcemaps?.filesToDeleteAfterUpload).resolves.toEqual(['./**/*.map']);
-  });
-
-  it('leaves `filesToDeleteAfterUpload` unset when the user configured `build.sourcemap`', async () => {
-    const plugins = makeAddSentryVitePluginSolidStart2({ org: 'my-org' });
-
-    runConfigHook(plugins[0]!, { build: { sourcemap: true } });
-
-    await expect(lastPluginOptions?.sourcemaps?.filesToDeleteAfterUpload).resolves.toBeUndefined();
-  });
-
   it('warns when the removed `unstable_sentryVitePluginOptions` is still set', () => {
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -272,7 +225,11 @@ describe('release injection when the server adds the release to the page', () =>
   }
 
   it('injects the release into the SolidStart 1 server builds only', () => {
-    const [clientPlugin, serverPlugin] = makeAddSentryVitePlugin({ release: { name: 'my-release' } }, {}, 'my-release');
+    const [clientPlugin, serverPlugin] = makeAddSentryVitePlugin(
+      { release: { name: 'my-release' } },
+      { sdkEnabledSourceMaps: false },
+      'my-release',
+    );
 
     expect(sentryVitePluginSpy).toHaveBeenCalledWith(
       expect.objectContaining({ release: { name: 'my-release', inject: false } }),
@@ -285,7 +242,11 @@ describe('release injection when the server adds the release to the page', () =>
   });
 
   it('injects the release into the SolidStart 2 server environments only', () => {
-    const [, clientPlugin, serverPlugin] = makeAddSentryVitePluginSolidStart2({}, 'my-release');
+    const [clientPlugin, serverPlugin] = makeAddSentryVitePluginSolidStart2(
+      {},
+      { sdkEnabledSourceMaps: false },
+      'my-release',
+    );
 
     expect(sentryVitePluginSpy).toHaveBeenCalledWith(expect.objectContaining({ release: { inject: false } }));
     expect(appliesToEnvironment(clientPlugin!, 'client')).toBe(true);
@@ -295,10 +256,150 @@ describe('release injection when the server adds the release to the page', () =>
   });
 
   it('keeps one plugin for all builds when the server adds no release', () => {
-    const plugins = makeAddSentryVitePlugin({ release: { name: 'my-release', inject: false } }, {});
+    const plugins = makeAddSentryVitePlugin({ release: { name: 'my-release', inject: false } });
 
     expect(sentryVitePluginSpy).toHaveBeenCalledTimes(1);
-    expect(plugins).toEqual([mockedSentryVitePlugin]);
+    expect(plugins).toEqual([expect.objectContaining({ name: 'sentry-vite-debug-id-upload-plugin' })]);
+    expect(plugins[0]).not.toHaveProperty('apply');
+  });
+});
+
+describe.each([
+  ['makeAddSentryVitePlugin', makeAddSentryVitePlugin],
+  ['makeAddSentryVitePluginSolidStart2', makeAddSentryVitePluginSolidStart2],
+] as const)('%s() source map deletion', (_name, makePlugin) => {
+  it('asks for deletion once the SDK enabled the source maps', () => {
+    const state: SourceMapState = { sdkEnabledSourceMaps: false };
+    makePlugin({}, state);
+
+    expect(getDeleteOption()).toBeUndefined();
+    state.sdkEnabledSourceMaps = true;
+    expect(getDeleteOption()).toBe(true);
+  });
+
+  it.each([true, false])('passes a user-set `deleteSourcemapsAfterUpload: %s` through', value => {
+    makePlugin({ sourcemaps: { deleteSourcemapsAfterUpload: value } }, { sdkEnabledSourceMaps: !value });
+
+    expect(getDeleteOption()).toBe(value);
+  });
+
+  it.each([[['./dist/**/*.map']], [[]]])(
+    'lets a user-set `filesToDeleteAfterUpload: %j` replace the deletion',
+    files => {
+      makePlugin({ sourcemaps: { filesToDeleteAfterUpload: files } }, { sdkEnabledSourceMaps: true });
+
+      expect(lastPluginOptions?.sourcemaps?.filesToDeleteAfterUpload).toEqual(files);
+      expect(getDeleteOption()).toBeUndefined();
+    },
+  );
+
+  it('lets a user-set `deleteSourcemapsAfterUpload: true` win over the user glob', () => {
+    makePlugin(
+      { sourcemaps: { deleteSourcemapsAfterUpload: true, filesToDeleteAfterUpload: ['./dist/**/*.map'] } },
+      { sdkEnabledSourceMaps: true },
+    );
+
+    expect(getDeleteOption()).toBe(true);
+  });
+
+  // Nitro gives its environments their own `build.sourcemap`, and `@sentry/nitro` reads those
+  // maps after the build.
+  it.each([
+    [undefined, true],
+    ['nitro', undefined],
+    ['ssr', undefined],
+  ])('answers for the `%s` environment', (environment, deletion) => {
+    makePlugin({}, { sdkEnabledSourceMaps: true });
+
+    expect(getSdkDeleteOption(environment)).toBe(deletion);
+  });
+
+  it.each([undefined, 'nitro', 'ssr'])(
+    'passes a user-set `deleteSourcemapsAfterUpload` to the `%s` environment',
+    environment => {
+      makePlugin({ sourcemaps: { deleteSourcemapsAfterUpload: true } }, { sdkEnabledSourceMaps: true });
+
+      expect(getDeleteOption(environment)).toBe(true);
+    },
+  );
+
+  // Makes the plugin remove all of the maps, also those a user's `assets` or `ignore` leave out.
+  it('tells the bundler plugin whether the SDK enabled the source maps', () => {
+    const state: SourceMapState = { sdkEnabledSourceMaps: false };
+    makePlugin({ sourcemaps: { assets: ['./dist/client/**'] } }, state);
+
+    expect(getSdkDeleteOption()).toBeUndefined();
+    state.sdkEnabledSourceMaps = true;
+    expect(getSdkDeleteOption()).toBe(true);
+  });
+});
+
+describe.each([
+  ['makeAddSentryVitePlugin', makeAddSentryVitePlugin],
+  ['makeAddSentryVitePluginSolidStart2', makeAddSentryVitePluginSolidStart2],
+] as const)('%s() with the new source map options', (_name, makePlugin) => {
+  it('passes them through', () => {
+    makePlugin({ sourcemaps: { upload: false, injectDebugIds: true, delete: false } });
+
+    expect(lastPluginOptions?.sourcemaps).toEqual(
+      expect.objectContaining({ upload: false, injectDebugIds: true, delete: false }),
+    );
+  });
+
+  // The bundler plugin warns when both options are set, so it must only see what the user set.
+  it.each([
+    [{ delete: true }, undefined],
+    [{ delete: false, deleteSourcemapsAfterUpload: true }, true],
+  ] as const)('with %j it passes `deleteSourcemapsAfterUpload: %s`', (sourcemaps, expected) => {
+    makePlugin({ sourcemaps }, { sdkEnabledSourceMaps: true });
+
+    expect(lastPluginOptions?.sourcemaps?.deleteSourcemapsAfterUpload).toBe(expected);
+  });
+
+  it("deletes the maps the SDK enabled when `upload: true` replaces `disable: 'disable-upload'`", () => {
+    makePlugin({ sourcemaps: { disable: 'disable-upload', upload: true } }, { sdkEnabledSourceMaps: true });
+
+    expect(getDeleteOption()).toBe(true);
+  });
+});
+
+it('makeAddSentryVitePlugin() asks for deletion when only the upload is disabled', () => {
+  makeAddSentryVitePlugin({ sourcemaps: { disable: 'disable-upload' } }, { sdkEnabledSourceMaps: true });
+
+  expect(getSdkDeleteOption()).toBe(true);
+});
+
+it('makeAddSentryVitePluginSolidStart2() keeps the source maps when only the upload is disabled', () => {
+  makeAddSentryVitePluginSolidStart2({ sourcemaps: { disable: 'disable-upload' } }, { sdkEnabledSourceMaps: true });
+
+  expect(getDeleteOption()).toBeUndefined();
+});
+
+// Vinxi passes its router to every SolidStart 1 `config` hook.
+const vinxiClientConfig = { router: { target: 'client', name: 'client', root: '.' } } as UserConfig;
+
+// The bundler plugin reads the option when its own `config` hook runs, which comes after ours.
+describe.each([
+  ['sentrySolidStart', () => sentrySolidStart()],
+  ['sentrySolidStartVite', () => sentrySolidStartVite()],
+] as const)('%s() in plugin order', (_name, getPlugins) => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('enables hidden source maps and asks the bundler plugin to delete them', () => {
+    const config = runConfigHooks(getPlugins(), { ...vinxiClientConfig });
+
+    expect(config.build?.sourcemap).toBe('hidden');
+    expect(optionsAtSentryConfigHook).toEqual({ deletion: true, sdkDelete: true });
+  });
+
+  it('keeps source maps the user enabled', () => {
+    const config = runConfigHooks(getPlugins(), { ...vinxiClientConfig, build: { sourcemap: 'hidden' } });
+
+    expect(config.build?.sourcemap).toBe('hidden');
+    expect(optionsAtSentryConfigHook).toEqual({ deletion: undefined, sdkDelete: undefined });
   });
 });
 
@@ -370,6 +471,34 @@ describe('getUpdatedSourceMapSettings', () => {
         );
       },
     );
+
+    it.each([
+      [{ upload: false }, undefined],
+      [{ injectDebugIds: false }, undefined],
+      [{ upload: true }, 'hidden'],
+      [{ disable: true, upload: true }, 'hidden'],
+      [{ disable: 'disable-upload' }, 'hidden'],
+      [{ delete: true }, 'hidden'],
+      [{ delete: false }, 'hidden'],
+      [{ upload: false, delete: false }, 'hidden'],
+      [{ upload: false, delete: true }, undefined],
+      [{ injectDebugIds: false, delete: false }, undefined],
+    ] as const)('with an unset setting and %j it returns %s', (sourcemaps, expected) => {
+      expect(getUpdatedSourceMapSettings({}, { sourcemaps })).toBe(expected);
+    });
+
+    it.each([
+      [{}, 'Sentry removes the source maps from the build output.'],
+      [{ delete: true }, 'Sentry removes the source maps from the build output.'],
+      [{ delete: false }, 'The source maps stay in the build output.'],
+      [{ deleteSourcemapsAfterUpload: false }, 'The source maps stay in the build output.'],
+      [{ disable: 'disable-upload' }, "`vite.build.sourcemap: 'hidden'`."],
+    ] as const)('with %j it logs %s', (sourcemaps, message) => {
+      getUpdatedSourceMapSettings({}, { debug: true, sourcemaps });
+
+      // eslint-disable-next-line no-console
+      expect(console.log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${escapeStringForRegex(message)}$`)));
+    });
 
     it('should set sourcemap to hidden when build config is empty', () => {
       const result = getUpdatedSourceMapSettings({}, { debug: true });

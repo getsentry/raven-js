@@ -23,10 +23,14 @@ const NOT_A_DIRECTORY = { silent: __filename, notSilent: path.join(__dirname, 't
 
 beforeEach(() => {
   delete process.env.__SENTRY_UNSUPPORTED_TURBOPACK_WARNING_SHOWN__;
+  vi.stubEnv('SENTRY_AUTH_TOKEN', 'token');
+  vi.stubEnv('SENTRY_ORG', 'org');
+  vi.stubEnv('SENTRY_PROJECT', 'project');
 });
 
 afterEach(() => {
   delete process.env.__SENTRY_UNSUPPORTED_TURBOPACK_WARNING_SHOWN__;
+  vi.unstubAllEnvs();
 });
 
 describe('getBuildLogger', () => {
@@ -97,7 +101,7 @@ describe('`silent` build option', () => {
     ],
     [
       'turbopack source map auto-enabling',
-      (silent?: boolean) => maybeEnableTurbopackSourcemaps({}, { silent, debug: true }, TURBOPACK_SUPPORTED),
+      (silent?: boolean) => maybeEnableTurbopackSourcemaps({}, { silent, debug: true }, TURBOPACK_SUPPORTED, true),
     ],
     [
       'undetectable Next.js version',

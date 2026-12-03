@@ -10,7 +10,13 @@
     "test:prod": "TEST_ENV=production playwright test",
     "test:build": "pnpm install && pnpm build",
     "test:assert": "node assert-build.ts && pnpm test:prod && pnpm test:dev",
-    "test:dev": "TEST_ENV=development playwright test db"
+    "test:dev": "TEST_ENV=development playwright test db",
+    "test:build:no-upload": "pnpm install && E2E_NO_UPLOAD=1 pnpm build",
+    "test:assert:no-upload": "E2E_NO_UPLOAD=1 node assert-build.ts",
+    "test:build:manual-upload": "pnpm install && E2E_VARIANT=manual-upload pnpm build",
+    "test:assert:manual-upload": "E2E_VARIANT=manual-upload node assert-build.ts",
+    "test:build:delete-all": "pnpm install && E2E_VARIANT=delete-all pnpm build",
+    "test:assert:delete-all": "E2E_VARIANT=delete-all node assert-build.ts"
   },
   "type": "module",
   "dependencies": {
@@ -21,7 +27,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
-    "@sentry/conventions": "0.35.0",
+    "@sentry/conventions": "0.37.0",
     "@solidjs/meta": "^0.29.4",
     "@solidjs/router": "^1.0.0",
     "@solidjs/start": "^1.0.2",
@@ -47,6 +53,21 @@
         "build-command": "VITE_E2E_TEST_TRACE_LIFECYCLE=static pnpm test:build",
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:prod",
         "label": "solidstart (static trace lifecycle)"
+      },
+      {
+        "build-command": "pnpm test:build:no-upload",
+        "assert-command": "pnpm test:assert:no-upload",
+        "label": "solidstart (no upload)"
+      },
+      {
+        "build-command": "pnpm test:build:manual-upload",
+        "assert-command": "pnpm test:assert:manual-upload",
+        "label": "solidstart (manual upload)"
+      },
+      {
+        "build-command": "pnpm test:build:delete-all",
+        "assert-command": "pnpm test:assert:delete-all",
+        "label": "solidstart (delete all)"
       }
     ]
   }

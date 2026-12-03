@@ -13,17 +13,9 @@ import {
   isClientClosed,
 } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
-import {
-  _INTERNAL_installTunnelHooks as installTunnelHooks,
-  addServerTimingTraceHeader,
-  getDefaultIntegrations,
-  httpIntegration,
-  init as nodeInit,
-} from '@sentry/node';
-import {
-  _INTERNAL_forwardTunnelRequest as forwardTunnelRequest,
-  _INTERNAL_setTunnelDefaults as setTunnelDefaults,
-} from '@sentry/core/server';
+import { addServerTimingTraceHeader, getDefaultIntegrations, httpIntegration, init as nodeInit } from '@sentry/node';
+import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
+import { instrumentTunnelServers } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../common/debug-build';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { devErrorSymbolicationEventProcessor } from '../common/devErrorSymbolicationEventProcessor';
@@ -47,6 +39,7 @@ export * from '@sentry/node';
 
 // Explicitly re-export so these are statically detectable by turbopack
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
+export { serveTunnelIntegration } from './serveTunnel';
 
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
@@ -128,7 +121,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
 
   if (!DEBUG_BUILD && options.debug) {
     // TODO(v12): Remove the `webpack.treeshake` mention together with that option
-    // eslint-disable-next-line no-console
+    // oxlint-disable-next-line sdk/no-unsandboxed-console -- runs before `init()` instruments the console
     console.warn(
       '[@sentry/nextjs] You have enabled `debug: true`, but Sentry debug logging was removed from your bundle (likely via `bundleSizeOptimizations.excludeDebugStatements: true` or `webpack.treeshake.removeDebugLogging: true`). Set that option to `false` to see Sentry debug output.',
     );
@@ -183,7 +176,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   // keeps the function invocation open until it times out. `vercel dev` gets no generated route, so it keeps the hook.
   const isServedByVercelTunnelRoute = !!process.env.VERCEL && process.env.VERCEL_ENV !== 'development';
   if (tunnelRoute && !isServedByVercelTunnelRoute) {
-    installTunnelHooks();
+    instrumentTunnelServers();
   }
 
   if (DEBUG_BUILD && opts.debug) {

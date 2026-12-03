@@ -4,8 +4,11 @@ import * as coreServer from '@sentry/core/server';
 import * as fs from 'fs';
 import type * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as getBuildPluginOptionsModule from '../../../src/config/getBuildPluginOptions';
+import { getDeleteSourceMapsOption } from '../../../src/config/sourceMapOptions';
+import type { SentryBuildOptions } from '../../../src/config/types';
+import * as util from '../../../src/config/util';
 import {
   CLIENT_SDK_CONFIG_FILE,
   clientBuildContext,
@@ -27,6 +30,16 @@ vi.mock('@sentry/server-utils/orchestrion/webpack', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sentryOrchestrionWebpackPlugin: () => ({ _name: 'sentry-orchestrion-webpack-plugin' }),
 }));
+
+beforeEach(() => {
+  vi.stubEnv('SENTRY_AUTH_TOKEN', 'token');
+  vi.stubEnv('SENTRY_ORG', 'org');
+  vi.stubEnv('SENTRY_PROJECT', 'project');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('constructWebpackConfigFunction()', () => {
   it('includes expected properties', async () => {
@@ -66,38 +79,116 @@ describe('constructWebpackConfigFunction()', () => {
     expect(finalWebpackConfig.devtool).toEqual(customDevtool);
   });
 
-  it('automatically enables deleteSourcemapsAfterUpload for client builds when not explicitly set', async () => {
+  it('turns source map deletion on for client builds when not explicitly set', async () => {
     const getBuildPluginOptionsSpy = vi.spyOn(getBuildPluginOptionsModule, 'getBuildPluginOptions');
     vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({
       sentryWebpackPlugin: () => ({
         _name: 'sentry-webpack-plugin',
       }),
     }));
+    const sentryBuildTimeOptions: SentryBuildOptions = { sourcemaps: {} };
 
     await materializeFinalWebpackConfig({
       exportedNextConfig,
       incomingWebpackConfig: clientWebpackConfig,
       incomingWebpackBuildContext: clientBuildContext,
-      sentryBuildTimeOptions: {
-        sourcemaps: {},
-      },
+      sentryBuildTimeOptions,
     });
 
     expect(getBuildPluginOptionsSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        sentryBuildOptions: expect.objectContaining({
-          sourcemaps: {
-            deleteSourcemapsAfterUpload: true,
-          },
-        }),
+        sentryBuildOptions: sentryBuildTimeOptions,
         buildTool: 'webpack-client',
         distDirAbsPath: expect.any(String),
         releaseName: undefined,
       }),
     );
+    expect(sentryBuildTimeOptions.sourcemaps).toEqual({});
+    expect(getDeleteSourceMapsOption(sentryBuildTimeOptions)).toBe(true);
 
     getBuildPluginOptionsSpy.mockRestore();
   });
+
+  // Each row: the client `devtool` that Next.js hands over (`source-map` with
+  // `productionBrowserSourceMaps`), the user's `sourcemaps` options, and
+  // whether the plugin removes every client map.
+  it.each([
+    ['the SDK turns the maps on', undefined, {}, true],
+    ['`productionBrowserSourceMaps` is set', 'source-map', {}, true],
+    ['the user set `deleteSourcemapsAfterUpload: false`', 'source-map', { deleteSourcemapsAfterUpload: false }, false],
+    ['the user set `filesToDeleteAfterUpload`', undefined, { filesToDeleteAfterUpload: ['custom/**/*.map'] }, false],
+    ['`disable` is true', 'source-map', { disable: true }, false],
+    ['`disable` is "disable-upload"', 'source-map', { disable: 'disable-upload' }, false],
+    [
+      '`disable` is true and the user deletes',
+      'source-map',
+      { disable: true, deleteSourcemapsAfterUpload: true },
+      true,
+    ],
+    [
+      '`disable` is "disable-upload" and the user deletes',
+      'source-map',
+      { disable: 'disable-upload', deleteSourcemapsAfterUpload: true },
+      true,
+    ],
+  ] as const)('client source map deletion when %s', async (_, devtool, sourcemaps, deletesAll) => {
+    const sentryWebpackPlugin = vi.fn(() => ({ _name: 'sentry-webpack-plugin' }));
+    vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({ sentryWebpackPlugin }));
+
+    await materializeFinalWebpackConfig({
+      exportedNextConfig,
+      incomingWebpackConfig: { ...clientWebpackConfig, devtool },
+      incomingWebpackBuildContext: clientBuildContext,
+      sentryBuildTimeOptions: { sourcemaps: { ...sourcemaps } },
+    });
+
+    expect(sentryWebpackPlugin).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourcemaps: expect.objectContaining({ sdkDeleteSourceMaps: deletesAll }),
+      }),
+    );
+  });
+
+  // Each row: the client `devtool` that Next.js hands over, the user's `sourcemaps` options, the
+  // `devtool` of the final config, and whether the plugin removes every client map.
+  it.each([
+    [undefined, { upload: false }, undefined, false],
+    [undefined, { injectDebugIds: false }, undefined, false],
+    [undefined, { upload: false, delete: false }, 'hidden-source-map', false],
+    ['source-map', { upload: false, delete: true }, 'source-map', true],
+    [undefined, { delete: false }, 'hidden-source-map', false],
+    ['source-map', { delete: true }, 'source-map', true],
+    ['source-map', { delete: false, deleteSourcemapsAfterUpload: true }, 'source-map', false],
+    [undefined, { delete: true, filesToDeleteAfterUpload: ['custom/**/*.map'] }, 'hidden-source-map', true],
+  ] as const)(
+    'with the client devtool %s and `sourcemaps: %j` it sets devtool %s',
+    async (devtool, sourcemaps, expectedDevtool, deletesAll) => {
+      const sentryWebpackPlugin = vi.fn(() => ({ _name: 'sentry-webpack-plugin' }));
+      vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({ sentryWebpackPlugin }));
+
+      const finalWebpackConfig = await materializeFinalWebpackConfig({
+        exportedNextConfig,
+        incomingWebpackConfig: { ...clientWebpackConfig, devtool },
+        incomingWebpackBuildContext: clientBuildContext,
+        sentryBuildTimeOptions: { sourcemaps: { ...sourcemaps } },
+      });
+
+      expect(finalWebpackConfig.devtool).toBe(expectedDevtool);
+      expect(sentryWebpackPlugin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourcemaps: expect.objectContaining({
+            sdkDeleteSourceMaps: deletesAll,
+            upload: 'upload' in sourcemaps ? sourcemaps.upload : undefined,
+            injectDebugIds: 'injectDebugIds' in sourcemaps ? sourcemaps.injectDebugIds : undefined,
+          }),
+        }),
+      );
+      // The plugin would also remove the server source maps.
+      expect(sentryWebpackPlugin).not.toHaveBeenCalledWith(
+        expect.objectContaining({ sourcemaps: expect.objectContaining({ delete: expect.anything() }) }),
+      );
+    },
+  );
 
   it('does not auto-enable source map generation when `disable` is "disable-upload"', () => {
     const finalNextConfig = materializeFinalNextConfig(
@@ -119,6 +210,48 @@ describe('constructWebpackConfigFunction()', () => {
     // publicly from `.next/static`. Generating them is the user's call via `devtool`.
     expect(finalWebpackConfig?.devtool).toBeUndefined();
   });
+
+  // With `useRunAfterProductionCompileHook`, the webpack plugins leave the upload and the deletion to
+  // the hook. Each row: why the hook is or is not set up, the Next.js config, the Next.js version,
+  // the user's `sourcemaps` options, and the client `devtool` of the final config.
+  it.each([
+    ['the hook is set up', {}, '15.4.1', undefined, 'hidden-source-map'],
+    ['the Next.js version does not support the hook', {}, '15.3.0', undefined, undefined],
+    [
+      '`compiler.runAfterProductionCompile` is not a function',
+      { compiler: { runAfterProductionCompile: 'not a function' } },
+      '15.4.1',
+      undefined,
+      undefined,
+    ],
+    ['the hook is not set up and `delete` is `false`', {}, '15.3.0', { delete: false }, 'hidden-source-map'],
+  ] as const)(
+    'sets the expected client devtool with `useRunAfterProductionCompileHook` when %s',
+    (_, nextConfig, nextJsVersion, sourcemaps, expectedDevtool) => {
+      const getNextjsVersionSpy = vi.spyOn(util, 'getNextjsVersion').mockReturnValue(nextJsVersion);
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sentryOptions: SentryBuildOptions = { useRunAfterProductionCompileHook: true, sourcemaps };
+
+      const finalNextConfig = materializeFinalNextConfig(
+        {
+          ...exportedNextConfig,
+          ...nextConfig,
+          webpack: () => ({ ...clientWebpackConfig }) as any,
+        } as typeof exportedNextConfig,
+        undefined,
+        sentryOptions,
+      );
+
+      const finalWebpackConfig = finalNextConfig.webpack?.(clientWebpackConfig, clientBuildContext);
+
+      // Without the hook, no step uploads or deletes the source maps. They would be served publicly
+      // from `.next/static`.
+      expect(finalWebpackConfig?.devtool).toBe(expectedDevtool);
+
+      getNextjsVersionSpy.mockRestore();
+      warnSpy.mockRestore();
+    },
+  );
 
   it('passes useRunAfterProductionCompileHook to getBuildPluginOptions when enabled', async () => {
     const getBuildPluginOptionsSpy = vi.spyOn(getBuildPluginOptionsModule, 'getBuildPluginOptions');
@@ -914,6 +1047,27 @@ describe('release value injection', () => {
     });
 
     expect(getInjectedValues(finalWebpackConfig)).toMatchObject({ values: { SENTRY_RELEASE: undefined } });
+  });
+
+  it('injects `deterministicPrerenders` into the server build only', async () => {
+    const sentryBuildTimeOptions = { deterministicPrerenders: true };
+    const serverConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: serverWebpackConfig,
+      incomingWebpackBuildContext: serverBuildContext,
+      sentryBuildTimeOptions,
+    });
+    const clientConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: clientWebpackConfig,
+      incomingWebpackBuildContext: clientBuildContext,
+      sentryBuildTimeOptions,
+    });
+
+    expect(getInjectedValues(serverConfig)).toMatchObject({ values: { _sentryDeterministicPrerenders: 'true' } });
+    expect(getInjectedValues(clientConfig)).toEqual({
+      values: expect.not.objectContaining({ _sentryDeterministicPrerenders: expect.anything() }),
+    });
   });
 
   it.each([

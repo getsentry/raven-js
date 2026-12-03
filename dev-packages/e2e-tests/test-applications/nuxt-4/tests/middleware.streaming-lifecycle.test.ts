@@ -1,11 +1,10 @@
+import { MIDDLEWARE as MIDDLEWARE_OP } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
-import { NO_SERVER_CONFIG_INSTRUMENTATION, RUNTIME } from './runtime';
 
 test.skip(isViteServer, NITRO_ONLY);
-test.skip(RUNTIME === 'cloudflare', NO_SERVER_CONFIG_INSTRUMENTATION);
 
 // Nitro runs every file in `server/middleware/` on every request, so each surface tells its spans apart by
 // middleware name. `nuxt/server` has no object syntax (`onRequest`, `onBeforeResponse`) and no `eventHandler`
@@ -31,7 +30,11 @@ const MIDDLEWARE = {
 } as const;
 
 async function collectRequestSpans(path = '/api/middleware-test') {
-  const spans = await collectStreamedSpansUntilSegment('nuxt-4', span => span.attributes['url.path']?.value === path);
+  const spans = await collectStreamedSpansUntilSegment(
+    'nuxt-4',
+    span => span.attributes['url.path']?.value === path,
+    span => getSpanOp(span) === 'middleware',
+  );
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === path);
 
   return spans.filter(span => span.trace_id === rootSpan?.trace_id);
@@ -343,4 +346,15 @@ test.describe('Server Middleware Instrumentation (#imports hooks)', () => {
     expect(onRequest0Span).toBeDefined();
     expect(onRequest0Span?.status).toBe('ok');
   });
+});
+
+test('creates exactly one span for each server middleware handler of a request', async ({ request }) => {
+  const spansPromise = collectRequestSpans();
+
+  await request.get('/api/middleware-test');
+
+  // No filter on the middleware name, so a `middleware` span from any other source fails the count.
+  const middlewareSpans = (await spansPromise).filter(span => getSpanOp(span) === MIDDLEWARE_OP);
+
+  expect(middlewareSpans).toHaveLength(MIDDLEWARE['#imports'].spanCount + MIDDLEWARE['nuxt/server'].spanCount);
 });

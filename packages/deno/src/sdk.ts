@@ -15,7 +15,12 @@ import {
   requestDataIntegration,
   stackParserFromStackParserOptions,
 } from '@sentry/core';
-import { detectOrchestrionSetup, getTracingIntegrations, getErrorIntegrations } from '@sentry/server-utils';
+import {
+  createGetModuleFromFilename,
+  detectOrchestrionSetup,
+  getTracingIntegrations,
+  getErrorIntegrations,
+} from '@sentry/server-utils';
 import { DenoClient } from './client';
 import { nodeStackLineParser } from '@sentry/core/server';
 import { breadcrumbsIntegration } from './integrations/breadcrumbs';
@@ -25,6 +30,7 @@ import { denoServeIntegration } from './integrations/deno-serve';
 import { fetchIntegration } from './integrations/fetch';
 import { denoHttpIntegration } from './integrations/http';
 import { globalHandlersIntegration } from './integrations/globalhandlers';
+import { modulesIntegration } from './integrations/modules';
 import { normalizePathsIntegration } from './integrations/normalizepaths';
 import { setupOpenTelemetryTracer } from './opentelemetry/tracer';
 import { makeFetchTransport } from './transports';
@@ -49,6 +55,7 @@ export function getDefaultIntegrationsWithoutPerformance(): Integration[] {
     fetchIntegration(),
     denoHttpIntegration(),
     contextLinesIntegration(),
+    modulesIntegration(),
     normalizePathsIntegration(),
     globalHandlersIntegration(),
     // server-utils integrations
@@ -61,7 +68,7 @@ export function getDefaultIntegrations(options: Options): Integration[] {
   return [...getDefaultIntegrationsWithoutPerformance(), ...(hasSpansEnabled(options) ? getTracingIntegrations() : [])];
 }
 
-const defaultStackParser: StackParser = createStackParser(nodeStackLineParser());
+const defaultStackParser: StackParser = createStackParser(nodeStackLineParser(createGetModuleFromFilename()));
 
 /**
  * The Sentry Deno SDK Client.

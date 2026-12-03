@@ -1,10 +1,7 @@
 import { _INTERNAL_captureOptionsSetByUser, applySdkMetadata, consoleSandbox, debug, getClient } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
-import {
-  _INTERNAL_installTunnelHooks as installTunnelHooks,
-  getDefaultIntegrations as getDefaultNodeIntegrations,
-  init as initNodeSdk,
-} from '@sentry/node';
+import { getDefaultIntegrations as getDefaultNodeIntegrations, init as initNodeSdk } from '@sentry/node';
+import { instrumentTunnelServers } from '@sentry/server-utils';
 
 /**
  * Initializes the server side of the TanStack Start React SDK
@@ -21,7 +18,6 @@ export function init(options: NodeOptions): NodeClient | undefined {
   const activeClient = getClient<NodeClient>();
   if (activeClient) {
     consoleSandbox(() => {
-      // eslint-disable-next-line no-console
       console.log(
         '[Sentry] The Sentry server SDK is already initialized, skipping a second initialization. With Nitro, the server build loads `instrument.server` when the server starts, so a `node --import` preload of it or an import of it in the server entry is no longer needed and can be removed.',
       );
@@ -47,7 +43,7 @@ export function init(options: NodeOptions): NodeClient | undefined {
   const client = initNodeSdk(sentryOptions);
   // `tunnelRoute` enables the tunnel when the server entry loads, after this preload, so the servers must be ready to
   // answer it already.
-  installTunnelHooks();
+  instrumentTunnelServers();
 
   return client;
 }

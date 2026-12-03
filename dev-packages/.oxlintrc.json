@@ -10,5 +10,16 @@
     "typescript/no-base-to-string": "off",
     "typescript/await-thenable": "off"
   },
+  "overrides": [
+    {
+      "files": ["**/src/**"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off",
+        // Test utilities are not SDK code, so `consoleSandbox()` does not apply.
+        "no-console": "error",
+        "sdk/no-unsandboxed-console": "off"
+      }
+    }
+  ],
   "ignorePatterns": ["bundler-plugin-integration-tests/fixtures/**"]
 }

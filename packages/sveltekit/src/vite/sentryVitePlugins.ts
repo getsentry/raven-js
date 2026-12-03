@@ -244,6 +244,12 @@ function makeOpenTelemetryApiResolverPlugin(): Plugin {
         return null;
       }
 
+      // adapter-cloudflare 9 ships unbundled output, so an external import can't be resolved at runtime.
+      const { noExternal, external } = this.environment.config.resolve;
+      if (noExternal === true && external !== true && !external.includes(OTEL_API_ID)) {
+        return this.resolve(OTEL_API_REEXPORT_ID, undefined, { ...options, skipSelf: true });
+      }
+
       return { id: OTEL_API_REEXPORT_ID, external: true };
     },
   };
@@ -266,7 +272,6 @@ async function isSvelteKit3(resolve: (id: string) => Promise<{ id: string } | nu
   const svelteMajor = await readPackageMajor(resolve, 'svelte/package.json');
   const useKit3Variant = svelteMajor === undefined || svelteMajor >= 5;
   consoleSandbox(() => {
-    // eslint-disable-next-line no-console
     console.warn(
       "[@sentry/sveltekit] Couldn't read the installed `@sveltejs/kit` version to set up browser " +
         `tracing; falling back to the Svelte ${svelteMajor ?? '?'} based variant ` +

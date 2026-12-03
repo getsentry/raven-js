@@ -215,21 +215,21 @@ module.exports = [
   {
     name: '@sentry/effect (client)',
     path: 'packages/effect/build/esm/index.client.js',
-    import: createImport('effectLayer'),
+    import: createImport('layer'),
     gzip: true,
     disablePlugins: ['@size-limit/esbuild'],
   },
   {
     name: '@sentry/effect (client, incl. Tracing)',
     path: 'packages/effect/build/esm/index.client.js',
-    import: createImport('effectLayer', 'SentryEffectTracer'),
+    import: createImport('layer', 'layerTracer'),
     gzip: true,
     disablePlugins: ['@size-limit/esbuild'],
   },
   {
     name: '@sentry/effect (client, incl. Tracing, Logs, Metrics)',
     path: 'packages/effect/build/esm/index.client.js',
-    import: createImport('effectLayer', 'SentryEffectTracer', 'SentryEffectLogger', 'SentryEffectMetricsLayer'),
+    import: createImport('layer', 'layerTracer', 'layerLogger', 'layerMetrics'),
     gzip: true,
     disablePlugins: ['@size-limit/esbuild'],
   },
@@ -381,6 +381,43 @@ module.exports = [
     ignore: ['$app/stores'],
     gzip: true,
     disablePlugins: ['@size-limit/esbuild'],
+  },
+  // Astro SDK (ESM). Vite 8 bundles with rolldown, which before 1.3.4 kept the web vitals code with tracing excluded.
+  {
+    name: '@sentry/astro (client) - rolldown, without tracing',
+    path: 'packages/astro/build/esm/index.client.js',
+    import: createImport('init'),
+    gzip: true,
+    disablePlugins: ['@size-limit/webpack'],
+    webpack: false,
+    // size-limit has no rolldown plugin. esbuild gets the finished rolldown bundle and only passes it through, because
+    // its own tree shaking would hide what rolldown failed to remove.
+    modifyEsbuildConfig: function (config) {
+      config.format = 'esm';
+      config.treeShaking = false;
+      config.minifyIdentifiers = false;
+      config.minifySyntax = false;
+      config.minifyWhitespace = false;
+      config.plugins = [
+        {
+          name: 'rolldown',
+          setup(build) {
+            build.onLoad({ filter: /.*/ }, async ({ path }) => {
+              const { rolldown } = await import('rolldown');
+              const bundle = await rolldown({
+                input: path,
+                platform: 'browser',
+                transform: { define: { __SENTRY_TRACING__: 'false' } },
+              });
+              const { output } = await bundle.generate({ format: 'esm', minify: true, codeSplitting: false });
+              await bundle.close();
+              return { contents: output[0].code, loader: 'js' };
+            });
+          },
+        },
+      ];
+      return config;
+    },
   },
   // Core SDK subpath entry points (ESM)
   {
