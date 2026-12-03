@@ -105,6 +105,16 @@ function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingStat
 }
 
 /**
+ * Whether a chunk carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Chunks with only usage, a finish reason or a thought signature do not.
+ */
+function hasOutput(chunk: GoogleGenAIResponse): boolean {
+  return (chunk.candidates ?? []).some(candidate =>
+    (candidate?.content?.parts ?? []).some(part => !!(part.text || part.functionCall || part.inlineData)),
+  );
+}
+
+/**
  * Processes a single chunk from the Google GenAI stream
  * @param chunk - The chunk to process
  * @param state - The state of the streaming process
@@ -113,7 +123,9 @@ function handleCandidateContent(chunk: GoogleGenAIResponse, state: StreamingStat
  */
 function processChunk(chunk: GoogleGenAIResponse, state: StreamingState, recordOutputs: boolean, span: Span): void {
   if (!chunk || isErrorChunk(chunk, span)) return;
-  recordTimeToFirstChunk(span);
+  if (hasOutput(chunk)) {
+    recordTimeToFirstChunk(span);
+  }
   handleResponseMetadata(chunk, state);
   handleCandidateContent(chunk, state, recordOutputs);
 }

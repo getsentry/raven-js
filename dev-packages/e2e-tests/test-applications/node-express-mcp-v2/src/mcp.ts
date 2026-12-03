@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { createFeedbackTool } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -53,6 +54,16 @@ server.registerPrompt(
 
 server.registerTool('always-error', {}, async () => {
   throw new Error('intentional error for span status testing');
+});
+
+// Registered by hand, unlike the v1 app, to get the handle that turns the tool off.
+const feedbackTool = createFeedbackTool({ serverName: 'Echo-V2', server });
+const registeredFeedbackTool = server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
+
+server.registerTool('disable-feedback', {}, async () => {
+  registeredFeedbackTool.disable();
+
+  return { content: [{ type: 'text', text: 'Feedback tool disabled.' }] };
 });
 
 const transports: Record<string, NodeStreamableHTTPServerTransport> = {};

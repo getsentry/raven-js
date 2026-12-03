@@ -10,7 +10,12 @@ import type { VercelCronsConfig } from '../common/types';
 import { getBuildLogger } from './buildLogger';
 import { externalizeOrchestrionRuntimePackages } from './diagnosticsChannelInjection';
 import { getBuildPluginOptions, normalizePathForGlob } from './getBuildPluginOptions';
-import { getDeleteSourceMapsOption, sentryEnablesSourceMaps } from './sourceMapOptions';
+import {
+  getDeleteSourceMapsOption,
+  SDK_DELETES_SOURCE_MAPS_MESSAGE,
+  sentryEnablesSourceMaps,
+  setSdkDeletesSourceMaps,
+} from './sourceMapOptions';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -53,6 +58,7 @@ export function constructWebpackConfigFunction({
   routeManifest,
   nextJsVersion,
   useRunAfterProductionCompileHook,
+  sourceMapUploadStepRuns,
   vercelCronsConfigResult,
 }: {
   userNextConfig: NextConfigObject;
@@ -61,6 +67,8 @@ export function constructWebpackConfigFunction({
   routeManifest: RouteManifest | undefined;
   nextJsVersion: string | undefined;
   useRunAfterProductionCompileHook: boolean | undefined;
+  /** Whether a build step uploads and deletes the source maps. Without one, Sentry turns none on. */
+  sourceMapUploadStepRuns: boolean;
   vercelCronsConfigResult: VercelCronsConfigResult;
 }): WebpackConfigFunction {
   // Will be called by nextjs and passed its default webpack configuration and context data about the build (whether
@@ -362,7 +370,7 @@ export function constructWebpackConfigFunction({
         loadModule<{ sentryWebpackPlugin: any }>('@sentry/bundler-plugins/webpack', module) ?? {};
 
       if (sentryWebpackPlugin) {
-        if (sentryEnablesSourceMaps(userSentryOptions.sourcemaps)) {
+        if (sentryEnablesSourceMaps(userSentryOptions, sourceMapUploadStepRuns)) {
           // Source maps can be configured in 3 ways:
           // 1. (next config): productionBrowserSourceMaps
           // 2. (next config): experimental.serverSourceMaps
@@ -385,14 +393,9 @@ export function constructWebpackConfigFunction({
           }
 
           // enable source map deletion if not explicitly disabled
-          if (!isServer && getDeleteSourceMapsOption(userSentryOptions.sourcemaps) === undefined) {
-            debug.warn(
-              '[@sentry/nextjs] Source maps will be automatically deleted after being uploaded to Sentry. If you want to keep the source maps, set the `sourcemaps.deleteSourcemapsAfterUpload` option to false in `withSentryConfig()`. If you do not want to generate and upload sourcemaps at all, set the `sourcemaps.disable` option to true.',
-            );
-            userSentryOptions.sourcemaps = {
-              ...userSentryOptions.sourcemaps,
-              deleteSourcemapsAfterUpload: true,
-            };
+          if (!isServer && getDeleteSourceMapsOption(userSentryOptions) === undefined) {
+            debug.warn(SDK_DELETES_SOURCE_MAPS_MESSAGE);
+            setSdkDeletesSourceMaps(userSentryOptions);
           }
         }
 
@@ -729,6 +732,7 @@ function addValueInjectionLoader({
     _sentryRewriteFramesDistDir: userNextConfig.distDir?.replace(/\\/g, '\\\\') || '.next',
     // Inject Vercel crons config for server-side cron auto-instrumentation
     _sentryVercelCronsConfig: vercelCronsConfig ? JSON.stringify(vercelCronsConfig) : undefined,
+    _sentryDeterministicPrerenders: userSentryOptions.deterministicPrerenders ? 'true' : undefined,
   };
 
   const clientValues = {

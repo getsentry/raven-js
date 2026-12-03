@@ -25,24 +25,21 @@ export type SourceMapState = {
 type SourceMapsOptions = SentrySolidStartPluginOptions['sourcemaps'];
 
 /**
- * The bundler plugin calls these when it decides, after `makeEnableSourceMapsVitePlugin` ran.
- * It passes the name of an environment with its own `build.sourcemap`, and `undefined` for the
+ * The bundler plugin calls `sdkDeleteSourceMaps` when it decides, after `makeEnableSourceMapsVitePlugin`
+ * ran. It passes the name of an environment with its own `build.sourcemap`, and `undefined` for the
  * top-level setting. The SDK only turns on the top-level maps: Nitro's environments get their
  * setting from Nitro, and `@sentry/nitro` handles their maps.
  *
  * With `keepWhenUploadDisabled`, maps the SDK turned on stay with `disable: 'disable-upload'`.
  * A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
- *
- * With `sourcemaps.delete` the bundler plugin ignores `deleteSourcemapsAfterUpload` and warns if
- * the user set it, so it only gets the user's value then.
  */
 function makeSourceMapDeletionOptions(
   sourcemaps: SourceMapsOptions,
   state: SourceMapState,
   { keepWhenUploadDisabled }: { keepWhenUploadDisabled: boolean },
 ): {
-  deleteSourcemapsAfterUpload: boolean | undefined | ((environment?: string) => boolean | undefined);
-  sdkEnabledSourceMaps: (environment?: string) => boolean;
+  deleteSourcemapsAfterUpload: boolean | undefined;
+  sdkDeleteSourceMaps: ((environment?: string) => boolean | undefined) | undefined;
 } {
   const sdkEnabledSourceMaps = (environment?: string): boolean =>
     environment === undefined && state.sdkEnabledSourceMaps;
@@ -51,17 +48,18 @@ function makeSourceMapDeletionOptions(
   const keepSdkEnabledSourceMaps = keepWhenUploadDisabled && !!resolveSourceMapsFeatures(sourcemaps).legacyDisable;
 
   return {
-    deleteSourcemapsAfterUpload:
-      sourcemaps?.delete !== undefined
-        ? sourcemaps.deleteSourcemapsAfterUpload
-        : environment =>
-            sourcemaps?.deleteSourcemapsAfterUpload ??
-            (sdkEnabledSourceMaps(environment) &&
+    // oxlint-disable-next-line typescript/no-deprecated
+    deleteSourcemapsAfterUpload: sourcemaps?.deleteSourcemapsAfterUpload,
+    sdkDeleteSourceMaps:
+      sourcemaps?.delete === undefined
+        ? environment =>
+            sdkEnabledSourceMaps(environment) &&
             !keepSdkEnabledSourceMaps &&
+            // oxlint-disable-next-line typescript/no-deprecated
             sourcemaps?.filesToDeleteAfterUpload === undefined
               ? true
-              : undefined),
-    sdkEnabledSourceMaps,
+              : undefined
+        : undefined,
   };
 }
 
@@ -243,7 +241,7 @@ export function makeEnableSourceMapsVitePlugin(
  *     3. Users didn't set source maps generation
  *       - we enable 'hidden' source maps generation when Sentry uploads the maps, or when
  *         `sourcemaps.delete: false` keeps them for a manual upload. Otherwise we leave it unset
- *       - without `sourcemaps.delete` we pass `deleteSourcemapsAfterUpload: true`, so the maps never
+ *       - without `sourcemaps.delete` we pass `sdkDeleteSourceMaps: true`, so the maps never
  *         reach the build output
  *
  * --> only exported for testing
@@ -263,19 +261,16 @@ export function getUpdatedSourceMapSettings(
 
     if (debug) {
       // Longer debug message with more details
-      // eslint-disable-next-line no-console
       console.warn(
         `[Sentry] Source map generation is currently disabled in your SolidStart configuration (\`${settingKey}: false \`). This setting is either a default setting or was explicitly set in your configuration. Sentry won't override this setting. Without source maps, code snippets on the Sentry Issues page will remain minified. To show unminified code, enable source maps in \`${settingKey}\` (e.g. by setting them to \`hidden\`).`,
       );
     } else {
-      // eslint-disable-next-line no-console
       console.warn('[Sentry] Source map generation is disabled in your SolidStart configuration.');
     }
   } else if (viteSourceMap && ['hidden', 'inline', true].includes(viteSourceMap)) {
     updatedSourceMapSetting = viteSourceMap;
 
     debug &&
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We discovered \`${settingKey}\` is set to \`${viteSourceMap.toString()}\`. Sentry will keep this source map setting. This will un-minify the code snippet on the Sentry Issue page.`,
       );
@@ -301,7 +296,6 @@ export function getUpdatedSourceMapSettings(
           : ' Sentry removes the source maps from the build output.';
 
       debug &&
-        //  eslint-disable-next-line no-console
         console.log(
           `[Sentry] Enabled source map generation in the build options with \`${settingKey}: 'hidden'\`.${deletionMessage}`,
         );

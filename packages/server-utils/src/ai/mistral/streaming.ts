@@ -105,10 +105,21 @@ function processChunk(chunk: MistralCompletionChunk, state: StreamingState, reco
   }
 }
 
+/**
+ * Whether a chunk carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * Role-only, usage-only and finish chunks do not.
+ */
+function hasOutput(chunk: MistralCompletionChunk): boolean {
+  return (chunk.choices ?? []).some(({ delta }) => !!(contentToString(delta?.content) || delta?.toolCalls?.length));
+}
+
 /** Mistral yields `CompletionEvent` objects that wrap the chunk under `data`. */
-function processEvent(event: unknown, state: StreamingState, recordOutputs: boolean): void {
+function processEvent(event: unknown, state: StreamingState, recordOutputs: boolean, span: Span): void {
   const chunk = (event as { data?: MistralCompletionChunk } | undefined)?.data;
   if (chunk && typeof chunk === 'object') {
+    if (hasOutput(chunk)) {
+      recordTimeToFirstChunk(span);
+    }
     processChunk(chunk, state, recordOutputs);
   }
 }
@@ -117,13 +128,14 @@ async function* instrumentIterator(
   iterate: () => AsyncIterator<unknown>,
   state: StreamingState,
   recordOutputs: boolean,
+  span: Span,
   claim: (consumer: StreamConsumer) => boolean,
   settle: (error?: unknown) => void,
 ): AsyncGenerator<unknown, void, unknown> {
   try {
     for await (const event of { [Symbol.asyncIterator]: iterate }) {
       if (claim('iterator')) {
-        processEvent(event, state, recordOutputs);
+        processEvent(event, state, recordOutputs, span);
       }
       yield event;
     }
@@ -139,6 +151,7 @@ function wrapReader(
   reader: StreamReaderLike,
   state: StreamingState,
   recordOutputs: boolean,
+  span: Span,
   claim: (consumer: StreamConsumer) => boolean,
   settle: (error?: unknown) => void,
   markCancelled: () => void,
@@ -161,7 +174,7 @@ function wrapReader(
             if (result.done) {
               settle();
             } else if (claim('reader')) {
-              processEvent(result.value, state, recordOutputs);
+              processEvent(result.value, state, recordOutputs, span);
             }
             return result;
           } catch (error) {
@@ -252,9 +265,7 @@ export function instrumentEventStream(
   let settled = false;
   let cancelled = false;
 
-  // Called for each received event.
   const claim = (candidate: StreamConsumer): boolean => {
-    recordTimeToFirstChunk(span);
     consumer ??= candidate;
     return consumer === candidate;
   };
@@ -294,7 +305,7 @@ export function instrumentEventStream(
   };
 
   const iterate = stream[Symbol.asyncIterator].bind(stream);
-  const instrumented = instrumentIterator(iterate, state, recordOutputs, claim, settle);
+  const instrumented = instrumentIterator(iterate, state, recordOutputs, span, claim, settle);
   stream[Symbol.asyncIterator] = () => instrumented;
 
   const readable = stream as ReadableStreamLike;
@@ -302,7 +313,7 @@ export function instrumentEventStream(
   if (typeof readable.getReader === 'function') {
     const getReader = readable.getReader.bind(readable);
     readable.getReader = (...args: unknown[]) =>
-      wrapReader(getReader(...args), state, recordOutputs, claim, settle, markCancelled);
+      wrapReader(getReader(...args), state, recordOutputs, span, claim, settle, markCancelled);
   }
 
   if (typeof readable.cancel === 'function') {

@@ -16,6 +16,7 @@
     "@cfworker/json-schema": "^4.0.0",
     "@modelcontextprotocol/node": "^2.0.0",
     "@modelcontextprotocol/server": "^2.0.0",
+    "@sentry/mcp": "file:../../packed/sentry-mcp-packed.tgz",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "@types/express": "^4.17.21",
     "@types/node": "^18.19.1",

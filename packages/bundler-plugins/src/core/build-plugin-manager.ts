@@ -1,6 +1,6 @@
 /* oxlint-disable max-lines */
+/* oxlint-disable sdk/require-exception-mechanism -- these calls report failures of the plugin itself to its own telemetry, not user errors */
 import { closeSession, DEFAULT_ENVIRONMENT, makeSession, setMeasurement, startSpan } from '@sentry/core';
-import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -24,6 +24,7 @@ import type { SourceMapDecision, SourceMapKind } from './sourcemap-settings';
 import { decideSourceMapHandling, getSourceMapFeatures } from './sourcemap-settings';
 import type { UploadFilter } from './upload-filter';
 import { createUploadFilter } from './upload-filter';
+import { getMissingUploadCredential, readSentryBuildPluginEnvFile } from './upload-credentials';
 import { LIB_VERSION } from './version';
 
 // Module-level guard to prevent duplicate deploy records when multiple bundler plugin
@@ -170,7 +171,8 @@ export type SentryBuildPluginManager = {
   };
 
   /**
-   * Will delete artifacts based on the passed `sourcemaps.filesToDeleteAfterUpload` option.
+   * Deletes the files that match the user's `sourcemaps.filesToDeleteAfterUpload` and the SDK's
+   * `sourcemaps.sdkFilesToDeleteAfterUpload`.
    */
   deleteArtifacts(): Promise<void>;
 
@@ -205,21 +207,13 @@ export function createSentryBuildPluginManager(
     debug: userOptions.debug ?? false,
   });
 
-  try {
-    const dotenvFile = fs.readFileSync(path.join(process.cwd(), '.env.sentry-build-plugin'), 'utf-8');
-    // NOTE: Do not use the dotenv.config API directly to read the dotenv file! For some ungodly reason, it falls back to reading `${process.cwd()}/.env` which is absolutely not what we want.
-    const dotenvResult = dotenv.parse(dotenvFile);
-
+  const dotenvResult = readSentryBuildPluginEnvFile();
+  if (dotenvResult) {
     // Vite has a bug/behaviour where spreading into process.env will cause it to crash
     // https://github.com/vitest-dev/vitest/issues/1870#issuecomment-1501140251
     Object.assign(process.env, dotenvResult);
 
     logger.info('Using environment variables configured in ".env.sentry-build-plugin".');
-  } catch (e: unknown) {
-    // Ignore "file not found" errors but throw all others
-    if (typeof e === 'object' && e && 'code' in e && e.code !== 'ENOENT') {
-      throw e;
-    }
   }
 
   const options = normalizeUserOptions(userOptions);
@@ -1009,13 +1003,20 @@ export function createSentryBuildPluginManager(
     },
 
     /**
-     * Will delete artifacts based on the passed `sourcemaps.filesToDeleteAfterUpload` option.
+     * Deletes the files that match the user's `sourcemaps.filesToDeleteAfterUpload` and the SDK's
+     * `sourcemaps.sdkFilesToDeleteAfterUpload`.
      */
     async deleteArtifacts() {
       try {
-        const filesToDelete = await options.sourcemaps?.filesToDeleteAfterUpload;
-        if (filesToDelete !== undefined) {
-          const filePathsToDelete = await globFiles(filesToDelete);
+        const patterns = (
+          await Promise.all([
+            options.sourcemaps?.filesToDeleteAfterUpload,
+            options.sourcemaps?.sdkFilesToDeleteAfterUpload,
+          ])
+        ).filter(pattern => pattern !== undefined);
+        if (patterns.length > 0) {
+          const globbedPaths = await Promise.all(patterns.map(pattern => globFiles(pattern)));
+          const filePathsToDelete = [...new Set(globbedPaths.flat())];
 
           logger.debug('Waiting for dependencies on generated files to be freed before deleting...');
 
@@ -1065,16 +1066,7 @@ function getSourceMapUploadBlocker(options: NormalizedOptions, isDevMode: boolea
   if (isDevMode) {
     return 'dev-mode';
   }
-  if (!options.authToken) {
-    return 'no-auth-token';
-  }
-  if (!options.org && !options.authToken.startsWith('sntrys_')) {
-    return 'no-org';
-  }
-  if (!getProjects(options.project)?.[0]) {
-    return 'no-project';
-  }
-  return undefined;
+  return getMissingUploadCredential(options);
 }
 
 function canUploadSourceMaps(options: NormalizedOptions, logger: Logger, isDevMode: boolean): boolean {

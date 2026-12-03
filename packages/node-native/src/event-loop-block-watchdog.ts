@@ -44,7 +44,7 @@ const triggeredThreads = new Set<string>();
 
 function log(...msg: unknown[]): void {
   if (debug) {
-    // eslint-disable-next-line no-console
+    // oxlint-disable-next-line sdk/no-unsandboxed-console -- runs in a worker thread, where the SDK does not instrument the console
     console.log('[Sentry Event Loop Blocked Watchdog]', ...msg);
   }
 }
@@ -312,6 +312,7 @@ async function sendBlockEvent(crashedThreadId: string): Promise<void> {
   await transport.flush(2000);
 }
 
+// oxlint-disable-next-line sdk/require-timer-unref -- keeps the watchdog worker thread alive
 setInterval(async () => {
   for (const [threadId, time] of Object.entries(getThreadsLastSeen())) {
     if (time > threshold) {

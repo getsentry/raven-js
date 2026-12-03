@@ -20,7 +20,6 @@ type SentryOptionsWithHeaders = SentryOptions & { headers?: Record<string, strin
 
 function getSentryConfig(viteConfig: unknown): SentryReactRouterBuildOptions {
   if (!viteConfig || typeof viteConfig !== 'object' || !('sentryConfig' in viteConfig)) {
-    // eslint-disable-next-line no-console
     console.error('[Sentry] sentryConfig not found - it needs to be passed to vite.config.ts');
   }
 
@@ -47,6 +46,7 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     project,
     release,
     sentryUrl,
+    // oxlint-disable-next-line typescript/no-deprecated
     sourcemaps = { disable: false },
     debug = false,
   }: Omit<SentryReactRouterBuildOptions, 'sourcemaps'> &
@@ -79,7 +79,6 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
         project: Array.isArray(project) ? project.join(',') : project,
       });
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('[Sentry] Could not create release', error);
     }
   }
@@ -91,7 +90,6 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     try {
       await sentry.sourcemap.inject({ directory: reactRouterConfig.buildDirectory });
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('[Sentry] Could not inject debug ids', error);
     }
 
@@ -109,7 +107,6 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
           });
         }
       } catch (error) {
-        // eslint-disable-next-line no-console
         console.error('[Sentry] Could not upload sourcemaps', error);
       }
     }
@@ -123,6 +120,7 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
     return;
   }
 
+  // oxlint-disable-next-line typescript/no-deprecated
   const userFilesToDeleteAfterUpload = await sourcemaps?.filesToDeleteAfterUpload;
   const defaultFilesToDelete = [`${toGlobPath(reactRouterConfig.buildDirectory)}/**/*.map`];
   let updatedFilesToDeleteAfterUpload: string | string[] | undefined;
@@ -136,19 +134,13 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
   } else if ((viteConfig as Record<string, unknown>)[SDK_ENABLED_SOURCE_MAPS_KEY] === true) {
     updatedFilesToDeleteAfterUpload = defaultFilesToDelete;
     debug &&
-      // eslint-disable-next-line no-console
-      console.info(
-        `[Sentry] Automatically setting \`sourcemaps.filesToDeleteAfterUpload: ${JSON.stringify(
-          updatedFilesToDeleteAfterUpload,
-        )}\` to delete generated source maps after they were uploaded to Sentry.`,
-      );
+      console.info(`[Sentry] Deleting the generated source maps after the upload: ${defaultFilesToDelete.join(', ')}`);
   }
   if (updatedFilesToDeleteAfterUpload) {
     try {
       const filePathsToDelete = await globFiles(updatedFilesToDeleteAfterUpload);
       if (debug) {
         filePathsToDelete.forEach(filePathToDelete => {
-          // eslint-disable-next-line no-console
           console.info(`Deleting asset after upload: ${filePathToDelete}`);
         });
       }
@@ -156,14 +148,11 @@ export const sentryOnBuildEnd: BuildEndHook = async ({ reactRouterConfig, viteCo
         filePathsToDelete.map(filePathToDelete =>
           rm(filePathToDelete, { force: true }).catch((e: unknown) => {
             // This is allowed to fail - we just don't do anything
-            debug &&
-              // eslint-disable-next-line no-console
-              console.debug(`An error occurred while attempting to delete asset: ${filePathToDelete}`, e);
+            debug && console.debug(`An error occurred while attempting to delete asset: ${filePathToDelete}`, e);
           }),
         ),
       );
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('Error deleting files after sourcemap upload:', error);
     }
   }

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { resolveReleaseName } from '@sentry/bundler-plugins/core';
-import type { BuildTimeOptionsBase } from '@sentry/core';
+import { type BuildTimeOptionsBase, resolveSourceMapsFeatures } from '@sentry/core';
 
 /**
  * The release that the server hands to the browser SDK through the page, instead of the build plugin writing it into
@@ -11,7 +11,7 @@ import type { BuildTimeOptionsBase } from '@sentry/core';
 export function getRuntimeRelease(options: Pick<BuildTimeOptionsBase, 'release' | 'sourcemaps'>): string | undefined {
   if (
     process.env.NODE_ENV === 'development' ||
-    options.sourcemaps?.disable === true ||
+    resolveSourceMapsFeatures(options.sourcemaps).legacyDisable === true ||
     options.release?.inject === false
   ) {
     return undefined;

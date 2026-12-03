@@ -1,16 +1,20 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'acorn';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentryCloudflareAutoInstrumentPlugin } from '../../src/vite/autoInstrument';
 
 const { idResolver } = vi.hoisted(() => ({ idResolver: vi.fn() }));
 vi.mock('vite', () => ({ createIdResolver: () => idResolver }));
 
 function parseJS(code: string) {
-  return parse(code, { ecmaVersion: 'latest', sourceType: 'module' }) as unknown as { body: any[] };
+  return parseModule(code, 'module.js') as unknown as { body: any[] };
 }
+
+beforeAll(async () => {
+  await loadParser();
+});
 
 const tempDirs: string[] = [];
 
@@ -42,7 +46,7 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     const mainMatch = wranglerToml.match(/main\s*=\s*"([^"]+)"/);
     const entryPath = join(dir, mainMatch?.[1] ?? 'src/index.ts');
 
-    // Bind a mock `this.parse` that delegates to acorn.
+    // Bind a mock `this.parse` that delegates to oxc.
     const boundTransform = (code: string, id: string) =>
       plugin.transform.call({ parse: (c: string) => parseJS(c) }, code, id);
 
@@ -251,11 +255,11 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
       [
         "import * as __SENTRY__ from '@sentry/cloudflare';",
         "import { WorkerEntrypoint } from 'cloudflare:workers';",
+        'export { __SENTRY_WRAPPED_AdminEntry__ as AdminEntry };',
         'class AdminEntry extends WorkerEntrypoint {',
         '  fetch() { return new Response("admin"); }',
         '}',
         'const __SENTRY_WRAPPED_AdminEntry__ = __SENTRY__.withSentry(() => undefined, AdminEntry);',
-        'export { __SENTRY_WRAPPED_AdminEntry__ as AdminEntry };',
         '',
       ].join('\n'),
     );
@@ -635,6 +639,35 @@ describe('sentryCloudflareAutoInstrumentPlugin', () => {
     expect(originalResult.code).toContain('instrumentDurableObjectWithSentry(');
     expect(shimResult.code).toContain('_INTERNAL_wrapUnlessInstrumented(');
     expect(warnings).toEqual([]);
+  });
+
+  it('wraps the default export only once when the shim wraps the default export of the entry', async () => {
+    const dir = writeTempDir({ 'wrangler.toml': 'main = "index.ts"' });
+    const plugin = sentryCloudflareAutoInstrumentPlugin();
+    plugin.configResolved({ root: dir });
+
+    const entry = join(dir, 'index.ts').replace(/\\/g, '/');
+    const original = JSON.stringify(`${entry}?sentry-tunnel-original`);
+    const ctx = { parse: (c: string) => parseJS(c) };
+
+    const originalResult = await plugin.transform.call(
+      ctx,
+      'export default { fetch() {} };',
+      `${entry}?sentry-tunnel-original`,
+    );
+    const shimResult = await plugin.transform.call(
+      ctx,
+      [
+        `import serverEntry from ${original};`,
+        `export * from ${original};`,
+        "export default addReleaseMetaTag(serverEntry, 'release');",
+      ].join('\n'),
+      entry,
+    );
+
+    expect(originalResult.code).toContain('__SENTRY__.withSentry(');
+    expect(shimResult?.code ?? '').not.toContain('withSentry');
+    expect(shimResult?.code ?? '').not.toContain('_INTERNAL_wrapUnlessInstrumented');
   });
 });
 
