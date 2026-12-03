@@ -34,6 +34,7 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
   _sentryRewriteFramesAssetPrefixPath: string;
   _sentryAssetPrefix?: string;
   _sentryRelease?: string;
+  _sentryNextJsVersion?: string;
   _experimentalThirdPartyOriginStackFrames?: string;
 };
 
@@ -73,6 +74,13 @@ export function init(userOptions: BrowserOptions): Client | undefined {
   }
   opts.tunnel = applyBrowserTunnelDefaults(opts.tunnel, tunnelDefaults);
   applySdkMetadata(opts, 'nextjs', ['nextjs', 'react']);
+  const nextJsVersion = globalWithInjectedValues._sentryNextJsVersion;
+  if (nextJsVersion) {
+    opts._metadata = {
+      ...opts._metadata,
+      frameworks: { ...opts._metadata?.frameworks, next: nextJsVersion },
+    };
+  }
 
   opts.ignoreSpans = [
     ...(opts.ignoreSpans || []),
