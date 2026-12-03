@@ -1,5 +1,5 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
+import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { AstroConfig, AstroIntegration } from 'astro';
 import * as fs from 'fs';
@@ -59,6 +59,8 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
         warnOnRemovedBuildOptions(options, ['unstable_sentryVitePluginOptions', 'sourceMapsUploadOptions'], message =>
           logger.warn(message),
         );
+        // The Sentry plugin is not added with `sourcemaps.disable: true`.
+        warnOnConflictingSourceMapOptions(sourcemaps, message => logger.warn(message));
 
         const sdkEnabled = {
           client: typeof enabled === 'boolean' ? enabled : (enabled?.client ?? true),
@@ -80,18 +82,13 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
             sourceMapState.sdkEnabled && !hasEnvironmentSourceMapSetting(config, environment);
           // A user's own glob replaces the SDK's deletion. Maps in a Cloudflare `_worker.js` folder
           // stay, so that wrangler can read them for `upload_source_maps`.
-          // With `sourcemaps.delete` the bundler plugin ignores this option and warns if the user set it.
-          const deleteSourcemapsAfterUpload =
-            sourcemaps?.delete !== undefined
-              ? sourcemaps.deleteSourcemapsAfterUpload
-              : (sourcemaps?.deleteSourcemapsAfterUpload ??
-                (sourcemaps?.filesToDeleteAfterUpload === undefined
-                  ? (environment?: string) =>
-                      sdkEnabledSourceMaps(environment) && !buildState.writesCloudflareWorker ? true : undefined
-                  : undefined));
+          const sdkDeleteSourceMaps =
+            // oxlint-disable-next-line typescript/no-deprecated
+            sourcemaps?.delete === undefined && sourcemaps?.filesToDeleteAfterUpload === undefined
+              ? (environment?: string) =>
+                  sdkEnabledSourceMaps(environment) && !buildState.writesCloudflareWorker ? true : undefined
+              : undefined;
 
-          // The plugin loads `.env.sentry-build-plugin` into `process.env`. Create it first, so the
-          // source map setting below sees those upload credentials.
           const sentryPlugins = sentryVitePlugin({
             applicationKey,
             moduleMetadata,
@@ -114,8 +111,7 @@ export const sentryAstro = (options: SentryOptions = {}): AstroIntegration => {
             sourcemaps: {
               ...sourcemaps,
               assets: sourcemaps?.assets ?? getSourcemapsAssetsGlobs(config),
-              deleteSourcemapsAfterUpload,
-              sdkEnabledSourceMaps,
+              sdkDeleteSourceMaps,
             },
             bundleSizeOptimizations: {
               ...bundleSizeOptimizations,

@@ -21,12 +21,16 @@ type NitroModuleOptions = Omit<SentryNuxtModuleOptions, 'experimental_entrypoint
 /**
  * Sets up the server SDK on the Nitro side: the server config plugin, the server plugins, and the
  * middleware, storage and database instrumentation.
+ *
+ * Without a `serverConfigFile` (on Cloudflare, `withSentry` initializes the SDK), it sets up everything except the
+ * server config.
  */
 export function setupNitroServer(
   nuxt: Nuxt,
   serverApi: Exclude<ServerApi, 'nuxt'>,
-  serverConfigFile: string,
+  serverConfigFile: string | undefined,
   moduleOptions: NitroModuleOptions,
+  hasCloudflareOptionsFile: boolean,
 ): void {
   const isNitroV3 = serverApi === 'nitro3';
   const moduleDirResolver = createResolver(import.meta.url);
@@ -36,8 +40,8 @@ export function setupNitroServer(
   const deprecatedInjectMode =
     injectMode === 'top-level-import' || injectMode === 'experimental_dynamic-import' ? injectMode : undefined;
 
-  if (!deprecatedInjectMode) {
-    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3);
+  if (serverConfigFile && !deprecatedInjectMode) {
+    addServerConfigPlugin(nuxt, serverConfigFile, !isNitroV3, hasCloudflareOptionsFile);
   }
 
   if (isNitroV3) {
@@ -69,6 +73,10 @@ export function setupNitroServer(
       addCacheStorageInstrumentation(nitro);
     }
 
+    if (!serverConfigFile) {
+      return;
+    }
+
     if (deprecatedInjectMode) {
       setupDeprecatedInjectMode(nitro, deprecatedInjectMode, isNitroV3, serverConfigFile, moduleOptions);
       return;
@@ -78,7 +86,6 @@ export function setupNitroServer(
 
     if (moduleOptions.debug) {
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.log(
           `[Sentry] Bundled \`${serverConfigFile}\` into the Nitro server build. The SDK initializes itself at server startup — no \`node --import\` preload needed.`,
         );
@@ -95,7 +102,6 @@ function setupDeprecatedInjectMode(
   moduleOptions: NitroModuleOptions,
 ): void {
   consoleSandbox(() => {
-    // eslint-disable-next-line no-console
     console.warn(
       `[Sentry] \`autoInjectServerSentry: '${injectMode}'\` is deprecated and will be removed in a future major version. The Sentry server config is bundled into the Nitro server build by default now. Remove the option to use the default behavior.`,
     );
@@ -114,7 +120,6 @@ function setupDeprecatedInjectMode(
 
     if (moduleOptions.debug) {
       consoleSandbox(() => {
-        // eslint-disable-next-line no-console
         console.log(
           '[Sentry] Wrapping the server entry file with a dynamic `import()`, so Sentry can be preloaded before the server initializes.',
         );

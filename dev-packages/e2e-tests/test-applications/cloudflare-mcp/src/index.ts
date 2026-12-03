@@ -14,6 +14,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 import { z } from 'zod';
+import { addFeedbackTool } from '@sentry/mcp';
 
 function createServer() {
   const server = Sentry.wrapMcpServerWithSentry(
@@ -53,6 +54,8 @@ function createServer() {
       };
     },
   );
+
+  addFeedbackTool(server);
 
   return server;
 }

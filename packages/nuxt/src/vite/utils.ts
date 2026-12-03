@@ -31,8 +31,26 @@ export async function findDefaultSdkInitFile(
   nuxt?: Nuxt,
   options?: SentryNuxtModuleOptions,
 ): Promise<string | undefined> {
+  return findConfigFile(`sentry.${type}.config`, nuxt, options);
+}
+
+/**
+ * Find the `sentry.cloudflare.config` file, whose default export returns the options of `@sentry/cloudflare`.
+ */
+export async function findCloudflareOptionsFile(
+  nuxt?: Nuxt,
+  options?: SentryNuxtModuleOptions,
+): Promise<string | undefined> {
+  return findConfigFile('sentry.cloudflare.config', nuxt, options);
+}
+
+async function findConfigFile(
+  basename: string,
+  nuxt?: Nuxt,
+  options?: SentryNuxtModuleOptions,
+): Promise<string | undefined> {
   const possibleFileExtensions = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'];
-  const relativePaths = possibleFileExtensions.map(ext => `sentry.${type}.config.${ext}`);
+  const relativePaths = possibleFileExtensions.map(ext => `${basename}.${ext}`);
 
   // Get layers from highest priority to lowest
   const layers = [...(nuxt?.options._layers ?? [])].reverse();
@@ -160,7 +178,6 @@ export function constructWrappedFunctionExportQuery(
 
   if (debug && functionsToExport.wrap.length === 0) {
     consoleSandbox(() =>
-      // eslint-disable-next-line no-console
       console.warn(
         "[Sentry] No functions found to wrap. In case the server needs to export async functions other than `handler` or  `server`, consider adding the name(s) to Sentry's build options `sentry.experimental_entrypointWrappedFunctions` in `nuxt.config.ts`.",
       ),

@@ -22,7 +22,7 @@
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:assert-webpack": "pnpm test:prod && pnpm test:dev-webpack",
     "test:build:cloudflare": "pnpm install && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
-    "test:build-latest:cloudflare": "pnpm install && pnpm add next@latest && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
+    "test:build-latest:cloudflare": "pnpm install && pnpm add next@16.4 && opennextjs-cloudflare build --config wrangler.opennext.jsonc",
     "start:cloudflare": "opennextjs-cloudflare preview --config wrangler.opennext.jsonc --var \"E2E_TEST_DSN:$E2E_TEST_DSN\"",
     "test:build:vinext": "pnpm install && pnpm add react@19.3.1 react-dom@19.3.1 && npm pkg set type=module && vinext build",
     "test:assert:vinext": "VINEXT=1 pnpm test:prod",
@@ -50,7 +50,7 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
-    "@sentry/conventions": "0.36.0",
+    "@sentry/conventions": "0.37.0",
     "@types/node": "^20",
     "@types/pg": "^8.11.10",
     "@types/react": "^19",
@@ -132,15 +132,22 @@
         "build-command": "NEXT_PUBLIC_E2E_TEST_TRACE_LIFECYCLE=static pnpm test:build",
         "assert-command": "E2E_TEST_TRACE_LIFECYCLE=static pnpm test:prod",
         "label": "nextjs-16 (turbopack, production, static trace lifecycle)"
-      }
-    ],
-    "optionalVariants": [
+      },
+      {
+        "runtime": "bun",
+        "build-command": "pnpm install",
+        "assert-command": "pnpm test:dev",
+        "label": "nextjs-16 (bun, turbopack, development)",
+        "test-shards": 2
+      },
       {
         "runtime": "cloudflare",
         "build-command": "pnpm test:build-latest:cloudflare",
         "assert-command": "pnpm test:prod",
         "label": "nextjs-16 (cloudflare, latest)"
-      },
+      }
+    ],
+    "optionalVariants": [
       {
         "build-command": "pnpm test:build:vinext",
         "assert-command": "pnpm test:assert:vinext",
@@ -162,7 +169,8 @@
       {
         "build-command": "pnpm test:build-canary-webpack",
         "label": "nextjs-16 (canary, webpack)",
-        "assert-command": "pnpm test:assert-webpack"
+        "assert-command": "pnpm test:assert-webpack",
+        "test-shards": 3
       }
     ],
     "baseVariant": {

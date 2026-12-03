@@ -270,6 +270,7 @@ describe('Dedupe', () => {
         transportOptions: { bufferSize: 2 },
       });
       getCurrentScope().setSession(makeSession());
+      const sendEnvelopeSpy = vi.spyOn(client, 'sendEnvelope');
 
       for (let i = 0; i < 10; i++) {
         client.captureException(new Error('duplicate'));
@@ -278,7 +279,17 @@ describe('Dedupe', () => {
       await client.flush();
 
       expect(sendEventCalled).toHaveBeenCalledTimes(2);
-      expect(client._clearOutcomes()).toEqual([{ reason: 'event_processor', category: 'error', quantity: 9 }]);
+      expect(sendEnvelopeSpy).toHaveBeenCalledWith([
+        expect.any(Object),
+        [
+          [
+            { type: 'client_report' },
+            expect.objectContaining({
+              discarded_events: [{ reason: 'event_processor', category: 'error', quantity: 9 }],
+            }),
+          ],
+        ],
+      ]);
     });
 
     it('does not count a duplicate error that a later event processor drops', () => {

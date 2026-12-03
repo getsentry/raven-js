@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { applySdkMetadata, createTransport, dedupeIntegration, getIsolationScope, Scope } from '../../src';
 import { startRequestSession } from '../../src/integrations/http/record-request-session';
+import { captureMetricEvent, getMetricBuffer } from '../../src/metrics/internal';
 import { AsyncTestIntegration } from '../mocks/integration';
-import { _INTERNAL_captureMetric, _INTERNAL_getMetricBuffer } from '../../src/metrics/internal';
 import type { ServerRuntimeClientOptions } from '../../src/server-runtime-client';
 import { ServerRuntimeClient } from '../../src/server-runtime-client';
 import type { ErrorEvent, Event, EventHint } from '../../src/types/event';
@@ -276,6 +276,7 @@ describe('ServerRuntimeClient', () => {
         }),
       );
       client.init();
+      const sendEnvelopeSpy = vi.spyOn(client, 'sendEnvelope');
       startRequestSession(client, { requestIsolationScope: getIsolationScope() });
 
       client.captureException(new Error('first'));
@@ -284,7 +285,15 @@ describe('ServerRuntimeClient', () => {
       await client.flush();
 
       expect(beforeSend).toHaveBeenCalledTimes(2);
-      expect(client['_clearOutcomes']()).toEqual([{ reason: 'sample_rate', category: 'error', quantity: 3 }]);
+      expect(sendEnvelopeSpy).toHaveBeenCalledWith([
+        expect.any(Object),
+        [
+          [
+            { type: 'client_report' },
+            expect.objectContaining({ discarded_events: [{ reason: 'sample_rate', category: 'error', quantity: 3 }] }),
+          ],
+        ],
+      ]);
     });
 
     it.each([
@@ -298,6 +307,7 @@ describe('ServerRuntimeClient', () => {
         );
         client.init();
         const sendEventSpy = vi.spyOn(client, 'sendEvent');
+        const sendEnvelopeSpy = vi.spyOn(client, 'sendEnvelope');
         startRequestSession(client, { requestIsolationScope: getIsolationScope() });
 
         client.captureException(new Error('duplicate'));
@@ -306,7 +316,17 @@ describe('ServerRuntimeClient', () => {
 
         expect(sendEventSpy).toHaveBeenCalledOnce();
         expect(getIsolationScope().getScopeData().sdkProcessingMetadata.requestSession?.status).toBe('crashed');
-        expect(client['_clearOutcomes']()).toEqual([{ reason: 'event_processor', category: 'error', quantity: 1 }]);
+        expect(sendEnvelopeSpy).toHaveBeenCalledWith([
+          expect.any(Object),
+          [
+            [
+              { type: 'client_report' },
+              expect.objectContaining({
+                discarded_events: [{ reason: 'event_processor', category: 'error', quantity: 1 }],
+              }),
+            ],
+          ],
+        ]);
       },
     );
 
@@ -568,9 +588,9 @@ describe('ServerRuntimeClient', () => {
       const scope = new Scope();
       scope.setClient(client);
 
-      _INTERNAL_captureMetric({ type: 'counter', name: 'test.metric', value: 1 }, { scope });
+      captureMetricEvent({ type: 'counter', name: 'test.metric', value: 1 }, { scope });
 
-      const metricAttributes = _INTERNAL_getMetricBuffer(client)?.[0]?.attributes;
+      const metricAttributes = getMetricBuffer(client)?.[0]?.attributes;
       expect(metricAttributes).toEqual(
         expect.objectContaining({
           'server.address': {
@@ -587,9 +607,9 @@ describe('ServerRuntimeClient', () => {
       const scope = new Scope();
       scope.setClient(client);
 
-      _INTERNAL_captureMetric({ type: 'counter', name: 'test.metric', value: 1 }, { scope });
+      captureMetricEvent({ type: 'counter', name: 'test.metric', value: 1 }, { scope });
 
-      const metricAttributes = _INTERNAL_getMetricBuffer(client)?.[0]?.attributes;
+      const metricAttributes = getMetricBuffer(client)?.[0]?.attributes;
       expect(metricAttributes).not.toEqual(
         expect.objectContaining({
           'server.address': expect.anything(),
@@ -603,7 +623,7 @@ describe('ServerRuntimeClient', () => {
       const scope = new Scope();
       scope.setClient(client);
 
-      _INTERNAL_captureMetric(
+      captureMetricEvent(
         {
           type: 'counter',
           name: 'test.metric',
@@ -613,7 +633,7 @@ describe('ServerRuntimeClient', () => {
         { scope },
       );
 
-      const metricAttributes = _INTERNAL_getMetricBuffer(client)?.[0]?.attributes;
+      const metricAttributes = getMetricBuffer(client)?.[0]?.attributes;
       expect(metricAttributes).toEqual(
         expect.objectContaining({
           'server.address': {
