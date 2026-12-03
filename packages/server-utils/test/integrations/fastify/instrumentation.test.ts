@@ -1,10 +1,11 @@
 import { channel } from 'node:diagnostics_channel';
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
-import type { Span } from '@sentry/core';
-import { setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
+import type { Scope, Span } from '@sentry/core';
+import { getClient, getCurrentScope, setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
+import type { TestClientOptions } from '../../mocks/client';
 import { getDefaultTestClientOptions, TestClient } from '../../mocks/client';
 
 type AnyFn = (...args: any[]) => any;
@@ -29,8 +30,8 @@ function createFastifyInstance(): { instance: any; registeredHooks: Record<strin
   return { instance, registeredHooks };
 }
 
-function setUpClient(tracesSampleRate: number): Span[] {
-  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate }));
+function setUpClient(tracesSampleRate: number, options: Partial<TestClientOptions> = {}): Span[] {
+  const client = new TestClient(getDefaultTestClientOptions({ tracesSampleRate, ...options }));
   setCurrentClient(client);
   client.init();
 
@@ -156,6 +157,32 @@ describe('Fastify instrumentation', () => {
           attributes: expect.objectContaining({ [SENTRY_OP]: MIDDLEWARE }),
         }),
       ]);
+    });
+  });
+
+  describe('on sampled requests with span streaming', () => {
+    it('calls hooks directly when `ignoreSpans` drops their spans', () => {
+      const startedSpans = setUpClient(1, { traceLifecycle: 'stream', ignoreSpans: [{ op: MIDDLEWARE }] });
+      const recordDroppedEvent = vi.spyOn(getClient()!, 'recordDroppedEvent');
+      const { instance, registeredHooks } = createFastifyInstance();
+      let hookScope: Scope | undefined;
+      instance.addHook('preHandler', function instanceHook() {
+        hookScope = getCurrentScope();
+      });
+      const request = createRequest();
+      let requestScope: Scope | undefined;
+
+      withServerSpan(() =>
+        registeredHooks.onRequest![0]!.call(instance, request, {}, () => {
+          requestScope = getCurrentScope();
+          registeredHooks.preHandler![0]!.call(instance, request, {}, () => {});
+        }),
+      );
+
+      // The server span and the request span.
+      expect(startedSpans).toHaveLength(2);
+      expect(hookScope).toBe(requestScope);
+      expect(recordDroppedEvent).toHaveBeenCalledExactlyOnceWith('ignored', 'span');
     });
   });
 

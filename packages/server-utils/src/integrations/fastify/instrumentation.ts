@@ -31,7 +31,9 @@ import {
   getClient,
   getIsolationScope,
   hasSpanStreamingEnabled,
+  isTracingSuppressed,
   REQUEST_HANDLER_SPAN_NAME_FALLBACK,
+  shouldIgnoreSpan,
   SPAN_STATUS_ERROR,
   spanIsSampled,
   startInactiveSpan,
@@ -359,9 +361,10 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
     const op = hookType === HOOK_TYPE_INSTANCE ? MIDDLEWARE : hookType === HOOK_TYPE_HANDLER ? HANDLER : undefined;
 
     const client = getClient();
+    const isSpanStreamingEnabled = !!client && hasSpanStreamingEnabled(client);
     // With span streaming, span names have to be low cardinality, so request handler
     // spans are named after their route.
-    const isStreamedRequestHandlerSpan = hookType === HOOK_TYPE_HANDLER && !!client && hasSpanStreamingEnabled(client);
+    const isStreamedRequestHandlerSpan = hookType === HOOK_TYPE_HANDLER && isSpanStreamingEnabled;
 
     const attributeHookName = spanAttributes[ATTRIBUTE_HOOK_NAME];
 
@@ -371,18 +374,27 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
         ? attributeHookName
         : `${hookName} - ${handlerName}`;
 
-    return startSpan(
-      {
-        name,
-        attributes: {
-          ...spanAttributes,
-          [SENTRY_OP]: op,
-          [SENTRY_ORIGIN]: ORIGIN,
-        },
-        parentSpan,
-      },
-      () => handler.call(this, ...args),
-    );
+    const attributes = {
+      ...spanAttributes,
+      [SENTRY_OP]: op,
+      [SENTRY_ORIGIN]: ORIGIN,
+    };
+
+    // With span streaming, `startSpan` drops a span that matches `ignoreSpans` as soon as it starts.
+    // Hooks run on every request, so call the hook directly and record the same client outcome.
+    const ignoreSpans = client?.getOptions().ignoreSpans;
+    if (
+      isSpanStreamingEnabled &&
+      ignoreSpans?.length &&
+      shouldIgnoreSpan({ description: name, op, attributes }, ignoreSpans)
+    ) {
+      if (!isTracingSuppressed()) {
+        client.recordDroppedEvent('ignored', 'span');
+      }
+      return handler.call(this, ...args);
+    }
+
+    return startSpan({ name, attributes, parentSpan }, () => handler.call(this, ...args));
   };
 }
 
