@@ -11,12 +11,12 @@ import { ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
 const TRACESTATE_KEY = 'sentry-nextjs';
 
-// Entries over 128 characters are the first ones a vendor drops when it truncates `tracestate`, see
-// https://www.w3.org/TR/trace-context/#tracestate-limits
-const MAX_ENTRY_VALUE_LENGTH = 128;
-
 // A single digit keeps the length of the `chunks:` pair fixed. Longer values hand over no dynamic sampling context.
 const MAX_ENTRIES = 9;
+
+// Entries over 128 characters, key included, are the first ones a vendor drops when it truncates `tracestate`, see
+// https://www.w3.org/TR/trace-context/#tracestate-limits. Every value leaves room for the longest key.
+const MAX_ENTRY_VALUE_LENGTH = 128 - `${TRACESTATE_KEY}-${MAX_ENTRIES - 1}=`.length;
 
 // The spans that are active when Next.js reads the trace context it hands from a proxy to its render: the
 // middleware pass of `BaseServer.handleRequest` in next-server, or the root span the proxy entrypoint inserts when it
@@ -118,15 +118,11 @@ function getEntryKey(index: number): string {
 }
 
 /**
- * Returns the `sentry-trace` and `baggage` of a trace context `createTraceHandOff` created. Any other `traceparent`,
- * such as one of an upstream service, or one the proxy set on the request headers of the render itself, is not
- * continued. When an entry got lost on the way, the trace is continued without the dynamic sampling context.
+ * Returns the `sentry-trace` and `baggage` of a trace context `createTraceHandOff` created. Any other `traceparent`
+ * is not continued, and a lost entry continues the trace without the dynamic sampling context.
  *
- * A hand-off also stays on request headers that are forwarded further, for example by a proxy that passes its
- * request headers to another service. When that request has a `sentry-trace` other than the one the proxy received,
- * such as the one of its outgoing request span, it wins over the hand-off. The fetch instrumentations keep a
- * forwarded `sentry-trace`, though, so after a proxy that received one, the service continues the proxy span, one
- * step closer to the outgoing request span than the forwarded `sentry-trace` itself.
+ * A `sentry-trace` other than the one the proxy received, e.g. of a request the proxy forwarded its headers on, wins
+ * over the hand-off.
  */
 export function extractTraceHandOff(
   traceparent: string | string[] | undefined,

@@ -41,12 +41,12 @@ describe('createTraceHandOff', () => {
     });
   });
 
-  it('splits a long dynamic sampling context into entries of at most 128 characters', () => {
+  it('splits a long dynamic sampling context into entries of at most 128 characters, key included', () => {
     const entries = getEntries(createTraceHandOff(SENTRY_TRACE, LONG_BAGGAGE)!.tracestate);
 
     expect(entries.map(([key]) => key)).toEqual(['sentry-nextjs', 'sentry-nextjs-1', 'sentry-nextjs-2']);
-    for (const [, value] of entries) {
-      expect(value.length).toBeLessThanOrEqual(128);
+    for (const [key, value] of entries) {
+      expect(`${key}=${value}`.length).toBeLessThanOrEqual(128);
       expect(value).toMatch(/^[\x21-\x2b\x2d-\x3c\x3e-\x7e]+$/);
     }
     expect(entries[0]![1]).toMatch(new RegExp(`^chunks:3;span_id:${SPAN_ID};`));
