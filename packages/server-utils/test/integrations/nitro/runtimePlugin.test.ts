@@ -84,6 +84,33 @@ describe('setupSentryNitroApp', () => {
     expect(captureExceptionSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('runs a task outside a span in its own isolation scope and trace', async () => {
+    const withIsolationScopeSpy = vi.spyOn(SentryCore, 'withIsolationScope');
+    const startNewTraceSpy = vi.spyOn(SentryCore, 'startNewTrace');
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+
+    setupSentryNitroApp(createNitroApp(), tasks);
+    const handler = await tasks['db:cleanup'].resolve();
+
+    await expect(handler.run(taskEvent)).resolves.toEqual({ result: 'ok' });
+    expect(withIsolationScopeSpy).toHaveBeenCalledTimes(1);
+    expect(startNewTraceSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a task inside a span in the trace of that span', async () => {
+    vi.spyOn(SentryCore, 'getActiveSpan').mockReturnValue({} as SentryCore.Span);
+    const withIsolationScopeSpy = vi.spyOn(SentryCore, 'withIsolationScope');
+    const startNewTraceSpy = vi.spyOn(SentryCore, 'startNewTrace');
+    const tasks = createTasks({ run: () => Promise.resolve({ result: 'ok' }) });
+
+    setupSentryNitroApp(createNitroApp(), tasks);
+    const handler = await tasks['db:cleanup'].resolve();
+
+    await expect(handler.run(taskEvent)).resolves.toEqual({ result: 'ok' });
+    expect(withIsolationScopeSpy).not.toHaveBeenCalled();
+    expect(startNewTraceSpy).not.toHaveBeenCalled();
+  });
+
   it('skips tasks without a handler', () => {
     const tasks: NitroTaskRegistry = { 'db:cleanup': { resolve: undefined } };
 

@@ -23,3 +23,21 @@ test('captures an error thrown in a task, in the trace of the request that ran i
   expect(errorEvent.contexts?.nitro).toEqual({ task: 'test-error' });
   expect(errorEvent.contexts?.trace?.trace_id).toBe(segmentSpan.trace_id);
 });
+
+test('gives each scheduled task run its own trace', async ({ request }) => {
+  const firstErrorPromise = waitForError('node-nitro-3', event => {
+    return !!event.exception?.values?.some(v => v.value === 'This is a scheduled task error 1');
+  });
+  const secondErrorPromise = waitForError('node-nitro-3', event => {
+    return !!event.exception?.values?.some(v => v.value === 'This is a scheduled task error 2');
+  });
+
+  await request.get('/api/arm-scheduled-error');
+
+  const firstError = await firstErrorPromise;
+  const secondError = await secondErrorPromise;
+  expect(firstError.contexts?.nitro).toEqual({ task: 'test-scheduled-error' });
+  expect(firstError.contexts?.trace?.trace_id).toMatch(/^[a-f0-9]{32}$/);
+  expect(secondError.contexts?.trace?.trace_id).toMatch(/^[a-f0-9]{32}$/);
+  expect(firstError.contexts?.trace?.trace_id).not.toBe(secondError.contexts?.trace?.trace_id);
+});
