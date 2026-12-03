@@ -33,20 +33,8 @@ runs:
         echo "$pnpm_home" >> "$GITHUB_PATH"
         echo "$pnpm_home/bin" >> "$GITHUB_PATH"
 
-    - name: Verify pnpm version for benchmark
-      shell: bash
-      env:
-        EXPECTED_PNPM_VERSION: ${{ steps.pnpm.outputs.version }}
-      run: |
-        actual=$(pnpm --version)
-        echo "pnpm version: $actual"
-        command -v pnpm
-        test "$actual" = "$EXPECTED_PNPM_VERSION"
-
     - name: Save pnpm installation
-      if: >-
-        steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || (github.head_ref ==
-        'feat/cache-pnpm-installation' && (github.job == 'job_build' || github.job == 'job_check_format')))
+      if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ runner.temp }}/setup-pnpm
