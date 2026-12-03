@@ -135,7 +135,13 @@ export function setupSourceMaps(
       // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
       // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
       nitroConfig.rollupConfig.plugins.push(
-        sentryRollupPlugin(getDisabledSourcemapsOptions({ debug: moduleOptions.debug, injectModuleVersions: true })),
+        sentryRollupPlugin(
+          getDisabledSourcemapsOptions({
+            debug: moduleOptions.debug,
+            injectModuleVersions: true,
+            _metaOptions: { projectRoot: nuxt.options.rootDir },
+          }),
+        ),
       );
       return;
     }
@@ -150,8 +156,14 @@ export function setupSourceMaps(
     // Add Sentry plugin
     // Runs only on server-side (Nitro)
     const serverPluginOptions = withoutSourceMapDeletion(getPluginOptions(moduleOptions, shouldDeleteFilesFallback));
-    // Rollup cannot tell that Nitro's output runs on the server.
-    nitroConfig.rollupConfig.plugins.push(sentryRollupPlugin({ ...serverPluginOptions, injectModuleVersions: true }));
+    // Rollup cannot tell that Nitro's output runs on the server, and it has no root to find the app's `package.json`.
+    nitroConfig.rollupConfig.plugins.push(
+      sentryRollupPlugin({
+        ...serverPluginOptions,
+        injectModuleVersions: true,
+        _metaOptions: { ...serverPluginOptions._metaOptions, projectRoot: nuxt.options.rootDir },
+      }),
+    );
   });
 
   nuxt.hook('nitro:init', nitro => {

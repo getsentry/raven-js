@@ -85,6 +85,7 @@ function createMockNuxt(options: {
       dev: options.dev ?? false,
       sourcemap: options.sourcemap ?? { server: undefined, client: undefined },
       builder: options.builder,
+      rootDir: '/app',
       runtimeConfig: { public: {} as Record<string, unknown> },
     },
     hook: (name: string, callback: HookCallback) => {
@@ -721,7 +722,12 @@ describe('setupSourceMaps hooks', () => {
       const nitroConfig = { rollupConfig: { plugins: [] as unknown[], output: {} }, dev: false };
       await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
-      expect(mockSentryRollupPlugin).toHaveBeenCalledWith(expect.objectContaining({ injectModuleVersions: true }));
+      expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          injectModuleVersions: true,
+          _metaOptions: { telemetry: { metaFramework: 'nuxt' }, projectRoot: '/app' },
+        }),
+      );
       expect(nitroConfig.rollupConfig.plugins.length).toBeGreaterThan(0);
     });
 
@@ -795,6 +801,7 @@ describe('setupSourceMaps hooks', () => {
       expect(mockSentryRollupPlugin).toHaveBeenCalledWith({
         debug: true,
         injectModuleVersions: true,
+        _metaOptions: { projectRoot: '/app' },
         telemetry: false,
         sourcemaps: { upload: false, injectDebugIds: false },
         release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },

@@ -26,6 +26,7 @@ type Config = {
   define?: Record<string, string>;
   outdir?: string;
   target?: 'browser' | 'bun' | 'node';
+  format?: 'esm' | 'cjs' | 'iife';
 };
 
 interface BunPlugin {
@@ -77,19 +78,25 @@ describe('sentryBunPlugin', () => {
     expect(onEnd).toBeUndefined();
   });
 
-  it.each(['bun', 'node'] as const)('injects module versions into builds with the %s target', target => {
-    const config: Config = { target };
-    setupPlugin(sentryBunPlugin({ telemetry: false }) as BunPlugin, config);
+  it.each<Config>([{ target: 'bun' }, { target: 'node' }, { format: 'cjs' }])(
+    'injects module versions into builds with %j',
+    buildConfig => {
+      const config: Config = { ...buildConfig };
+      setupPlugin(sentryBunPlugin({ telemetry: false }) as BunPlugin, config);
 
-    expect(config.define?.__SENTRY_SERVER_MODULES__).toContain('"@sentry/core"');
-  });
+      expect(config.define?.__SENTRY_SERVER_MODULES__).toContain('"@sentry/core"');
+    },
+  );
 
-  it.each([undefined, 'browser'] as const)('does not inject module versions with the %j target', target => {
-    const config: Config = { target };
-    setupPlugin(sentryBunPlugin({ telemetry: false }) as BunPlugin, config);
+  it.each<Config>([{}, { target: 'browser' }, { format: 'esm' }, { target: 'browser', format: 'cjs' }])(
+    'does not inject module versions into builds with %j',
+    buildConfig => {
+      const config: Config = { ...buildConfig };
+      setupPlugin(sentryBunPlugin({ telemetry: false }) as BunPlugin, config);
 
-    expect(config.define?.__SENTRY_SERVER_MODULES__).toBeUndefined();
-  });
+      expect(config.define?.__SENTRY_SERVER_MODULES__).toBeUndefined();
+    },
+  );
 
   it('adds the debug ID snippet to the banner when Bun emits source maps', () => {
     const config: Config = { banner: '// existing', sourcemap: 'external', outdir: outDir };

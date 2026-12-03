@@ -58,6 +58,20 @@ describe('module versions', () => {
     expect(getModuleVersions({ disable: true }, true)).toBeUndefined();
   });
 
+  it('reads the app from `_metaOptions.projectRoot` instead of the bundler root', () => {
+    const bundlerRoot = fs.mkdtempSync(`${root}-bundler-root-`);
+    try {
+      const versions = createSentryBuildPluginManager(
+        { telemetry: false, silent: true, _metaOptions: { projectRoot: root } },
+        { buildTool: 'test', loggerPrefix: '[test]' },
+      ).getModuleVersions({ root: bundlerRoot, isServerBuild: true });
+
+      expect(versions).toEqual(INJECTED_MODULES);
+    } finally {
+      fs.rmSync(bundlerRoot, { recursive: true, force: true });
+    }
+  });
+
   it('returns nothing when the project has no dependencies', () => {
     fs.writeFileSync(`${root}/package.json`, JSON.stringify({ name: 'app' }));
 

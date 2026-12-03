@@ -86,6 +86,7 @@ export type NormalizedOptions = {
       metaFramework: string | undefined;
       bundlerMajorVersion: string | undefined;
     };
+    projectRoot: string | undefined;
   };
   applicationKey: string | undefined;
   moduleMetadata: ModuleMetadata | ModuleMetadataCallback | undefined;
@@ -133,6 +134,7 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
         bundlerMajorVersion: userOptions._metaOptions?.telemetry?.bundlerMajorVersion,
       },
+      projectRoot: userOptions._metaOptions?.projectRoot,
     },
     applicationKey: userOptions.applicationKey,
     moduleMetadata: userOptions.moduleMetadata,

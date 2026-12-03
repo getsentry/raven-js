@@ -532,6 +532,12 @@ export interface Options {
     loggerPrefixOverride?: string;
 
     /**
+     * The directory of the app's `package.json`, which `injectModuleVersions` reads the dependencies from. Defaults to
+     * the bundler's root, or the current working directory where the bundler has none, such as Rollup.
+     */
+    projectRoot?: string;
+
+    /**
      * Arbitrary telemetry items.
      */
     telemetry?: {

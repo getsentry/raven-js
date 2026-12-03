@@ -476,17 +476,12 @@ export function createSentryBuildPluginManager(
   }
 
   const moduleVersionsByRoot = new Map<string, Record<string, string> | undefined>();
-  function getModuleVersions({
-    root = process.cwd(),
-    isServerBuild,
-  }: {
-    root?: string;
-    isServerBuild: boolean;
-  }): Record<string, string> | undefined {
-    if (!(options.injectModuleVersions ?? isServerBuild)) {
+  function getModuleVersions(build: { root?: string; isServerBuild: boolean }): Record<string, string> | undefined {
+    if (!(options.injectModuleVersions ?? build.isServerBuild)) {
       return undefined;
     }
 
+    const root = options._metaOptions.projectRoot ?? build.root ?? process.cwd();
     if (!moduleVersionsByRoot.has(root)) {
       const modules = getInstalledModules(root);
       moduleVersionsByRoot.set(root, Object.keys(modules).length > 0 ? modules : undefined);

@@ -115,4 +115,22 @@ describe('module versions injection (vite)', () => {
     expect(runAndReadModules(readJs(path.join(clientOutDir, 'assets')))).toBeUndefined();
     expect(runAndReadModules(readJs(serverOutDir))).toEqual(INJECTED_MODULES);
   });
+
+  // Vite before 6 has no environments: hooks get no `this.environment`, and SSR builds set `build.ssr` instead.
+  it.each([
+    { label: 'injects into SSR builds', ssr: 'entry.js', expected: INJECTED_MODULES },
+    { label: 'does not inject into client builds', ssr: undefined, expected: undefined },
+  ])('$label without environments (Vite 5)', ({ ssr, expected }) => {
+    type ModuleVersionsPlugin = {
+      configResolved: (config: { root: string; build: { ssr?: string } }) => void;
+      transform: { handler: (this: object, code: string) => { code: string } | null };
+    };
+    const plugin = plugins().find(p => p.name === 'sentry-vite-module-versions') as unknown as ModuleVersionsPlugin;
+    const code = fs.readFileSync(path.join(root, 'entry.js'), 'utf8');
+
+    plugin.configResolved({ root, build: { ssr } });
+    const result = plugin.transform.handler.call({}, code);
+
+    expect(runAndReadModules(result?.code ?? code)).toEqual(expected);
+  });
 });

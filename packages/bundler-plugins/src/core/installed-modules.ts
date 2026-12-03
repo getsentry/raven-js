@@ -18,7 +18,9 @@ export function getInstalledModules(root: string): Record<string, string> {
  * everything except injecting module versions: no source map upload, deletion or debug IDs, no release creation or
  * injection, and no telemetry.
  */
-export function getDisabledSourcemapsOptions(options: Pick<Options, 'debug' | 'injectModuleVersions'> = {}): Options {
+export function getDisabledSourcemapsOptions(
+  options: Pick<Options, 'debug' | 'injectModuleVersions' | '_metaOptions'> = {},
+): Options {
   return {
     ...options,
     telemetry: false,
