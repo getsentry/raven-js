@@ -142,6 +142,7 @@ test.describe('spans of the API route that a `useFetch` call fetches on the serv
       request,
       spans =>
         hasBothFetchSpans(spans) &&
+        getMiddlewareNamesOfPage(spans).length > 0 &&
         getMiddlewareNamesOfFetches(spans).every(names => names.length >= getMiddlewareNamesOfPage(spans).length),
     );
 
