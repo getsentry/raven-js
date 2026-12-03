@@ -45,9 +45,8 @@ runs:
 
     - name: Save pnpm installation
       if: >-
-        steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' ||
-        (github.head_ref == 'feat/cache-pnpm-installation' &&
-        (github.job == 'job_build' || github.job == 'job_check_format')))
+        steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || (github.head_ref ==
+        'feat/cache-pnpm-installation' && (github.job == 'job_build' || github.job == 'job_check_format')))
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ runner.temp }}/setup-pnpm
