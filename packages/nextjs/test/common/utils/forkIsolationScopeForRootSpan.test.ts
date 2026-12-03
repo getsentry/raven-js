@@ -25,6 +25,8 @@ describe('maybeForkIsolationScopeForRootSpan', () => {
     const forkedIsolationScope = getCapturedScopesOnSpan(span).isolationScope;
     expect(forkedIsolationScope).toBeDefined();
     expect(forkedIsolationScope).not.toBe(isolationScope);
+    // Code running inside the span reads the isolation scope from the active context, not from the span.
+    expect(activeContextScopes.isolationScope).toBe(forkedIsolationScope);
   });
 
   it('does not fork the isolation scope for other span types', () => {
