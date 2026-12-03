@@ -21,11 +21,6 @@ import {
   waitForReplayRequest,
 } from '../../../utils/replayHelpers';
 
-// Button centers depend on platform fonts, so their exact coordinates vary between runners.
-function normalizeClickCoordinates(snapshots: unknown): string {
-  return normalize(snapshots).replace(/"(x|y)": -?\d+(?:\.\d+)?/g, '"$1": [coordinate]');
-}
-
 /*
 This is a quite complex test with the goal to ensure correct recording across multiple pages,
 navigations and page reloads. In particular, we want to check that all breadcrumbs, spans as
@@ -62,7 +57,7 @@ sentryTest(
 
     expect(replayEvent1).toEqual(getExpectedReplayEvent({ segment_id: 1, urls: [] }));
     expect(recording1.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording1.incrementalSnapshots)).toMatchSnapshot('seg-1-snap-incremental');
+    expect(normalize(recording1.incrementalSnapshots)).toMatchSnapshot('seg-1-snap-incremental');
 
     // We can't guarantee the order of the performance spans, or in which of the two segments they are sent
     // So to avoid flakes, we collect them all and check that they are all there
@@ -103,7 +98,7 @@ sentryTest(
 
     expect(replayEvent3).toEqual(getExpectedReplayEvent({ segment_id: 3, urls: [] }));
     expect(recording3.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording3.incrementalSnapshots)).toMatchSnapshot('seg-3-snap-incremental');
+    expect(normalize(recording3.incrementalSnapshots)).toMatchSnapshot('seg-3-snap-incremental');
 
     const collectedPerformanceSpansAfterReload = [...recording2.performanceSpans, ...recording3.performanceSpans];
     const collectedBreadcrumbsAdterReload = [...recording2.breadcrumbs, ...recording3.breadcrumbs];
@@ -181,7 +176,7 @@ sentryTest(
       }),
     );
     expect(recording5.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording5.incrementalSnapshots)).toMatchSnapshot('seg-5-snap-incremental');
+    expect(normalize(recording5.incrementalSnapshots)).toMatchSnapshot('seg-5-snap-incremental');
 
     const collectedPerformanceSpansAfterLinkNavigation = [
       ...recording4.performanceSpans,
@@ -230,7 +225,7 @@ sentryTest(
       }),
     );
     expect(recording6.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording6.incrementalSnapshots)).toMatchSnapshot('seg-6-snap-incremental');
+    expect(normalize(recording6.incrementalSnapshots)).toMatchSnapshot('seg-6-snap-incremental');
 
     const [req7] = await Promise.all([
       waitForReplayRequest(page, page0SegmentId + 3),
@@ -256,7 +251,7 @@ sentryTest(
       }),
     );
     expect(recording7.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording7.incrementalSnapshots)).toMatchSnapshot('seg-7-snap-incremental');
+    expect(normalize(recording7.incrementalSnapshots)).toMatchSnapshot('seg-7-snap-incremental');
 
     const collectedPerformanceSpansAfterSPANavigation = [
       ...recording6.performanceSpans,
@@ -331,7 +326,7 @@ sentryTest(
       }),
     );
     expect(recording9.fullSnapshots.length).toEqual(0);
-    expect(normalizeClickCoordinates(recording9.incrementalSnapshots)).toMatchSnapshot('seg-9-snap-incremental');
+    expect(normalize(recording9.incrementalSnapshots)).toMatchSnapshot('seg-9-snap-incremental');
 
     const collectedPerformanceSpansAfterIndexNavigation = [
       ...recording8.performanceSpans,

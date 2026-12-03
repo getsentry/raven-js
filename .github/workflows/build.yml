@@ -692,6 +692,21 @@ jobs:
           browsers: ${{ matrix.project }}
           cwd: dev-packages/browser-integration-tests
 
+      - name: Regenerate ARM replay snapshots
+        if: matrix.bundle == 'bundle_replay' && matrix.shard == 1
+        working-directory: dev-packages/browser-integration-tests
+        env:
+          PW_BUNDLE: bundle_replay
+        run: pnpm run test:all suites/replay/multiple-pages/test.ts --project=chromium --update-snapshots
+
+      - name: Upload ARM replay snapshots
+        if: matrix.bundle == 'bundle_replay' && matrix.shard == 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: arm-replay-snapshots
+          path: dev-packages/browser-integration-tests/suites/replay/multiple-pages/test.ts-snapshots
+          retention-days: 1
+
       - name: Run Playwright tests
         env:
           PW_BUNDLE: ${{ matrix.bundle }}
