@@ -27,6 +27,12 @@
         "default": "./build/cjs/index.js"
       }
     },
+    "./flat": {
+      "import": {
+        "types": "./build/types/index.d.ts",
+        "default": "./build/esm-flat/index.js"
+      }
+    },
     "./import": {
       "import": {
         "default": "./build/import-hook.mjs"
@@ -111,6 +117,7 @@
       "build:transpile": {
         "outputs": [
           "{projectRoot}/build/esm",
+          "{projectRoot}/build/esm-flat",
           "{projectRoot}/build/cjs",
           "{projectRoot}/build/npm/esm",
           "{projectRoot}/build/npm/cjs",

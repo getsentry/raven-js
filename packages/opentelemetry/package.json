@@ -21,6 +21,12 @@
       "types": "./build/types/index.d.ts",
       "import": "./build/esm/index.js",
       "require": "./build/cjs/index.js"
+    },
+    "./flat": {
+      "import": {
+        "types": "./build/types/index.d.ts",
+        "default": "./build/esm-flat/index.js"
+      }
     }
   },
   "publishConfig": {

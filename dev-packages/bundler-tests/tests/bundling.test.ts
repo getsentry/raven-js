@@ -56,15 +56,9 @@ const SPOTLIGHT_URL = 'localhost:8969';
 
 type BundleMode = 'development' | 'production';
 
-function bundleWithWebpack(mode: BundleMode): Promise<string> {
+function runWebpack(outDir: string, config: webpack.Configuration): Promise<string> {
   return new Promise((resolve, reject) => {
-    const outDir = distDir(`webpack-${mode}`);
-    rimraf(outDir);
-    const compiler = webpack({
-      mode,
-      entry: fixtureEntry('basic'),
-      output: { path: outDir, filename: 'bundle.js' },
-    });
+    const compiler = webpack(config);
     compiler?.run((err: Error | null | undefined, stats: webpack.Stats | undefined) => {
       try {
         if (err) throw err;
@@ -78,6 +72,16 @@ function bundleWithWebpack(mode: BundleMode): Promise<string> {
         compiler.close(() => {});
       }
     });
+  });
+}
+
+function bundleWithWebpack(mode: BundleMode): Promise<string> {
+  const outDir = distDir(`webpack-${mode}`);
+  rimraf(outDir);
+  return runWebpack(outDir, {
+    mode,
+    entry: fixtureEntry('basic'),
+    output: { path: outDir, filename: 'bundle.js' },
   });
 }
 
@@ -141,4 +145,76 @@ describe('spotlight', () => {
       expect(code).not.toContain(SPOTLIGHT_URL);
     });
   }
+});
+
+function bundleEntryWithWebpack(
+  name: string,
+  entrySource: string,
+  configure: (outDir: string) => webpack.Configuration,
+): Promise<string> {
+  const outDir = distDir(name);
+  rimraf(outDir);
+  const entryFile = path.join(outDir, 'entry.mjs');
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(entryFile, entrySource);
+
+  return runWebpack(outDir, {
+    mode: 'production',
+    entry: entryFile,
+    output: { path: outDir, filename: 'bundle.js' },
+    ...configure(outDir),
+  });
+}
+
+describe('esm tree-shaking', () => {
+  test('edge bundle using @sentry/vercel-edge drops unused node: imports', async () => {
+    const code = await bundleEntryWithWebpack(
+      'webpack-edge-treeshake',
+      `import { init, captureException } from '@sentry/vercel-edge';\ninit();\ncaptureException(new Error('edge'));\n`,
+      () => ({
+        target: 'webworker',
+        externals: {
+          'node:async_hooks': 'module node:async_hooks',
+        },
+        experiments: {
+          outputModule: true,
+        },
+        output: {
+          module: true,
+          library: { type: 'module' },
+        },
+        resolve: {
+          conditionNames: ['edge-light', 'worker', 'import'],
+        },
+        optimization: {
+          minimize: false,
+        },
+      }),
+    );
+
+    expect(code).not.toMatch(/node:(fs|module|path|os|child_process|worker_threads|http|https|net|tls)/);
+  });
+
+  test('@sentry/node default ESM export tree-shakes unused integrations and runtime injection', async () => {
+    const code = await bundleEntryWithWebpack(
+      'webpack-node-treeshake',
+      `import { getDefaultIntegrationsWithoutPerformance, initWithoutDefaultIntegrations, captureException } from '@sentry/node';\ninitWithoutDefaultIntegrations({ defaultIntegrations: getDefaultIntegrationsWithoutPerformance() });\ncaptureException(new Error('node'));\n`,
+      () => ({
+        target: 'node',
+        plugins: [
+          new webpack.DefinePlugin({
+            __SENTRY_CHANNEL_INJECTION__: false,
+            __SENTRY_TRACING__: false,
+          }),
+        ],
+        optimization: {
+          minimize: true,
+        },
+      }),
+    );
+
+    expect(code).not.toContain('AnthropicAI');
+    expect(code).not.toContain('Registered diagnostics-channel injection');
+    expect(code).not.toContain('TRACING_DUMP');
+  });
 });

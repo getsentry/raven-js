@@ -229,6 +229,12 @@ export function makeBaseNPMConfig(options = {}) {
   });
 }
 
+const FLAT_OUTPUT_OPTIONS = {
+  preserveModules: false,
+  entryFileNames: '[name].js',
+  chunkFileNames: 'chunks/[name].js',
+};
+
 /**
  * Make the CJS variants flat: one file per entry, plus chunks for the code that entries share.
  * Node resolves, reads and evaluates each file on its own, so `require()` starts much faster than
@@ -238,18 +244,48 @@ export function makeBaseNPMConfig(options = {}) {
  */
 export function makeCjsVariantsFlat(configs) {
   return configs.map(config =>
-    config.output.format === 'cjs'
-      ? {
-          ...config,
-          output: {
-            ...config.output,
-            preserveModules: false,
-            entryFileNames: '[name].js',
-            chunkFileNames: 'chunks/[name].js',
-          },
-        }
-      : config,
+    config.output.format === 'cjs' ? { ...config, output: { ...config.output, ...FLAT_OUTPUT_OPTIONS } } : config,
   );
+}
+
+const FLAT_ESM_PATHS = {
+  '@sentry/core': '@sentry/core/flat',
+  '@sentry/core/server': '@sentry/core/server/flat',
+  '@sentry/opentelemetry': '@sentry/opentelemetry/flat',
+  '@sentry/server-utils': '@sentry/server-utils/flat',
+  '@sentry/server-utils/orchestrion/config': '@sentry/server-utils/orchestrion/config/flat',
+  '@sentry/server-runtime-injection/register': '@sentry/server-runtime-injection/register/flat',
+};
+
+/**
+ * Append a flat ESM variant (`esm-flat/`) alongside each existing per-module ESM variant.
+ * Unbundled Node ESM apps load the flat entry without changing what bundlers resolve from `esm/`,
+ * and internal `@sentry/*` imports are rewritten to their flat subpaths so no per-module tree is
+ * pulled in transitively.
+ */
+export function makeEsmVariantsFlat(configs) {
+  const flatConfigs = [];
+
+  for (const config of configs) {
+    if (config.output.format !== 'esm') {
+      continue;
+    }
+
+    const prevPaths = config.output.paths;
+    const flatPaths = id => FLAT_ESM_PATHS[id] ?? (typeof prevPaths === 'function' ? prevPaths(id) : prevPaths?.[id]);
+
+    flatConfigs.push({
+      ...config,
+      output: {
+        ...config.output,
+        ...FLAT_OUTPUT_OPTIONS,
+        dir: config.output.dir.replace(/([\\/])esm([\\/]|$)/, '$1esm-flat$2'),
+        paths: flatPaths,
+      },
+    });
+  }
+
+  return [...configs, ...flatConfigs];
 }
 
 export function makeNPMConfigVariants(baseConfig, options = {}) {
