@@ -322,8 +322,10 @@ describe('instrumentDurableObjectNamespace', () => {
       const stub = instrumented.get({ toString: () => 'id', equals: () => false } as any);
       (stub as any).connect('127.0.0.1:9');
 
+      (stub as any).dup();
+
       expect(connectFn).toHaveBeenCalledWith('127.0.0.1:9');
-      expect((stub as any).dup).toBe(dupFn);
+      expect(dupFn).toHaveBeenCalledWith();
     });
 
     it('calls connect with the underlying stub as `this`', () => {
@@ -344,6 +346,22 @@ describe('instrumentDurableObjectNamespace', () => {
       const stub = instrumented.get({ toString: () => 'id', equals: () => false } as any);
 
       expect((stub as any).connect('127.0.0.1:9')).toBe('socket');
+    });
+
+    it('calls methods with the instance as `this` when `get()` returns the Durable Object itself', () => {
+      class Counter {
+        #count = 0;
+        increment(): number {
+          return ++this.#count;
+        }
+      }
+      const { namespace: originalNamespace } = createMockNamespace();
+      const namespace = { ...originalNamespace, get: vi.fn().mockReturnValue(new Counter()) };
+      const instrumented = instrumentDurableObjectNamespace(namespace);
+
+      const stub = instrumented.get({ toString: () => 'id', equals: () => false } as any);
+
+      expect((stub as any).increment()).toBe(1);
     });
   });
 
