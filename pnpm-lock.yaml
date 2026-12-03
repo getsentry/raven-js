@@ -511,6 +511,9 @@ importers:
       '@langchain/typesafe':
         specifier: ^0.0.2
         version: 0.0.2(@langchain/core@1.2.17(@opentelemetry/api@1.10.0)(openai@5.18.1(ws@8.23.0)(zod@4.6.7))(ws@8.23.0))(langchain@1.5.16(@langchain/core@1.2.17(@opentelemetry/api@1.10.0)(openai@5.18.1(ws@8.23.0)(zod@4.6.7))(ws@8.23.0))(@opentelemetry/api@1.10.0)(openai@5.18.1(ws@8.23.0)(zod@4.6.7))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(ws@8.23.0))
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.0.0)(zod@4.6.7)
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.10.0
@@ -535,6 +538,9 @@ importers:
       '@sentry/hono':
         specifier: 11.23.0
         version: link:../../packages/hono
+      '@sentry/mcp':
+        specifier: 11.23.0
+        version: link:../../packages/mcp
       ai:
         specifier: ^6.0.0
         version: 6.0.218(zod@4.6.7)
@@ -556,6 +562,9 @@ importers:
       wrangler:
         specifier: 4.156.0
         version: 4.156.0(@cloudflare/workers-types@4.20260519.1)(@types/node@20.19.43)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   dev-packages/deno-integration-tests:
     devDependencies:

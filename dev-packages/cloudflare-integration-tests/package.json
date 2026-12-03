@@ -24,6 +24,7 @@
     "@langchain/langgraph": "^1.0.1",
     "@langchain/openai": "^1.6.2",
     "@langchain/typesafe": "^0.0.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@opentelemetry/api": "^1.9.1",
     "@prisma/adapter-d1": "6.15.0",
     "@prisma/client": "6.15.0",
@@ -32,12 +33,14 @@
     "@sentry/conventions": "0.37.0",
     "@sentry/core": "11.23.0",
     "@sentry/hono": "11.23.0",
+    "@sentry/mcp": "11.23.0",
     "ai": "^6.0.0",
     "hono": "^4.13.7",
     "openai": "5.18.1",
     "prisma": "6.15.0",
     "vite": "^8.3.5",
     "vitest": "^4.1.12",
-    "wrangler": "4.156.0"
+    "wrangler": "4.156.0",
+    "zod": "^4.6.7"
   }
 }
