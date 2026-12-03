@@ -136,16 +136,17 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
 }
 
 /**
- * Add the hashes of the request's tools and system instructions to spans.
+ * Add the hashes of the request's tools, system instructions, and messages to spans.
  * Unlike the request inputs, these are recorded whether or not recordInputs is true.
  */
 export function addRequestHashAttributes(span: Span, params: Record<string, unknown>): void {
-  const { tools, instructions, messages, input } = params;
+  const { tools, instructions, messages, input, previous_response_id, conversation } = params;
+  const inputMessages = Array.isArray(messages) ? messages : input;
   const systemInstructions =
-    typeof instructions === 'string' && instructions
-      ? instructions
-      : getLeadingSystemMessages(Array.isArray(messages) ? messages : input);
-  setRequestHashAttributes(span, tools, systemInstructions);
+    typeof instructions === 'string' && instructions ? instructions : getLeadingSystemMessages(inputMessages);
+  // With a stored conversation, the input holds only the new items.
+  const storedConversation = Boolean(previous_response_id) || Boolean(conversation);
+  setRequestHashAttributes(span, tools, systemInstructions, storedConversation ? undefined : inputMessages);
 }
 
 /**

@@ -83,11 +83,11 @@ export function addPrivateRequestAttributes(span: Span, params: Record<string, u
 }
 
 /**
- * Add the hashes of the request's tools and system prompt to spans.
+ * Add the hashes of the request's tools, system prompt, and messages to spans.
  * Unlike the private request attributes, these are recorded whether or not recordInputs is true.
  */
 export function addRequestHashAttributes(span: Span, params: Record<string, unknown>): void {
-  setRequestHashAttributes(span, params.tools, params.system);
+  setRequestHashAttributes(span, params.tools, params.system, params.messages);
 }
 
 /**

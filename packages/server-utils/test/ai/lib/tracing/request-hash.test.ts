@@ -4,6 +4,8 @@ import { getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/
 import type { Span } from '@sentry/core';
 import { instrumentAnthropicAiClient } from '../../../../src/ai/anthropic-ai';
 import {
+  GEN_AI_INPUT_MESSAGES_HASH_ATTRIBUTE,
+  GEN_AI_INPUT_MESSAGES_PREFIX_HASH_ATTRIBUTE,
   GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE,
   GEN_AI_TOOL_DEFINITIONS_HASH_ATTRIBUTE,
 } from '../../../../src/ai/core/gen-ai-attributes';
@@ -78,6 +80,14 @@ describe.each([
     };
   }
 
+  function messageHashes(span: Span | undefined): Record<string, unknown> {
+    const data = span ? spanToStaticSpanJSON(span).data : {};
+    return {
+      messages: data[GEN_AI_INPUT_MESSAGES_HASH_ATTRIBUTE],
+      prefix: data[GEN_AI_INPUT_MESSAGES_PREFIX_HASH_ATTRIBUTE],
+    };
+  }
+
   it.each([true, false])('hashes Anthropic tools and system prompts with recordInputs: %s', async recordInputs => {
     const endedSpans = setupClient();
     const anthropic = instrumentAnthropicAiClient(
@@ -145,6 +155,79 @@ describe.each([
       ]);
     },
   );
+
+  it.each([true, false])(
+    'hashes Anthropic messages so the prefix matches the previous call with recordInputs: %s',
+    async recordInputs => {
+      const endedSpans = setupClient();
+      const anthropic = instrumentAnthropicAiClient(
+        { messages: { create: vi.fn().mockResolvedValue({ id: 'msg', content: [] }) } },
+        { recordInputs },
+      );
+      const userMessage = (text: string, cacheBreakpoint: boolean): Record<string, unknown> => ({
+        role: 'user',
+        content: [{ type: 'text', text, ...(cacheBreakpoint ? { cache_control: { type: 'ephemeral' } } : {}) }],
+      });
+      const reply = { role: 'assistant', content: 'Rainy, 57°F.' };
+
+      // The app moves the cache breakpoint to the newest message on each call.
+      await anthropic.messages.create({ model: 'claude', messages: [userMessage('Weather in Paris?', true)] });
+      await anthropic.messages.create({
+        model: 'claude',
+        messages: [userMessage('Weather in Paris?', false), reply, userMessage('And tomorrow?', true)],
+      });
+      // The app summarized the history, so the cached messages no longer match.
+      await anthropic.messages.create({
+        model: 'claude',
+        messages: [
+          userMessage('Summary: the user asked about the weather in Paris.', false),
+          reply,
+          userMessage('And the day after?', true),
+        ],
+      });
+
+      const [first, second, third] = endedSpans.map(messageHashes);
+      // The same value as the Python SDK gives for these messages.
+      expect(first).toEqual({ messages: 'f51a115a85e563e7', prefix: undefined });
+      expect(second?.prefix).toBe(first?.messages);
+      expect(third?.prefix).toBeDefined();
+      expect(third?.prefix).not.toBe(second?.messages);
+    },
+  );
+
+  it('hashes OpenAI Responses input items without leading developer messages', async () => {
+    const endedSpans = setupClient();
+    const openai = instrumentOpenAiClient(
+      { responses: { create: vi.fn().mockResolvedValue({ id: 'resp', output: [] }) } },
+      { recordInputs: false },
+    );
+    const developerMessage = { role: 'developer', content: SYSTEM_PROMPT };
+    const userMessage = { role: 'user', content: 'hello' };
+
+    await openai.responses.create({ model: 'gpt-4', input: [developerMessage, userMessage] });
+    // The model's latest turn is the reasoning and function call items.
+    await openai.responses.create({
+      model: 'gpt-4',
+      input: [
+        developerMessage,
+        userMessage,
+        { type: 'reasoning', id: 'rs_1', summary: [] },
+        { type: 'function_call', call_id: 'call_1', name: 'get_weather', arguments: '{}' },
+        { type: 'function_call_output', call_id: 'call_1', output: 'rainy' },
+      ],
+    });
+    // With a stored conversation, the input holds only the new items.
+    await openai.responses.create({
+      model: 'gpt-4',
+      previous_response_id: 'resp_1',
+      input: [{ role: 'user', content: 'And tomorrow?' }],
+    });
+
+    const [first, second, third] = endedSpans.map(messageHashes);
+    expect(first).toEqual({ messages: 'e920b204bce6401c', prefix: undefined });
+    expect(second?.prefix).toBe(first?.messages);
+    expect(third).toEqual({ messages: undefined, prefix: undefined });
+  });
 
   it('skips tools that cannot be serialized', async () => {
     const endedSpans = setupClient();
