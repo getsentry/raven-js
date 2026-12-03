@@ -217,7 +217,7 @@ describe('wrapMcpServerWithSentry', () => {
       }).not.toThrow();
     });
   });
-  it('emits mcpServerWrapped once per server', () => {
+  it('emits afterWrapMcpServer once per server', () => {
     const client = createMockClient(true);
     getClientSpy.mockReturnValue(client);
     const mockMcpServer = createMockMcpServer();
@@ -226,10 +226,10 @@ describe('wrapMcpServerWithSentry', () => {
     wrapMcpServerWithSentry(mockMcpServer);
 
     expect(client.emit).toHaveBeenCalledTimes(1);
-    expect(client.emit).toHaveBeenCalledWith('mcpServerWrapped', mockMcpServer);
+    expect(client.emit).toHaveBeenCalledWith('afterWrapMcpServer', mockMcpServer);
   });
 
-  it('does not emit mcpServerWrapped for an invalid server', () => {
+  it('does not emit afterWrapMcpServer for an invalid server', () => {
     const client = createMockClient(true);
     getClientSpy.mockReturnValue(client);
 

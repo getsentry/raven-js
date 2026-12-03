@@ -25,7 +25,7 @@ function setUp(integration: ReturnType<typeof mcpFeedbackIntegration>): (server:
   const listeners: Array<(server: object) => void> = [];
   const client = {
     on: (hook: string, listener: (server: object) => void) => {
-      if (hook === 'mcpServerWrapped') {
+      if (hook === 'afterWrapMcpServer') {
         listeners.push(listener);
       }
     },

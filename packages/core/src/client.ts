@@ -958,7 +958,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    *
    * @returns {() => void} A function that, when executed, removes the registered callback.
    */
-  public on(hook: 'mcpServerWrapped', callback: (server: object) => void): () => void;
+  public on(hook: 'afterWrapMcpServer', callback: (server: object) => void): () => void;
 
   /**
    * Register a hook on this client.
@@ -1251,7 +1251,7 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   /**
    * Emit a hook when `wrapMcpServerWithSentry` wraps an MCP server.
    */
-  public emit(hook: 'mcpServerWrapped', server: object): void;
+  public emit(hook: 'afterWrapMcpServer', server: object): void;
 
   /**
    * Emit a hook that was previously registered via `on()`.

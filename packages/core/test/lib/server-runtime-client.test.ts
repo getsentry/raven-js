@@ -408,7 +408,7 @@ describe('ServerRuntimeClient', () => {
       });
     });
   });
-  describe('mcpServerWrapped', () => {
+  describe('afterWrapMcpServer', () => {
     it('emits the hook in init for MCP servers wrapped before any client existed', () => {
       const server = createMockMcpServerWithRegisterApi();
       wrapMcpServerWithSentry(server);
@@ -417,7 +417,7 @@ describe('ServerRuntimeClient', () => {
       const client = new ServerRuntimeClient(
         getDefaultClientOptions({
           dsn: PUBLIC_DSN,
-          integrations: [{ name: 'Test', setup: c => void c.on('mcpServerWrapped', onServerWrapped) }],
+          integrations: [{ name: 'Test', setup: c => void c.on('afterWrapMcpServer', onServerWrapped) }],
         }),
       );
       client.init();
@@ -429,7 +429,7 @@ describe('ServerRuntimeClient', () => {
       const emitSpy = vi.spyOn(nextClient, 'emit');
       nextClient.init();
 
-      expect(emitSpy).not.toHaveBeenCalledWith('mcpServerWrapped', expect.anything());
+      expect(emitSpy).not.toHaveBeenCalledWith('afterWrapMcpServer', expect.anything());
     });
   });
 });

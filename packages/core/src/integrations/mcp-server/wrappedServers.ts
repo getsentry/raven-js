@@ -5,7 +5,7 @@ import { getClient } from '../../currentScopes';
 const serversWrappedBeforeInit = new Set<object>();
 
 /**
- * Emits `mcpServerWrapped` for a freshly wrapped server, or holds the server until a client inits.
+ * Emits `afterWrapMcpServer` for a freshly wrapped server, or holds the server until a client inits.
  */
 export function notifyMcpServerWrapped(server: object): void {
   const client = getClient();
@@ -14,16 +14,16 @@ export function notifyMcpServerWrapped(server: object): void {
     return;
   }
 
-  client.emit('mcpServerWrapped', server);
+  client.emit('afterWrapMcpServer', server);
 }
 
 /**
- * Emits `mcpServerWrapped` on the client for every server wrapped before it existed.
+ * Emits `afterWrapMcpServer` on the client for every server wrapped before it existed.
  * Runs after the client set up its integrations, so they receive the servers.
  */
 export function emitMcpServersWrappedBeforeInit(client: Client): void {
   for (const server of serversWrappedBeforeInit) {
-    client.emit('mcpServerWrapped', server);
+    client.emit('afterWrapMcpServer', server);
   }
 
   serversWrappedBeforeInit.clear();
