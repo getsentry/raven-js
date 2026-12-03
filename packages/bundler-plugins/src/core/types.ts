@@ -359,8 +359,21 @@ export interface Options {
      * The modern version of doing source maps upload is more robust and way easier to get working but has to inject a very small snippet of JavaScript into your output bundles.
      * In situations where this leads to problems (e.g subresource integrity) you can use this option as a fallback.
      *
-     * @deprecated This option will be removed in v12. Upload with the Sentry CLI after the build instead:
+     * @deprecated This option will be removed in v12.
+     *
+     * Most builds no longer need it. The default debug ID upload (see the
+     * `sourcemaps` options) now works with subresource integrity, which
+     * was the main reason to use this option. Remove the option first and
+     * check your build.
+     *
+     * If you need an upload that does not change your build output, run
+     * the Sentry CLI after the build:
      * `sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`
+     *
+     * If you need this option for a reason that the other plugin options
+     * do not cover, please open an issue so that we can consider adding
+     * support for it:
+     * https://github.com/getsentry/sentry-javascript/issues
      */
     uploadLegacySourcemaps?: string | IncludeEntry | Array<string | IncludeEntry>;
   };

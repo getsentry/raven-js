@@ -224,8 +224,10 @@ export function validateOptions(options: NormalizedOptions, logger: Logger): boo
   if (options.release?.uploadLegacySourcemaps) {
     logger.warn(
       'The `release.uploadLegacySourcemaps` option is deprecated and will be removed in v12.',
-      'Upload with the Sentry CLI after the build instead:',
+      'Most builds no longer need it: the default debug ID upload now works with subresource integrity. Remove the option to use the default upload.',
+      'If you need an upload that does not change your build output, run the Sentry CLI after the build:',
       '`sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`',
+      'If neither works for your build, please open an issue so that we can consider adding support for it: https://github.com/getsentry/sentry-javascript/issues',
     );
   }
 

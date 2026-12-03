@@ -394,8 +394,10 @@ describe('validateOptions', () => {
     expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
     expect(mockedLogger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/uploadLegacySourcemaps.*deprecated.*v12/),
+      expect.stringMatching(/default debug ID upload.*subresource integrity/),
       expect.stringMatching(/Sentry CLI/),
       expect.stringMatching(/sentry sourcemap upload.*--no-rewrite/),
+      expect.stringMatching(/open an issue/),
     );
   });
 
