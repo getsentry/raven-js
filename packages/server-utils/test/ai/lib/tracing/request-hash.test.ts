@@ -195,7 +195,7 @@ describe.each([
     },
   );
 
-  it('hashes OpenAI Responses input items without leading developer messages', async () => {
+  it('hashes OpenAI Responses input items and system instructions', async () => {
     const endedSpans = setupClient();
     const openai = instrumentOpenAiClient(
       { responses: { create: vi.fn().mockResolvedValue({ id: 'resp', output: [] }) } },
@@ -223,7 +223,19 @@ describe.each([
       input: [{ role: 'user', content: 'And tomorrow?' }],
     });
 
+    // With both `instructions` and leading developer messages, the hash covers both.
+    for (const content of ['Answer in French.', 'Answer in German.']) {
+      await openai.responses.create({
+        model: 'gpt-4',
+        instructions: SYSTEM_PROMPT,
+        input: [{ role: 'developer', content }, userMessage],
+      });
+    }
+
     const [first, second, third] = endedSpans.map(messageHashes);
+    const [fourth, fifth] = endedSpans.slice(3).map(hashes);
+    expect(fourth?.system).toBeDefined();
+    expect(fourth?.system).not.toBe(fifth?.system);
     expect(first).toEqual({ messages: 'e920b204bce6401c', prefix: undefined });
     expect(second?.prefix).toBe(first?.messages);
     expect(third).toEqual({ messages: undefined, prefix: undefined });

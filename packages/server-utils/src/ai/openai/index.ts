@@ -142,8 +142,14 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
 export function addRequestHashAttributes(span: Span, params: Record<string, unknown>): void {
   const { tools, instructions, messages, input, previous_response_id, conversation } = params;
   const inputMessages = Array.isArray(messages) ? messages : input;
+  const systemMessages = getLeadingSystemMessages(inputMessages);
+  // The model gets both: `instructions`, then the leading system messages of the input.
   const systemInstructions =
-    typeof instructions === 'string' && instructions ? instructions : getLeadingSystemMessages(inputMessages);
+    typeof instructions === 'string' && instructions
+      ? systemMessages.length > 0
+        ? [instructions, ...systemMessages]
+        : instructions
+      : systemMessages;
   // With a stored conversation, the input holds only the new items.
   const storedConversation = Boolean(previous_response_id) || Boolean(conversation);
   setRequestHashAttributes(span, tools, systemInstructions, storedConversation ? undefined : inputMessages);
