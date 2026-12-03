@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpans } from '@sentry-internal/test-utils';
+import { HTTP_TARGET } from '@sentry/conventions/attributes';
 
 // The proxy and the render run in processes of their own, so Next.js hands the trace of the proxy over to the render in
 // the `traceparent` and `tracestate` request headers.
@@ -11,7 +12,7 @@ function isProxySegment(span: {
   return (
     !!span.is_segment &&
     span.name === 'middleware GET' &&
-    span.attributes['http.target']?.value === '/api/endpoint-behind-proxy'
+    span.attributes[HTTP_TARGET]?.value === '/api/endpoint-behind-proxy'
   );
 }
 
