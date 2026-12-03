@@ -49,6 +49,7 @@ const ALLOWED_DEPENDENCIES = {
     'rollup',
     'stacktrace-parser',
   ],
+  '@sentry/mcp': ['@sentry/conventions', 'zod'],
   '@sentry/nitro': ['@sentry/conventions', 'nitro'],
   '@sentry/node': ['@opentelemetry/api', '@sentry/conventions'],
   '@sentry/node-native': ['@sentry/node-native-stacktrace'],
@@ -83,9 +84,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/sveltekit': [
     '@opentelemetry/api',
     '@sentry/conventions',
-    '@sveltejs/acorn-typescript',
     '@sveltejs/kit',
-    'acorn',
     'magic-string',
     'sorcery',
     'vite',
