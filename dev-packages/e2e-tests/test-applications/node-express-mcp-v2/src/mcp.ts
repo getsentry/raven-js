@@ -56,6 +56,32 @@ server.registerTool('always-error', {}, async () => {
   throw new Error('intentional error for span status testing');
 });
 
+// One tool per kind of failure the feedback hint covers. Each goes through a different part of the SDK, so these catch
+// SDK changes that break the hint.
+server.registerTool('aborted-fetch', {}, async () => {
+  await fetch('http://localhost:1', { signal: AbortSignal.abort() });
+
+  return { content: [] };
+});
+
+server.registerTool('returns-error', {}, async () => ({
+  isError: true,
+  content: [{ type: 'text', text: 'Upstream returned 500.' }],
+}));
+
+// SDK v2 writes `structuredContent` that is not an object as a text block when the result has none, so the hint must
+// come after it.
+server.registerTool('structured-error', {}, async () => ({
+  isError: true,
+  content: [],
+  structuredContent: ['quota exceeded', 'retry in 60s'],
+}));
+
+server.registerTool('bad-output', { outputSchema: z.object({ count: z.number() }) }, async () => ({
+  content: [{ type: 'text', text: 'not a count' }],
+  structuredContent: { count: 'not a count' } as unknown as { count: number },
+}));
+
 // Registered by hand, unlike the v1 app, to get the handle that turns the tool off.
 const feedbackTool = createFeedbackTool({ serverName: 'Echo-V2', server });
 const registeredFeedbackTool = server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
