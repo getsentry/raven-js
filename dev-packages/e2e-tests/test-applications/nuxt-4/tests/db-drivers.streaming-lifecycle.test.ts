@@ -48,8 +48,12 @@ test('Instruments ioredis automatically', async ({ baseURL }) => {
   expect(rootSpan).toBeDefined();
   expect(getSpanOp(rootSpan!)).toBe('http.server');
 
-  expect(spans.filter(span => span.attributes['sentry.origin']?.value === 'auto.db.redis')).toHaveLength(2);
-  expect(spans).toContainEqual(
+  const querySpans = spans.filter(span => {
+    const operation = span.attributes['db.operation.name']?.value;
+    return span.attributes['sentry.origin']?.value === 'auto.db.redis' && (operation === 'set' || operation === 'get');
+  });
+  expect(querySpans).toHaveLength(2);
+  expect(querySpans).toContainEqual(
     expect.objectContaining({
       name: 'set localhost:6379',
       status: 'ok',
@@ -65,7 +69,7 @@ test('Instruments ioredis automatically', async ({ baseURL }) => {
       }),
     }),
   );
-  expect(spans).toContainEqual(
+  expect(querySpans).toContainEqual(
     expect.objectContaining({
       name: 'get localhost:6379',
       status: 'ok',
