@@ -1,5 +1,4 @@
-import type { Event, EventHint } from '@sentry/core';
-import { fill, getGlobalScope, isError, isObjectLike } from '@sentry/core';
+import { fill, isError, isObjectLike } from '@sentry/core';
 import type { RegisteredFeedbackTool } from './feedback';
 import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './feedback';
 
@@ -23,10 +22,12 @@ type ToolCallback = (...args: unknown[]) => unknown;
 // Client errors per the MCP conventions; mirrors `isJsonRpcServerError` in `@sentry/core`'s MCP integration.
 const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002]);
 
-const originalMessages = new WeakMap<Error, string>();
 const wrappedTools = new WeakSet<object>();
 const hintCallbacks = new WeakSet<ToolCallback>();
-let processorAdded = false;
+const hintRequestHandlers = new WeakSet<ToolCallback>();
+// What the tool callback did in a `tools/call` request, keyed by the request's abort signal. The SDK hands the callback
+// the request context, but v2 copies it for multi-round calls, so the signal is the one object both sides share.
+const callOutcomes = new WeakMap<object, { thrown: unknown } | { returned: true }>();
 
 /**
  * The default `errorHints` filter. Skips upstream HTTP 4xx and JSON-RPC client errors, which are not the server's to fix.
@@ -58,8 +59,8 @@ export function shouldHintFeedback(failure: unknown): boolean {
 /**
  * Wraps every other tool on the server, registered before or after, so `feedbackHint` inside their calls uses this
  * feedback tool, and adds the feedback hint to their errors unless `errorHints` is `false`.
- * Thrown errors carry it in their message because MCP SDKs build the error result from the message alone;
- * an event processor restores the original message for Sentry. Does nothing without a server.
+ * A thrown error is left untouched: the hint goes into the error result the MCP SDK builds from it, by wrapping the
+ * SDK's `tools/call` request handler. Does nothing without a server.
  */
 export function addErrorHints(
   feedbackTool: RegisteredFeedbackTool,
@@ -69,8 +70,6 @@ export function addErrorHints(
   if (!server) {
     return;
   }
-
-  addRestoreMessageProcessor();
 
   const feedbackToolName = feedbackTool.name;
   const filterFailure: ErrorHintFilter =
@@ -99,6 +98,7 @@ export function addErrorHints(
       wrap(name, tool);
     }
   }
+  wrapToolCallHandler(server, hint, shouldHint);
 
   for (const method of ['registerTool', 'tool']) {
     if (typeof server[method] !== 'function') {
@@ -110,6 +110,8 @@ export function addErrorHints(
         const registered = original.call(this, name, ...rest);
         const tools = server['_registeredTools'];
         wrap(name, registered ?? (isObjectLike(tools) && typeof name === 'string' ? tools[name] : undefined));
+        // The SDK sets its `tools/call` handler when the first tool is registered.
+        wrapToolCallHandler(server, hint, shouldHint);
 
         return registered;
       };
@@ -145,8 +147,11 @@ function wrapRegisteredTool(
     }
 
     const wrapped = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+      // The SDK passes the request context last, after the arguments when the tool has an input schema.
+      const signal = getRequestSignal(args[args.length - 1]);
+
       return withFeedbackTool(feedbackTool, () =>
-        callWithHint(() => original.apply(this, args), toolName, hint, shouldHint),
+        callWithHint(() => original.apply(this, args), toolName, hint, shouldHint, signal),
       );
     };
     hintCallbacks.add(wrapped);
@@ -176,44 +181,80 @@ async function callWithHint(
   name: string,
   hint: string,
   shouldHint: ErrorHintFilter,
+  signal: object | undefined,
 ): Promise<unknown> {
   try {
     const result = await call();
+    if (signal && !isErrorResult(result)) {
+      // The SDK can still reject it, against the tool's output schema.
+      callOutcomes.set(signal, { returned: true });
+    }
     if (!isErrorResult(result) || !shouldHint(name, result)) {
       return result;
     }
 
     return { ...result, content: [...result.content, { type: 'text', text: hint }] };
   } catch (error) {
-    throw addHintToError(error, name, hint, shouldHint);
+    if (signal) {
+      callOutcomes.set(signal, { thrown: error });
+    }
+
+    throw error;
   }
 }
 
 /**
- * Returns what a failed tool call rethrows. That is the thrown error with the hint in its message, or a new error
- * with the hint when the thrown value can't take one (a string, a plain object, a frozen error).
- * `wrapMcpServerWithSentry` captures the thrown value inside this wrapper, so only the client sees the new error.
+ * Wraps the SDK's `tools/call` request handler, which turns a thrown tool error into an error result, so the hint is
+ * appended to that result. Also hints when the callback succeeded but the SDK rejected its output, a server bug.
  */
-function addHintToError(thrown: unknown, name: string, hint: string, shouldHint: ErrorHintFilter): unknown {
-  try {
-    const failure = toError(thrown);
-    if (!shouldHint(name, failure)) {
-      return thrown;
-    }
-
-    const message = originalMessages.get(failure) ?? failure.message;
-    const hinted = `${message}\n\n${hint}`;
-    if (failure === thrown && setMessage(failure, hinted)) {
-      originalMessages.set(failure, message);
-
-      return failure;
-    }
-
-    return Object.assign(new Error(hinted), { cause: thrown });
-  } catch {
-    // A throwing `message` getter, `toString` or filter must not replace the tool's error.
-    return thrown;
+function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shouldHint: ErrorHintFilter): void {
+  // Private in both MCP SDKs: the low-level server's request handlers by method.
+  const protocol = server['server'];
+  const handlers: unknown = isObjectLike(protocol) ? protocol['_requestHandlers'] : undefined;
+  const handler: unknown = handlers instanceof Map ? handlers.get('tools/call') : undefined;
+  if (!(handlers instanceof Map) || typeof handler !== 'function' || hintRequestHandlers.has(handler as ToolCallback)) {
+    return;
   }
+
+  const wrapped = async function (this: unknown, request: unknown, context: unknown): Promise<unknown> {
+    const result = await (handler as ToolCallback).call(this, request, context);
+    const signal = getRequestSignal(context);
+    // Only calls whose callback ran: input validation and unknown tools are the client's to fix.
+    const outcome = signal ? callOutcomes.get(signal) : undefined;
+    const params = isObjectLike(request) ? request['params'] : undefined;
+    const name = isObjectLike(params) ? params['name'] : undefined;
+    if (!outcome || !isErrorResult(result) || typeof name !== 'string') {
+      return result;
+    }
+
+    try {
+      const failure = 'thrown' in outcome ? toError(outcome.thrown) : result;
+      if (!shouldHint(name, failure)) {
+        return result;
+      }
+    } catch {
+      // A throwing `message` getter, `toString` or filter must not replace the tool's result.
+      return result;
+    }
+
+    return { ...result, content: [...result.content, { type: 'text', text: hint }] };
+  };
+  hintRequestHandlers.add(wrapped);
+  handlers.set('tools/call', wrapped);
+}
+
+/**
+ * Returns the abort signal of the request a tool call belongs to: `extra.signal` in MCP SDK v1, `ctx.mcpReq.signal` in v2.
+ */
+function getRequestSignal(context: unknown): object | undefined {
+  if (!isObjectLike(context)) {
+    return undefined;
+  }
+
+  const mcpReq = context['mcpReq'];
+  const signal = isObjectLike(mcpReq) ? mcpReq['signal'] : context['signal'];
+
+  return isObjectLike(signal) ? signal : undefined;
 }
 
 /**
@@ -225,20 +266,6 @@ function toError(thrown: unknown): Error {
   }
 
   return Object.assign(new Error(String(thrown)), isObjectLike(thrown) ? thrown : undefined, { cause: thrown });
-}
-
-/**
- * Sets `message` as an own property, since `DOMException` and some error subclasses only have a getter for it.
- * Returns false when the error can't take it, e.g. when it is frozen.
- */
-function setMessage(error: Error, message: string): boolean {
-  try {
-    Object.defineProperty(error, 'message', { value: message, writable: true, configurable: true });
-
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function mentions(failure: Error | ToolErrorResult, text: string): boolean {
@@ -253,30 +280,4 @@ function mentions(failure: Error | ToolErrorResult, text: string): boolean {
 
 function isErrorResult(result: unknown): result is ToolErrorResult {
   return isObjectLike(result) && result['isError'] === true && Array.isArray(result['content']);
-}
-
-function addRestoreMessageProcessor(): void {
-  if (processorAdded) {
-    return;
-  }
-
-  processorAdded = true;
-  // The global scope applies to every client, including one created by a later `Sentry.init()`.
-  getGlobalScope().addEventProcessor(restoreOriginalMessage);
-}
-
-function restoreOriginalMessage(event: Event, hint: EventHint): Event {
-  const error = hint.originalException;
-  const original = isError(error) ? originalMessages.get(error) : undefined;
-  if (original === undefined) {
-    return event;
-  }
-
-  for (const exception of event.exception?.values ?? []) {
-    if (exception.value === (error as Error).message) {
-      exception.value = original;
-    }
-  }
-
-  return event;
 }

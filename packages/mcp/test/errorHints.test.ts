@@ -1,5 +1,4 @@
-import type { Event, EventProcessor } from '@sentry/core';
-import { getClient, getGlobalScope, withScope } from '@sentry/core';
+import { getClient, withScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../src/addFeedbackTool';
 import type { ToolErrorResult } from '../src/errorHints';
@@ -16,14 +15,45 @@ const HINT =
 
 type Callback = (...args: unknown[]) => unknown;
 
+type CallbackKey = 'executor' | 'handler' | 'callback';
+
 // Mirrors where each MCP SDK keeps a registered tool's callback: `executor` in v2, `handler` in v1, and `callback` in
-// v1 before 1.24.0.
-function createServer(callbackKey: 'executor' | 'handler' | 'callback') {
-  const _registeredTools: Record<string, Record<string, Callback>> = {};
+// v1 before 1.24.0. Like the SDKs, the `tools/call` handler is set with the first tool, runs the callback with the
+// request context, and turns a thrown error into an error result.
+function createServer(callbackKey: CallbackKey) {
+  const _registeredTools: Record<string, Record<string, unknown>> = {};
+  const _requestHandlers = new Map<string, Callback>();
+  const toolCallHandler = async (request: unknown, context: unknown): Promise<unknown> => {
+    const { name, arguments: args } = (request as { params: { name: string; arguments?: Record<string, unknown> } })
+      .params;
+    const tool = _registeredTools[name]!;
+    try {
+      if (tool.requiredInput && !args?.[tool.requiredInput as string]) {
+        throw new Error(`Input validation error: Invalid arguments for tool ${name}`);
+      }
+      const result = await (tool[callbackKey] as Callback)(args, context);
+      if (tool.requiresStructuredContent && !(result as { structuredContent?: unknown }).structuredContent) {
+        throw new Error(`Output validation error: Tool ${name} has an output schema but no structured content`);
+      }
+
+      return result;
+    } catch (error) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
+      };
+    }
+  };
   const server = {
     _registeredTools,
-    registerTool(name: string, _config: unknown, callback: Callback) {
-      const tool: Record<string, Callback> = {
+    server: { _requestHandlers },
+    registerTool(
+      name: string,
+      config: { requiredInput?: string; requiresStructuredContent?: boolean },
+      callback: Callback,
+    ) {
+      const tool: Record<string, unknown> = {
+        ...config,
         [callbackKey]: callback,
         // Like the SDKs, `update({ callback })` puts the new function under the same key
         update: (updates: unknown) => {
@@ -34,23 +64,25 @@ function createServer(callbackKey: 'executor' | 'handler' | 'callback') {
         },
       };
       _registeredTools[name] = tool;
-      return tool;
+      if (!_requestHandlers.has('tools/call')) {
+        _requestHandlers.set('tools/call', toolCallHandler);
+      }
+      return tool as { update: Callback };
     },
-    call(name: string, ...args: unknown[]) {
-      return Promise.resolve(_registeredTools[name]![callbackKey]!(...args));
+    call(name: string, args?: Record<string, unknown>) {
+      const signal = new AbortController().signal;
+      // v1 passes `extra` with the signal, v2 passes `ctx` with it under `mcpReq`
+      const context = callbackKey === 'executor' ? { mcpReq: { signal } } : { signal };
+
+      return Promise.resolve(_requestHandlers.get('tools/call')!({ params: { name, arguments: args } }, context));
     },
   };
 
   return server;
 }
 
-function runEventProcessors(event: Event, originalException: unknown): Event {
-  const { eventProcessors } = getGlobalScope().getScopeData();
-
-  return eventProcessors.reduce<Event>(
-    (current, processor: EventProcessor) => processor(current, { originalException }) as Event,
-    event,
-  );
+function errorResult(...texts: string[]) {
+  return { isError: true, content: texts.map(text => ({ type: 'text', text })) };
 }
 
 describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %s)', callbackKey => {
@@ -105,7 +137,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     await expect(server.call('ok')).resolves.toEqual({ content: [{ type: 'text', text: 'done' }] });
   });
 
-  it('adds the hint to thrown errors and restores the original message on the Sentry event', async () => {
+  it('adds the hint to the error result built from a thrown error and leaves the error alone', async () => {
     const server = createServer(callbackKey);
     const error = new Error('Upstream returned 500');
     addFeedbackTool(server);
@@ -113,72 +145,70 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
       throw error;
     });
 
-    await expect(server.call('throws')).rejects.toBe(error);
-    expect(error.message).toBe(`Upstream returned 500\n\n${HINT}`);
-
-    const event = runEventProcessors({ exception: { values: [{ type: 'Error', value: error.message }] } }, error);
-    expect(event.exception?.values?.[0]?.value).toBe('Upstream returned 500');
+    await expect(server.call('throws')).resolves.toEqual(errorResult('Upstream returned 500', HINT));
+    expect(error.message).toBe('Upstream returned 500');
   });
 
-  it('adds the hint to errors whose message has only a getter, like an aborted fetch', async () => {
+  it.each([
+    ['an aborted fetch', new DOMException('This operation was aborted', 'AbortError'), 'This operation was aborted'],
+    ['a frozen error', Object.freeze(new Error('Upstream returned 500')), 'Upstream returned 500'],
+    ['a string', 'boom', 'boom'],
+  ])('adds the hint when the tool throws %s', async (_label, thrown, message) => {
     const server = createServer(callbackKey);
-    const error = new DOMException('This operation was aborted', 'AbortError');
     addFeedbackTool(server);
-    server.registerTool('aborted', {}, () => {
-      throw error;
+    server.registerTool('throws', {}, () => {
+      throw thrown;
     });
 
-    await expect(server.call('aborted')).rejects.toBe(error);
-    expect(error.message).toBe(`This operation was aborted\n\n${HINT}`);
-
-    const event = runEventProcessors({ exception: { values: [{ type: 'Error', value: error.message }] } }, error);
-    expect(event.exception?.values?.[0]?.value).toBe('This operation was aborted');
-  });
-
-  it('throws a new error with the hint when the thrown value cannot take one', async () => {
-    const server = createServer(callbackKey);
-    const frozen = Object.freeze(new Error('Upstream returned 500'));
-    addFeedbackTool(server);
-    server.registerTool('frozen', {}, () => {
-      throw frozen;
-    });
-    server.registerTool('string', {}, () => {
-      throw 'boom';
-    });
-
-    await expect(server.call('frozen')).rejects.toMatchObject({
-      message: `Upstream returned 500\n\n${HINT}`,
-      cause: frozen,
-    });
-    await expect(server.call('string')).rejects.toMatchObject({ message: `boom\n\n${HINT}`, cause: 'boom' });
-    expect(frozen.message).toBe('Upstream returned 500');
+    await expect(server.call('throws')).resolves.toEqual(errorResult(message, HINT));
   });
 
   it('reads the status of thrown non-Error objects', async () => {
     const server = createServer(callbackKey);
-    const notFound = { status: 404, message: 'Not found' };
     addFeedbackTool(server);
     server.registerTool('not-found', {}, () => {
-      throw notFound;
+      throw { status: 404, message: 'Not found' };
     });
 
-    await expect(server.call('not-found')).rejects.toBe(notFound);
+    await expect(server.call('not-found')).resolves.toEqual(errorResult('[object Object]'));
   });
 
-  it('rethrows the original error when reading its message throws', async () => {
+  it('adds the hint when the SDK rejects the output of a tool, but not its input', async () => {
     const server = createServer(callbackKey);
-    const error = new Error('Upstream returned 500');
-    Object.defineProperty(error, 'message', {
-      get() {
-        throw new Error('no message');
-      },
+    addFeedbackTool(server);
+    server.registerTool('bad-output', { requiresStructuredContent: true }, () => ({ content: [] }));
+    server.registerTool('needs-input', { requiredInput: 'query' }, () => ({ content: [] }));
+
+    await expect(server.call('bad-output')).resolves.toEqual(
+      errorResult('Output validation error: Tool bad-output has an output schema but no structured content', HINT),
+    );
+    await expect(server.call('needs-input')).resolves.toEqual(
+      errorResult('Input validation error: Invalid arguments for tool needs-input'),
+    );
+  });
+
+  it('adds the hint to thrown errors of tools registered before addFeedbackTool', async () => {
+    const server = createServer(callbackKey);
+    server.registerTool('throws', {}, () => {
+      throw new Error('Upstream returned 500');
     });
     addFeedbackTool(server);
-    server.registerTool('broken', {}, () => {
-      throw error;
+
+    await expect(server.call('throws')).resolves.toEqual(errorResult('Upstream returned 500', HINT));
+  });
+
+  it('leaves the error result alone when the errorHints filter throws', async () => {
+    const server = createServer(callbackKey);
+    addFeedbackTool(server, {
+      errorHints: () => {
+        throw new Error('filter broke');
+      },
+    });
+    server.registerTool('throws', {}, () => {
+      throw new Error('Upstream returned 500');
     });
 
-    await expect(server.call('broken')).rejects.toBe(error);
+    await expect(server.call('throws')).resolves.toEqual(errorResult('Upstream returned 500'));
   });
 
   it('does not add the hint to the feedback tool itself', async () => {
@@ -206,10 +236,8 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
       throw upstreamDown;
     });
 
-    await expect(server.call('rate-limited')).rejects.toBe(rateLimited);
-    await expect(server.call('upstream-down')).rejects.toBe(upstreamDown);
-    expect(rateLimited.message).toBe('Too many requests');
-    expect(upstreamDown.message).toBe(`Bad gateway\n\n${HINT}`);
+    await expect(server.call('rate-limited')).resolves.toEqual(errorResult('Too many requests'));
+    await expect(server.call('upstream-down')).resolves.toEqual(errorResult('Bad gateway', HINT));
   });
 
   it('skips failures the errorHints filter rejects', async () => {
@@ -221,8 +249,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
       throw error;
     });
 
-    await expect(server.call('custom')).rejects.toBe(error);
-    expect(error.message).toBe('query is required');
+    await expect(server.call('custom')).resolves.toEqual(errorResult('query is required'));
   });
 
   it('passes thrown errors and error results to the errorHints filter', async () => {
@@ -243,7 +270,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     });
     server.registerTool('returns', {}, () => returned);
 
-    await expect(server.call('throws')).rejects.toBe(thrown);
+    await server.call('throws');
     await server.call('returns');
 
     expect(failures).toEqual([thrown, returned]);
@@ -357,10 +384,7 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     });
 
     await expect(server.call('hinted-result')).resolves.toEqual(ownHint);
-    await expect(server.call('hinted-throw')).rejects.toBe(error);
-    expect(error.message).toBe(
-      "Upstream returned 500. If retrying does not help, report it to this server's team with `submit_feedback`.",
-    );
+    await expect(server.call('hinted-throw')).resolves.toEqual(errorResult(error.message));
   });
 
   it('never modifies successful results, structured or not', async () => {
