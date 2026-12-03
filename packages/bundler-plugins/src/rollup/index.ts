@@ -51,6 +51,7 @@ let viteParseAstAsyncPromise: Promise<ViteParseAstAsync | null> | undefined;
 // Rolldown sets `meta.rolldownVersion` on the plugin context.
 type PluginContext = ViteHookContext & { meta?: { rolldownVersion?: string } };
 
+const JS_MODULE_ID_FILTER = /\.[cm]?[jt]sx?(?:[?#].*)?$/;
 const JSX_MODULE_ID_FILTER = /\.[jt]sx(?:[?#].*)?$/;
 
 function getRollupMajorVersion(): string | undefined {
