@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
+import { collectStreamedSpans, collectStreamedSpansUntilSegment, getSpanOp } from '@sentry-internal/test-utils';
 import { isViteServer, NITRO_ONLY } from './isViteServer';
 import { MONGOOSE_UNSUPPORTED, RUNTIME } from './runtime';
 
@@ -114,7 +114,18 @@ test('Instruments mongoose automatically', async ({ baseURL }) => {
 });
 
 test('Instruments mysql automatically', async ({ baseURL }) => {
-  const spansPromise = collectRequestSpans('/api/db-mysql');
+  const spansPromise = collectStreamedSpans('nuxt-4', spans => {
+    return (
+      spans.some(span => span.is_segment && span.attributes['url.path']?.value === '/api/db-mysql') &&
+      ['SELECT ? + ? AS solution', 'SELECT NOW()'].every(query =>
+        spans.some(
+          span =>
+            span.attributes['sentry.origin']?.value === 'auto.db.mysql' &&
+            span.attributes['db.query.text']?.value === query,
+        ),
+      )
+    );
+  });
 
   const response = await fetch(`${baseURL}/api/db-mysql`);
   expect(response.status).toBe(200);
