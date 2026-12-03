@@ -72,6 +72,10 @@ export function setUpBuildTimeVariables(
     buildTimeVariables._sentryCacheComponents = 'true';
   }
 
+  if (userSentryOptions.deterministicPrerenders) {
+    buildTimeVariables._sentryDeterministicPrerenders = 'true';
+  }
+
   // See `client/routing/nextRoutingInstrumentation.ts`.
   if (hasOnlyAppRouterPages(projectDir)) {
     buildTimeVariables._sentryHasPagesRouter = 'false';

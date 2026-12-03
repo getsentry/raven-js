@@ -113,6 +113,7 @@ export type AnthropicAiStreamingEvent = {
     text?: string;
     /** Present for fine-grained tool streaming */
     partial_json?: string;
+    thinking?: string;
     stop_reason?: string;
     stop_sequence?: number;
   };

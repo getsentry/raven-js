@@ -50,6 +50,7 @@ body:
         - '@sentry/ember'
         - '@sentry/gatsby'
         - '@sentry/google-cloud-serverless'
+        - '@sentry/mcp'
         - '@sentry/nestjs'
         - '@sentry/nextjs'
         - '@sentry/nitro'
