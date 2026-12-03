@@ -27,20 +27,14 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.37.0"
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.23.0"
   },
   "peerDependencies": {
-    "@sentry/core": "^11.0.0",
     "zod": "^3.25.0 || ^4.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@sentry/core": {
-      "optional": true
-    }
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
-    "@sentry/core": "11.23.0",
     "zod": "^4.6.7"
   },
   "scripts": {

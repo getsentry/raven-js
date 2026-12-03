@@ -1592,13 +1592,13 @@ importers:
       '@sentry/conventions':
         specifier: ^0.37.0
         version: 0.37.0
+      '@sentry/core':
+        specifier: 11.23.0
+        version: link:../core
     devDependencies:
       '@sentry-internal/rollup-utils':
         specifier: 11.23.0
         version: link:../../dev-packages/rollup-utils
-      '@sentry/core':
-        specifier: 11.23.0
-        version: link:../core
       zod:
         specifier: ^4.6.7
         version: 4.6.7

@@ -20,9 +20,7 @@ it.
 
 > NOTICE: This package is in beta state and may be subject to breaking changes.
 
-It uses the `@sentry/core` your Sentry SDK already installs. The integrations need an 11.24.0 or newer SDK; everything
-else works with any 11.x SDK. With Yarn Plug'n'Play, add `@sentry/core` to your dependencies at the same version as
-your SDK.
+Keep it on the same version as your other `@sentry/*` packages.
 
 ## Feedback tool
 
