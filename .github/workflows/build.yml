@@ -488,14 +488,12 @@ jobs:
     if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
+        node: [20.19, 22, 24, 26]
         shard: [1, 2]
-    steps:
+    steps: &node_unit_tests_steps
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -539,6 +537,21 @@ jobs:
         env:
           NODE_VERSION: ${{ matrix.node }}
           UNIT_TEST_SHARD: ${{ matrix.shard }}
+
+  job_optional_node_unit_tests:
+    name: Node (${{ matrix.node }}) Unit Tests (${{ matrix.shard }}/2) (optional)
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04-arm
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2]
+    steps: *node_unit_tests_steps
 
   job_browser_playwright_tests:
     name:
@@ -800,15 +813,13 @@ jobs:
       'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
+        node: [20.19, 22, 24, 26]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
         shards: [8]
-    steps:
+    steps: &node_integration_tests_steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
@@ -844,6 +855,24 @@ jobs:
         working-directory: dev-packages/node-integration-tests
         # Tedious runs in the dedicated SQL Server job because its database container requires x86.
         run: pnpm run test --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude '**/tracing/tedious/**'
+
+  job_optional_node_integration_tests:
+    name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
+      'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
+    steps: *node_integration_tests_steps
 
   job_sql_server_integration_tests:
     name: SQL Server Integration Tests (Node 24)
@@ -935,13 +964,11 @@ jobs:
       (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
-    steps:
+        node: [20.19, 22, 24, 26]
+    steps: &bundler_plugin_integration_tests_steps
       - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
@@ -958,6 +985,22 @@ jobs:
       - name: Run integration tests
         working-directory: dev-packages/bundler-plugin-integration-tests
         run: pnpm run test
+
+  job_optional_bundler_plugin_integration_tests:
+    name: Bundler Plugin Integration Tests (Node ${{ matrix.node }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' &&
+      (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+    steps: *bundler_plugin_integration_tests_steps
 
   job_bun_integration_tests:
     name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/8)
