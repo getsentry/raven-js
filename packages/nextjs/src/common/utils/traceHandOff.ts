@@ -123,8 +123,10 @@ function getEntryKey(index: number): string {
  * continued. When an entry got lost on the way, the trace is continued without the dynamic sampling context.
  *
  * A hand-off also stays on request headers that are forwarded further, for example by a proxy that passes its
- * request headers to another service. That request carries a newer `sentry-trace` of its own, so a `sentry-trace`
- * other than the one the proxy received wins over the hand-off.
+ * request headers to another service. When that request has a `sentry-trace` other than the one the proxy received,
+ * such as the one of its outgoing request span, it wins over the hand-off. The fetch instrumentations keep a
+ * forwarded `sentry-trace`, though, so after a proxy that received one, the service continues the proxy span, one
+ * step closer to the outgoing request span than the forwarded `sentry-trace` itself.
  */
 export function extractTraceHandOff(
   traceparent: string | string[] | undefined,
