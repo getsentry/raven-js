@@ -147,7 +147,14 @@ function findCronOfRequest(crons: MonitoredCron[], request: RequestEventData | u
 
   // Two cron jobs can have the same pathname and differ only in their query string.
   const path = `${url.pathname}${url.search}`;
-  return crons.find(cron => cron.path === path) ?? crons.find(cron => cron.pathname === url.pathname);
+  const cronWithSamePath = crons.find(cron => cron.path === path);
+  if (cronWithSamePath) {
+    return cronWithSamePath;
+  }
+
+  // Without the same query string, the pathname identifies a cron job only when no other cron job has it.
+  const cronsWithSamePathname = crons.filter(cron => cron.pathname === url.pathname);
+  return cronsWithSamePathname.length === 1 ? cronsWithSamePathname[0] : undefined;
 }
 
 function startCheckIn(cron: MonitoredCron): RunningCheckIn {

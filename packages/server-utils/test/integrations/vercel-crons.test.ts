@@ -134,7 +134,7 @@ describe('vercelCronsIntegration', () => {
     expect(captureCheckIn).toHaveBeenLastCalledWith(finishedCheckIn('ok'), CLEANUP_MONITOR_CONFIG, expect.anything());
   });
 
-  it('matches a cron path with a query string by its pathname and keeps the full path as monitor slug', () => {
+  it('uses the full path with the query string as monitor slug', () => {
     const captureCheckIn = setUpClient(
       JSON.stringify([{ path: '/api/cron/report?format=csv', schedule: '0 5 * * *' }]),
     );
@@ -165,6 +165,34 @@ describe('vercelCronsIntegration', () => {
       { maxRuntime: MAX_RUNTIME_MINUTES, schedule: { type: 'crontab', value: '0 6 * * *' } },
       expect.anything(),
     );
+  });
+
+  it('matches a cron job by its pathname when the request has another query string', () => {
+    const captureCheckIn = setUpClient(
+      JSON.stringify([{ path: '/api/cron/report?format=csv', schedule: '0 5 * * *' }]),
+    );
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/cron/report' });
+
+    expect(captureCheckIn).toHaveBeenNthCalledWith(
+      1,
+      { monitorSlug: '/api/cron/report?format=csv', status: 'in_progress' },
+      CLEANUP_MONITOR_CONFIG,
+      expect.anything(),
+    );
+  });
+
+  it('sends no check-in when the query string matches none of the cron jobs with the same pathname', () => {
+    const captureCheckIn = setUpClient(
+      JSON.stringify([
+        { path: '/api/cron/report?format=csv', schedule: '0 5 * * *' },
+        { path: '/api/cron/report?format=json', schedule: '0 6 * * *' },
+      ]),
+    );
+
+    handleRequest({ ...CRON_REQUEST, url: 'https://my-app.vercel.app/api/cron/report?format=xml' });
+
+    expect(captureCheckIn).not.toHaveBeenCalled();
   });
 
   it('sends no check-in and adds no cron attributes for a request without the vercel-cron user agent', () => {
