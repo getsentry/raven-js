@@ -561,7 +561,7 @@ jobs:
     if: >-
       needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
       'true' || github.event_name != 'pull_request')
-    runs-on: ubuntu-24.04-large-js
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     strategy:
       fail-fast: false
