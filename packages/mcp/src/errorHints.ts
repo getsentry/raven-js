@@ -25,9 +25,8 @@ const JSON_RPC_CLIENT_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32
 const wrappedTools = new WeakSet<object>();
 const hintCallbacks = new WeakSet<ToolCallback>();
 const hintRequestHandlers = new WeakSet<ToolCallback>();
-// What the tool callback did in a `tools/call` request, keyed by the request's abort signal. The SDK hands the callback
-// the request context, but v2 copies it for multi-round calls, so the signal is the one object both sides share.
-const callOutcomes = new WeakMap<object, { thrown: unknown } | { returned: true }>();
+// Keyed by the request's abort signal: v2 copies the request context for multi-round calls, the signal survives.
+const callOutcomes = new WeakMap<object, { name: string } & ({ thrown: unknown } | { returned: unknown })>();
 
 /**
  * The default `errorHints` filter. Skips upstream HTTP 4xx and JSON-RPC client errors, which are not the server's to fix.
@@ -59,8 +58,7 @@ export function shouldHintFeedback(failure: unknown): boolean {
 /**
  * Wraps every other tool on the server, registered before or after, so `feedbackHint` inside their calls uses this
  * feedback tool, and adds the feedback hint to their errors unless `errorHints` is `false`.
- * A thrown error is left untouched: the hint goes into the error result the MCP SDK builds from it, by wrapping the
- * SDK's `tools/call` request handler. Does nothing without a server.
+ * The hint goes into the error result the client gets; thrown errors are not modified. Does nothing without a server.
  */
 export function addErrorHints(
   feedbackTool: RegisteredFeedbackTool,
@@ -87,7 +85,7 @@ export function addErrorHints(
   const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
-      wrapRegisteredTool(name, tool, feedbackTool, hint, shouldHint);
+      wrapRegisteredTool(name, tool, feedbackTool);
     }
   };
 
@@ -122,13 +120,7 @@ export function addErrorHints(
 // MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
 const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
 
-function wrapRegisteredTool(
-  name: string,
-  tool: unknown,
-  feedbackTool: RegisteredFeedbackTool,
-  hint: string,
-  shouldHint: ErrorHintFilter,
-): void {
+function wrapRegisteredTool(name: string, tool: unknown, feedbackTool: RegisteredFeedbackTool): void {
   if (!isObjectLike(tool) || wrappedTools.has(tool)) {
     return;
   }
@@ -150,9 +142,7 @@ function wrapRegisteredTool(
       // The SDK passes the request context last, after the arguments when the tool has an input schema.
       const signal = getRequestSignal(args[args.length - 1]);
 
-      return withFeedbackTool(feedbackTool, () =>
-        callWithHint(() => original.apply(this, args), toolName, hint, shouldHint, signal),
-      );
+      return withFeedbackTool(feedbackTool, () => callAndRecord(() => original.apply(this, args), toolName, signal));
     };
     hintCallbacks.add(wrapped);
     tool[key] = wrapped;
@@ -176,27 +166,20 @@ function wrapRegisteredTool(
   }
 }
 
-async function callWithHint(
-  call: () => unknown,
-  name: string,
-  hint: string,
-  shouldHint: ErrorHintFilter,
-  signal: object | undefined,
-): Promise<unknown> {
+/**
+ * Runs a tool callback and records what it did, for the `tools/call` wrapper that adds the hint.
+ */
+async function callAndRecord(call: () => unknown, name: string, signal: object | undefined): Promise<unknown> {
   try {
     const result = await call();
-    if (signal && !isErrorResult(result)) {
-      // The SDK can still reject it, against the tool's output schema.
-      callOutcomes.set(signal, { returned: true });
-    }
-    if (!isErrorResult(result) || !shouldHint(name, result)) {
-      return result;
+    if (signal) {
+      callOutcomes.set(signal, { name, returned: result });
     }
 
-    return { ...result, content: [...result.content, { type: 'text', text: hint }] };
+    return result;
   } catch (error) {
     if (signal) {
-      callOutcomes.set(signal, { thrown: error });
+      callOutcomes.set(signal, { name, thrown: error });
     }
 
     throw error;
@@ -204,15 +187,13 @@ async function callWithHint(
 }
 
 /**
- * Wraps the SDK's `tools/call` request handler, which turns a thrown tool error into an error result, so the hint is
- * appended to that result. Also hints when the callback succeeded but the SDK rejected its output, a server bug.
+ * Wraps the SDK's `tools/call` handler, so every error result the client gets ends with the hint. Appending after the
+ * SDK keeps its own changes to the result, such as its text for `structuredContent`.
  */
 function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shouldHint: ErrorHintFilter): void {
-  // Private in both MCP SDKs: the low-level server's request handlers by method.
-  const protocol = server['server'];
-  const handlers: unknown = isObjectLike(protocol) ? protocol['_requestHandlers'] : undefined;
-  const handler: unknown = handlers instanceof Map ? handlers.get('tools/call') : undefined;
-  if (!(handlers instanceof Map) || typeof handler !== 'function' || hintRequestHandlers.has(handler as ToolCallback)) {
+  const handlers = getRequestHandlers(server);
+  const handler: unknown = handlers?.get('tools/call');
+  if (!handlers || typeof handler !== 'function' || hintRequestHandlers.has(handler as ToolCallback)) {
     return;
   }
 
@@ -221,15 +202,14 @@ function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shou
     const signal = getRequestSignal(context);
     // Only calls whose callback ran: input validation and unknown tools are the client's to fix.
     const outcome = signal ? callOutcomes.get(signal) : undefined;
-    const params = isObjectLike(request) ? request['params'] : undefined;
-    const name = isObjectLike(params) ? params['name'] : undefined;
-    if (!outcome || !isErrorResult(result) || typeof name !== 'string') {
+    if (!outcome || !isErrorResult(result)) {
       return result;
     }
 
     try {
-      const failure = 'thrown' in outcome ? toError(outcome.thrown) : result;
-      if (!shouldHint(name, failure)) {
+      const failure =
+        'thrown' in outcome ? toError(outcome.thrown) : isErrorResult(outcome.returned) ? outcome.returned : result;
+      if (!shouldHint(outcome.name, failure)) {
         return result;
       }
     } catch {
@@ -237,10 +217,22 @@ function wrapToolCallHandler(server: Record<string, unknown>, hint: string, shou
       return result;
     }
 
-    return { ...result, content: [...result.content, { type: 'text', text: hint }] };
+    return withHint(result, hint);
   };
   hintRequestHandlers.add(wrapped);
   handlers.set('tools/call', wrapped);
+}
+
+function getRequestHandlers(server: Record<string, unknown>): Map<string, unknown> | undefined {
+  const protocol = server['server'];
+  // Private in both MCP SDKs.
+  const handlers: unknown = isObjectLike(protocol) ? protocol['_requestHandlers'] : undefined;
+
+  return handlers instanceof Map ? handlers : undefined;
+}
+
+function withHint(result: ToolErrorResult, hint: string): ToolErrorResult {
+  return { ...result, content: [...result.content, { type: 'text', text: hint }] };
 }
 
 /**

@@ -17,9 +17,8 @@ type Callback = (...args: unknown[]) => unknown;
 
 type CallbackKey = 'executor' | 'handler' | 'callback';
 
-// Mirrors where each MCP SDK keeps a registered tool's callback: `executor` in v2, `handler` in v1, and `callback` in
-// v1 before 1.24.0. Like the SDKs, the `tools/call` handler is set with the first tool, runs the callback with the
-// request context, and turns a thrown error into an error result.
+// Keeps the callback where each MCP SDK does: `executor` in v2, `handler` in v1, `callback` in v1 before 1.24.0.
+// Mimics the SDK's `tools/call`: thrown errors become results, plus v2's text for non-object `structuredContent`.
 function createServer(callbackKey: CallbackKey) {
   const _registeredTools: Record<string, Record<string, unknown>> = {};
   const _requestHandlers = new Map<string, Callback>();
@@ -32,8 +31,18 @@ function createServer(callbackKey: CallbackKey) {
         throw new Error(`Input validation error: Invalid arguments for tool ${name}`);
       }
       const result = await (tool[callbackKey] as Callback)(args, context);
-      if (tool.requiresStructuredContent && !(result as { structuredContent?: unknown }).structuredContent) {
+      const { content, structuredContent } = result as {
+        content: Array<{ type: string }>;
+        structuredContent?: unknown;
+      };
+      if (tool.requiresStructuredContent && !structuredContent) {
         throw new Error(`Output validation error: Tool ${name} has an output schema but no structured content`);
+      }
+      if (Array.isArray(structuredContent) && !content.some(block => block.type === 'text')) {
+        return {
+          ...(result as object),
+          content: [...content, { type: 'text', text: JSON.stringify(structuredContent) }],
+        };
       }
 
       return result;
@@ -161,6 +170,18 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
     });
 
     await expect(server.call('throws')).resolves.toEqual(errorResult(message, HINT));
+  });
+
+  it('adds the hint after the text the SDK writes for structuredContent', async () => {
+    const server = createServer(callbackKey);
+    addFeedbackTool(server);
+    server.registerTool('quota', {}, () => ({
+      isError: true,
+      content: [],
+      structuredContent: ['quota exceeded', 'retry in 60s'],
+    }));
+
+    await expect(server.call('quota')).resolves.toMatchObject(errorResult('["quota exceeded","retry in 60s"]', HINT));
   });
 
   it('reads the status of thrown non-Error objects', async () => {
