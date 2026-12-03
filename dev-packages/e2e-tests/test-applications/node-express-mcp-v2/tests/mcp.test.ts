@@ -225,6 +225,8 @@ test('auto-instruments a stable MCP SDK v2 server (no manual wrap)', async ({ ba
       ['returns-error', 'Upstream returned 500.'],
       // Output the SDK rejects against the tool's `outputSchema`
       ['bad-output', expect.stringContaining('Output validation error')],
+      // The SDK's own text for an array `structuredContent`, kept ahead of the hint
+      ['structured-error', '["quota exceeded","retry in 60s"]'],
     ] as const;
 
     for (const [name, text] of failures) {

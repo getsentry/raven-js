@@ -69,6 +69,14 @@ server.registerTool('returns-error', {}, async () => ({
   content: [{ type: 'text', text: 'Upstream returned 500.' }],
 }));
 
+// SDK v2 writes `structuredContent` that is not an object as a text block when the result has none, so the hint must
+// come after it.
+server.registerTool('structured-error', {}, async () => ({
+  isError: true,
+  content: [],
+  structuredContent: ['quota exceeded', 'retry in 60s'],
+}));
+
 server.registerTool('bad-output', { outputSchema: z.object({ count: z.number() }) }, async () => ({
   content: [{ type: 'text', text: 'not a count' }],
   structuredContent: { count: 'not a count' } as unknown as { count: number },
