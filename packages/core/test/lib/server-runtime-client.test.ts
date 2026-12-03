@@ -533,12 +533,14 @@ describe('ServerRuntimeClient', () => {
     });
 
     it('aggregates a session that settles after the request ended when no flush runs', async () => {
+      vi.useFakeTimers();
       client = new ServerRuntimeClient(getDefaultClientOptions({ dsn: PUBLIC_DSN, beforeSend: delayed }));
       const sendSessionSpy = vi.spyOn(client, 'sendSession');
       const endErroredRequestSession = startRequestSession(client, { requestIsolationScope: getIsolationScope() });
       client.captureException(new Error('foo'));
       endErroredRequestSession();
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(10);
+      vi.useRealTimers();
 
       startRequestSession(client, { requestIsolationScope: new Scope() })();
       await client.flush();
