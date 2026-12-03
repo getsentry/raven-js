@@ -1,13 +1,12 @@
-import { escapeStringForRegex, resolveSourceMapsFeatures, uuid4 } from '@sentry/core';
+import { resolveSourceMapsFeatures, uuid4, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { getSentryRelease } from '@sentry/node';
-import { addDebugIdToEmittedArtifacts } from '@sentry/bundler-plugins/core';
+import { addDebugIdToEmittedArtifacts, hasSourceMapUploadCredentials } from '@sentry/bundler-plugins/core';
 import type { SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import * as child_process from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin, UserConfig } from 'vite';
-import { WRAPPED_MODULE_SUFFIX } from '../common/utils';
 import { makeReleaseInjectionPlugin } from './injectRelease';
 import type { ResolvedKitConfig } from './kitConfig';
 import type { CustomSentryVitePluginOptions } from './types';
@@ -52,11 +51,11 @@ export async function makeCustomSentryVitePlugins(
   },
 ): Promise<Plugin[]> {
   const { getAdapterOutputDir, getKitConfig } = deps;
+  // The plugin does not get `sourcemaps.delete`.
+  warnOnConflictingSourceMapOptions(options?.sourcemaps);
 
   const defaultPluginOptions: SentryVitePluginOptions = {
-    release: {
-      name: releaseName,
-    },
+    release: { name: releaseName },
     _metaOptions: {
       telemetry: {
         metaFramework: 'sveltekit',
@@ -83,7 +82,8 @@ export async function makeCustomSentryVitePlugins(
       filesToDeleteAfterUpload: filesToDeleteAfterUploadPromise,
       // The adapter runs after the bundler and still needs the source maps, so
       // the SDK deletes them from disk afterwards instead of the plugin.
-      deleteSourcemapsAfterUpload: false,
+      deleteSourcemapsAfterUpload: undefined,
+      sdkDeleteSourceMaps: false,
       delete: undefined,
     },
   };
@@ -243,21 +243,6 @@ export async function makeCustomSentryVitePlugins(
           console.error('[Source Maps Plugin] error while flattening', file, e);
         }
       }
-
-      // We need to remove the query string from the source map files that our auto-instrument plugin added
-      // to proxy the load functions during building.
-      const mapFile = `${file}.map`;
-      try {
-        const mapContent = (await fs.promises.readFile(mapFile, 'utf-8')).toString();
-        const cleanedMapContent = mapContent.replace(
-          // oxlint-disable-next-line sdk/no-regexp-constructor -- no user input + escaped anyway
-          new RegExp(escapeStringForRegex(WRAPPED_MODULE_SUFFIX), 'gm'),
-          '',
-        );
-        await fs.promises.writeFile(mapFile, cleanedMapContent);
-      } catch {
-        // Map file doesn't exist, nothing to clean
-      }
     }
 
     if (sourceMapsFeatures.injectDebugIds && !sourceMapsFeatures.upload) {
@@ -398,7 +383,7 @@ export function _getUpdatedSourceMapSettings(
   } else if (
     // TODO(v12): Remove the `disable-upload` case along with `sourcemaps.disable`.
     legacyDisable === 'disable-upload' ||
-    upload ||
+    (upload && hasSourceMapUploadCredentials(sentryPluginOptions)) ||
     (deleteOption === false && injectDebugIds)
   ) {
     updatedSourceMapSetting = 'hidden';

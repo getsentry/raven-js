@@ -1,6 +1,6 @@
 {
   "name": "@sentry/opentelemetry",
-  "version": "11.16.0",
+  "version": "11.23.0",
   "description": "Official Sentry utilities for OpenTelemetry",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/opentelemetry",
@@ -27,15 +27,15 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/conventions": "^0.35.0",
-    "@sentry/core": "11.16.0"
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.23.0"
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.9.0"
   },
   "devDependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry-internal/rollup-utils": "11.16.0"
+    "@sentry-internal/rollup-utils": "11.23.0"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

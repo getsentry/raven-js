@@ -5,6 +5,6 @@
   "type": "module",
   "dependencies": {
     "esbuild": "0.28.0",
-    "@sentry/bundler-plugins": "11.16.0"
+    "@sentry/bundler-plugins": "11.23.0"
   }
 }

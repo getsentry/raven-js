@@ -17,7 +17,7 @@
     "test:prod": "TEST_ENV=production playwright test",
     "test:dev": "TEST_ENV=development playwright test environment db-drivers",
     "test:build": "pnpm install && node ./scripts/build-with-prerender-event-sink.mjs",
-    "test:build-canary": "pnpm add nuxt@npm:nuxt-nightly@latest && pnpm add nitropack@npm:nitropack-nightly@latest && pnpm install --force && node ./scripts/build-with-prerender-event-sink.mjs",
+    "test:build-canary": "pnpm add nuxt@npm:nuxt-nightly@4x && pnpm add nitropack@npm:nitropack-nightly@latest && pnpm install --force && node ./scripts/build-with-prerender-event-sink.mjs",
     "test:assert": "pnpm test:prod && pnpm test:dev",
     "test:prod:import": "TEST_ENV=production-import playwright test",
     "test:build:cloudflare": "rm sentry.server.config.ts && pnpm test:build"
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
-    "@sentry/conventions": "0.35.0",
+    "@sentry/conventions": "0.37.0",
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "wrangler": "^4.72.0"
   },

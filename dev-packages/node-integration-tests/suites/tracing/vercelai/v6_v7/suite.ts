@@ -30,6 +30,7 @@ import {
 } from '@sentry/conventions/attributes';
 import { GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
+import { SUPPORTS_REQUIRE_OF_ESM } from '../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
 
 export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVersion: string): void {
@@ -287,6 +288,7 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
       additionalDependencies: {
         ai: vercelAiVersion,
       },
+      failsOnCjs: version === '7' && !SUPPORTS_REQUIRE_OF_ESM,
     },
   );
   createEsmTests(
@@ -924,6 +926,46 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               const invokeAgent = spans.find(span => span.attributes[SENTRY_OP]?.value === 'gen_ai.invoke_agent')!;
               expect(invokeAgent.attributes[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]?.value).toBe(80);
               expect(invokeAgent.attributes[GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS]?.value).toBe(20);
+            },
+          })
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+  createEsmTests(
+    __dirname,
+    'scenario-reasoning-tokens.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test('sums reasoning tokens across steps onto invoke_agent spans', async () => {
+        await createRunner()
+          .unordered()
+          .expect({
+            span: container => {
+              const spans = container.items.filter(
+                span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.vercelai',
+              );
+              const generateContent = spans.filter(
+                span => span.attributes[SENTRY_OP]?.value === GEN_AI_GENERATE_CONTENT,
+              );
+              const stepReasoning = generateContent.map(
+                span => span.attributes[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]?.value as number,
+              );
+              expect(stepReasoning.sort((a, b) => a - b)).toEqual([80, 80, 100, 100]);
+
+              // One generateText and one streamText operation, each over the same two steps.
+              const invokeAgents = spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT);
+              expect(invokeAgents).toHaveLength(2);
+              for (const invokeAgent of invokeAgents) {
+                expect(invokeAgent.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]?.value).toBe(220);
+                expect(invokeAgent.attributes[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]?.value).toBe(180);
+              }
             },
           })
           .start()

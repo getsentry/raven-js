@@ -106,122 +106,217 @@ describe('onCreateWebpackConfig', () => {
     });
   });
 
-  describe('delete source maps after upload', () => {
+  describe('source maps', () => {
     beforeEach(() => {
-      vi.clearAllMocks();
+      vi.stubEnv('SENTRY_AUTH_TOKEN', 'token');
+      vi.stubEnv('SENTRY_ORG', 'org');
+      vi.stubEnv('SENTRY_PROJECT', 'project');
     });
 
-    const actions = {
-      setWebpackConfig: vi.fn(),
-    };
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
 
-    const getConfig = vi.fn();
+    it.each([
+      [{}, undefined],
+      [{ sourcemaps: { delete: false } }, 'hidden-source-map'],
+    ])('without upload credentials, with the options %j it sets devtool %s', (options, devtool) => {
+      vi.stubEnv('SENTRY_AUTH_TOKEN', '');
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const actions = { setWebpackConfig: vi.fn() };
 
-    it('sets sourceMapFilesToDeleteAfterUpload when provided in options', () => {
-      const actions = {
-        setWebpackConfig: vi.fn(),
-      };
+      onCreateWebpackConfig({ actions, getConfig: () => ({}), stage: 'build-javascript' }, options);
 
-      const getConfig = vi.fn().mockReturnValue({ devtool: 'source-map' });
-
-      onCreateWebpackConfig({ actions, getConfig }, { deleteSourcemapsAfterUpload: true });
-
-      expect(actions.setWebpackConfig).toHaveBeenCalledTimes(1);
-
-      expect(sentryWebpackPlugin).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sourcemaps: expect.objectContaining({
-            filesToDeleteAfterUpload: ['./public/**/*.map'],
-          }),
-        }),
-      );
+      expect(actions.setWebpackConfig).toHaveBeenCalledWith(expect.objectContaining({ devtool }));
     });
 
     it.each([
       {
-        name: 'without provided options: sets hidden source maps and deletes source maps',
+        name: 'build-javascript, devtool unset: enables hidden source maps and passes delete options',
+        stage: 'build-javascript',
         initialConfig: undefined,
         options: {},
-        expected: {
-          devtool: 'hidden-source-map',
-          deleteSourceMaps: true,
-        },
+        expected: { devtool: 'hidden-source-map', deleteOptions: true },
       },
       {
-        name: "preserves enabled source-map and doesn't delete",
-        initialConfig: { devtool: 'source-map' },
-        options: {},
-        expected: {
-          devtool: 'source-map',
-          deleteSourceMaps: false,
-        },
-      },
-      {
-        name: "preserves enabled hidden-source-map and doesn't delete",
-        initialConfig: { devtool: 'hidden-source-map' },
-        options: {},
-        expected: {
-          devtool: 'hidden-source-map',
-          deleteSourceMaps: false,
-        },
-      },
-      {
-        name: 'deletes source maps, when user explicitly sets it',
-        initialConfig: { devtool: 'eval' },
-        options: {},
-        expected: {
-          devtool: 'hidden-source-map',
-          deleteSourceMaps: true,
-        },
-      },
-      {
-        name: 'replaces disabled source maps with hidden ones and deletes them',
+        name: 'build-javascript, devtool false: enables hidden source maps and passes delete options',
+        stage: 'build-javascript',
         initialConfig: { devtool: false },
         options: {},
-        expected: {
-          devtool: 'hidden-source-map',
-          deleteSourceMaps: true,
-        },
+        expected: { devtool: 'hidden-source-map', deleteOptions: true },
       },
       {
-        name: 'explicit deleteSourcemapsAfterUpload true',
+        name: 'build-javascript, devtool eval: enables hidden source maps and passes delete options',
+        stage: 'build-javascript',
+        initialConfig: { devtool: 'eval' },
+        options: {},
+        expected: { devtool: 'hidden-source-map', deleteOptions: true },
+      },
+      {
+        name: 'build-javascript, source-map: keeps it and passes no delete options',
+        stage: 'build-javascript',
+        initialConfig: { devtool: 'source-map' },
+        options: {},
+        expected: { devtool: 'source-map', deleteOptions: undefined },
+      },
+      {
+        name: 'build-javascript, hidden-source-map: keeps it and passes no delete options',
+        stage: 'build-javascript',
+        initialConfig: { devtool: 'hidden-source-map' },
+        options: {},
+        expected: { devtool: 'hidden-source-map', deleteOptions: undefined },
+      },
+      {
+        name: 'build-javascript, devtool false, user false: enables hidden source maps and passes no delete options',
+        stage: 'build-javascript',
+        initialConfig: { devtool: false },
+        options: { deleteSourcemapsAfterUpload: false },
+        expected: { devtool: 'hidden-source-map', deleteOptions: undefined },
+      },
+      {
+        name: 'build-javascript, source-map, user true: passes delete options',
+        stage: 'build-javascript',
         initialConfig: { devtool: 'source-map' },
         options: { deleteSourcemapsAfterUpload: true },
-        expected: {
-          devtool: 'source-map',
-          deleteSourceMaps: true,
-        },
+        expected: { devtool: 'source-map', deleteOptions: true },
       },
       {
-        name: 'explicit deleteSourcemapsAfterUpload false',
+        name: 'build-javascript, hidden-source-map, user true: passes delete options',
+        stage: 'build-javascript',
+        initialConfig: { devtool: 'hidden-source-map' },
+        options: { deleteSourcemapsAfterUpload: true },
+        expected: { devtool: 'hidden-source-map', deleteOptions: true },
+      },
+      {
+        name: 'build-javascript, source-map, user truthy value: passes delete options as true',
+        stage: 'build-javascript',
+        initialConfig: { devtool: 'source-map' },
+        options: { deleteSourcemapsAfterUpload: 'true' },
+        expected: { devtool: 'source-map', deleteOptions: true },
+      },
+      {
+        name: 'build-javascript, hidden-source-map, user false: passes no delete options',
+        stage: 'build-javascript',
         initialConfig: { devtool: 'hidden-source-map' },
         options: { deleteSourcemapsAfterUpload: false },
-        expected: {
-          devtool: 'hidden-source-map',
-          deleteSourceMaps: false,
-        },
+        expected: { devtool: 'hidden-source-map', deleteOptions: undefined },
       },
-    ])('$name', ({ initialConfig, options, expected }) => {
-      getConfig.mockReturnValue(initialConfig);
+      {
+        name: 'build-html, devtool false: enables hidden source maps and passes no delete options',
+        stage: 'build-html',
+        initialConfig: { devtool: false },
+        options: {},
+        expected: { devtool: 'hidden-source-map', deleteOptions: undefined },
+      },
+      {
+        name: 'build-html, source-map, user true: passes no delete options',
+        stage: 'build-html',
+        initialConfig: { devtool: 'source-map' },
+        options: { deleteSourcemapsAfterUpload: true },
+        expected: { devtool: 'source-map', deleteOptions: undefined },
+      },
+    ])('$name', ({ stage, initialConfig, options, expected }) => {
+      const actions = { setWebpackConfig: vi.fn() };
+      const getConfig = vi.fn().mockReturnValue(initialConfig);
 
-      onCreateWebpackConfig({ actions: actions, getConfig: getConfig }, options);
+      onCreateWebpackConfig({ actions, getConfig, stage }, options);
 
       expect(actions.setWebpackConfig).toHaveBeenCalledTimes(1);
-
-      expect(actions.setWebpackConfig).toHaveBeenCalledWith(
-        expect.objectContaining({
-          devtool: expected.devtool,
-          plugins: expect.arrayContaining([expect.any(Object)]),
-        }),
-      );
-
+      expect(actions.setWebpackConfig).toHaveBeenCalledWith({
+        devtool: expected.devtool,
+        plugins: [expect.any(Object)],
+      });
       expect(sentryWebpackPlugin).toHaveBeenCalledWith(
         expect.objectContaining({
-          sourcemaps: expect.objectContaining({
+          sourcemaps: {
             assets: ['./public/**'],
-            filesToDeleteAfterUpload: expected.deleteSourceMaps ? ['./public/**/*.map'] : undefined,
-          }),
+            sdkDeleteSourceMaps: expected.deleteOptions,
+            ignore: ['polyfill-*', 'framework-*', 'webpack-runtime-*'],
+          },
         }),
+      );
+    });
+
+    // Each row: the stage, the `devtool` Gatsby hands over, the `sourcemaps` options, the `devtool`
+    // of the final config, and whether the plugin removes every source map of the stage.
+    it.each([
+      ['build-javascript', undefined, { upload: false }, undefined, undefined],
+      ['build-javascript', false, { injectDebugIds: false }, false, undefined],
+      ['build-javascript', 'source-map', { upload: false }, 'source-map', undefined],
+      ['build-javascript', undefined, { upload: false, delete: false }, 'hidden-source-map', undefined],
+      ['build-javascript', undefined, { injectDebugIds: false, delete: false }, undefined, undefined],
+      ['build-javascript', 'source-map', { upload: false, delete: true }, 'source-map', true],
+      ['build-javascript', undefined, { delete: false }, 'hidden-source-map', undefined],
+      ['build-javascript', 'source-map', { delete: true }, 'source-map', true],
+      ['build-javascript', undefined, { delete: true }, 'hidden-source-map', true],
+      ['build-html', 'source-map', { delete: true }, 'source-map', undefined],
+    ] as const)(
+      '%s, devtool %s, `sourcemaps: %j`: sets devtool %s',
+      (stage, devtool, sourcemaps, expectedDevtool, deletes) => {
+        const actions = { setWebpackConfig: vi.fn() };
+        const getConfig = vi.fn().mockReturnValue(devtool === undefined ? undefined : { devtool });
+
+        onCreateWebpackConfig({ actions, getConfig, stage }, { sourcemaps });
+
+        expect(actions.setWebpackConfig).toHaveBeenCalledWith({
+          devtool: expectedDevtool,
+          plugins: [expect.any(Object)],
+        });
+        expect(sentryWebpackPlugin).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sourcemaps: {
+              assets: ['./public/**'],
+              upload: 'upload' in sourcemaps ? sourcemaps.upload : undefined,
+              injectDebugIds: 'injectDebugIds' in sourcemaps ? sourcemaps.injectDebugIds : undefined,
+              sdkDeleteSourceMaps: deletes,
+              ignore: ['polyfill-*', 'framework-*', 'webpack-runtime-*'],
+            },
+          }),
+        );
+      },
+    );
+
+    it.each([
+      ['build-javascript', {}, 'will be deleted after they were uploaded'],
+      ['build-html', {}, 'stay in the build output'],
+      ['build-javascript', { delete: false }, 'stay in the build output'],
+    ] as const)('logs for stage %s and `sourcemaps: %j` that the maps %s', (stage, sourcemaps, message) => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const actions = { setWebpackConfig: vi.fn() };
+
+      onCreateWebpackConfig({ actions, getConfig: vi.fn().mockReturnValue(undefined), stage }, { sourcemaps });
+
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(message));
+      logSpy.mockRestore();
+    });
+
+    it('warns once when `sourcemaps.delete` and the flat option are both set', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const getConfig = vi.fn().mockReturnValue({ devtool: 'source-map' });
+      const options = { deleteSourcemapsAfterUpload: true, sourcemaps: { delete: false } };
+
+      for (const stage of ['build-javascript', 'build-html']) {
+        onCreateWebpackConfig({ actions: { setWebpackConfig: vi.fn() }, getConfig, stage }, options);
+      }
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('`deleteSourcemapsAfterUpload` is ignored because `sourcemaps.delete` is set'),
+      );
+      warnSpy.mockRestore();
+    });
+
+    it.each([
+      [{ delete: false }, { deleteSourcemapsAfterUpload: true }, undefined],
+      [{ delete: true }, { deleteSourcemapsAfterUpload: false }, true],
+    ])('lets `sourcemaps: %j` win over the flat option %j', (sourcemaps, flatOptions, deletes) => {
+      const actions = { setWebpackConfig: vi.fn() };
+      const getConfig = vi.fn().mockReturnValue({ devtool: 'source-map' });
+
+      onCreateWebpackConfig({ actions, getConfig, stage: 'build-javascript' }, { ...flatOptions, sourcemaps });
+
+      expect(sentryWebpackPlugin).toHaveBeenCalledWith(
+        expect.objectContaining({ sourcemaps: expect.objectContaining({ sdkDeleteSourceMaps: deletes }) }),
       );
     });
   });

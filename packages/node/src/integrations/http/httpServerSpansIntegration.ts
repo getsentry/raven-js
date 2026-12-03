@@ -38,6 +38,7 @@ import {
 } from '@sentry/core/server';
 import {
   debug,
+  defineIntegration,
   safeCallback,
   getSpanStatusFromHttpCode,
   httpHeadersToSpanAttributes,
@@ -53,6 +54,7 @@ import {
   getUrlFragment,
   getUrlQuery,
   filterCollectedUrl,
+  filterCollectedUrlFragment,
   filterCollectedUrlQuery,
   hasSpanStreamingEnabled,
   HTTP_SPAN_NAME_FALLBACK,
@@ -183,7 +185,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
               [URL_FULL]: filterCollectedUrl(fullUrl, client),
               [URL_PATH]: urlObj?.pathname ?? httpTargetWithoutQueryFragment,
               [URL_QUERY]: filterCollectedUrlQuery(query, client),
-              [URL_FRAGMENT]: fragment,
+              [URL_FRAGMENT]: filterCollectedUrlFragment(fragment, client),
               [HTTP_REQUEST_METHOD]: normalizedRequest.method,
               [USER_AGENT_ORIGINAL]: userAgent,
               [URL_SCHEME]: scheme,
@@ -278,7 +280,7 @@ const _httpServerSpansIntegration = ((options: HttpServerSpansIntegrationOptions
  * This integration emits spans for incoming requests handled via the node `http` module.
  * It requires the `httpServerIntegration` to be present.
  */
-export const httpServerSpansIntegration = _httpServerSpansIntegration as (
+export const httpServerSpansIntegration = defineIntegration(_httpServerSpansIntegration) as (
   options?: HttpServerSpansIntegrationOptions,
 ) => Integration & {
   name: 'Http.ServerSpans';

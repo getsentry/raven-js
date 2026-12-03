@@ -24,15 +24,22 @@ export const _INTERNAL_CACHE_ORIGIN_META_TAG_NAME = 'sentry-cache-origin';
 
 /**
  * Holds the start of the render of a cached or prerendered page, as UNIX time in whole seconds. The server writes it
- * next to `sentry-cache-origin`, also when that tag is empty. The client turns it into `page.server_rendering.age`.
+ * next to `sentry-cache-origin`, except for an unsampled render. The client turns it into `page.server_rendering.age`.
  */
 export const _INTERNAL_RENDER_START_META_TAG_NAME = 'sentry-render-start';
 
 /**
  * Returns the `sentry-cache-origin` meta tag and the `sentry-render-start` meta tag for the request that rendered the
  * page. Without `renderTrace`, the `sentry-cache-origin` tag is empty. `requestStart` is in seconds.
+ *
+ * An unsampled `renderTrace` gets only the empty `sentry-cache-origin` tag. The client cannot link it, and values
+ * that change with every render make a platform such as Vercel bill a regeneration with unchanged content as a write.
  */
 export function _INTERNAL_getCacheOriginMetaTags(renderTrace: string | undefined, requestStart: number): string {
+  if (renderTrace !== undefined && !extractTraceparentData(renderTrace)?.parentSampled) {
+    return `<meta name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}" content=""/>`;
+  }
+
   const renderStart = _INTERNAL_getRenderStart(getActiveRootSpan(), requestStart);
   return [
     `<meta name="${_INTERNAL_CACHE_ORIGIN_META_TAG_NAME}" content="${renderTrace ?? ''}"/>`,

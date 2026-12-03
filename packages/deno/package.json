@@ -1,6 +1,6 @@
 {
   "name": "@sentry/deno",
-  "version": "11.16.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK for Deno",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/deno",
@@ -29,13 +29,13 @@
   ],
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/conventions": "^0.35.0",
-    "@sentry/core": "11.16.0",
-    "@sentry/server-runtime-injection": "11.16.0",
-    "@sentry/server-utils": "11.16.0"
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.23.0",
+    "@sentry/server-runtime-injection": "11.23.0",
+    "@sentry/server-utils": "11.23.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.16.0"
+    "@sentry-internal/rollup-utils": "11.23.0"
   },
   "scripts": {
     "deno-types": "node ./scripts/download-deno-types.mjs",

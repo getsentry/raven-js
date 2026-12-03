@@ -105,6 +105,9 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
   // Timer that tracks maxSpanTime for child spans
   let _childSpanTimeoutID: ReturnType<typeof setTimeout> | undefined;
 
+  // Timer that tracks finalTimeout
+  let _finalTimeoutID: ReturnType<typeof setTimeout> | undefined;
+
   // The reason why the span was finished
   let _finishReason: IdleSpanFinishReason = FINISH_REASON_EXTERNAL_FINISH;
 
@@ -233,6 +236,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
    */
   function _restartIdleTimeout(endTimestamp?: number): void {
     _cancelIdleTimeout();
+    // oxlint-disable-next-line sdk/require-timer-unref -- idle spans are only ever started from browser code
     _idleTimeoutID = setTimeout(() => {
       if (!_finished && activities.size === 0 && _autoFinishAllowed) {
         _finishReason = FINISH_REASON_IDLE_TIMEOUT;
@@ -246,6 +250,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
    */
   function _restartChildSpanTimeout(endTimestamp?: number): void {
     _cancelChildSpanTimeout();
+    // oxlint-disable-next-line sdk/require-timer-unref -- idle spans are only ever started from browser code
     _childSpanTimeoutID = setTimeout(() => {
       if (!_finished && _autoFinishAllowed) {
         _finishReason = FINISH_REASON_HEARTBEAT_FAILED;
@@ -290,6 +295,11 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
     _finished = true;
     activities.clear();
 
+    // A pending timer keeps the span and its children reachable until it fires
+    _cancelIdleTimeout();
+    _cancelChildSpanTimeout();
+    clearTimeout(_finalTimeoutID);
+
     _cleanupHooks.forEach(cleanup => cleanup());
 
     _setSpanForScope(scope, previousActiveSpan);
@@ -313,7 +323,7 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
       span.setStatus({ code: SPAN_STATUS_OK });
     }
 
-    debug.log(`[Tracing] Idle span "${spanJSON.op}" finished`);
+    DEBUG_BUILD && debug.log(`[Tracing] Idle span "${spanJSON.op}" finished`);
 
     const childSpans = getSpanDescendants(span).filter(child => child !== span);
 
@@ -411,7 +421,8 @@ export function startIdleSpan(startSpanOptions: StartSpanOptions, options: Parti
     _restartIdleTimeout();
   }
 
-  setTimeout(() => {
+  // oxlint-disable-next-line sdk/require-timer-unref -- idle spans are only ever started from browser code
+  _finalTimeoutID = setTimeout(() => {
     if (!_finished) {
       span.setStatus({ code: SPAN_STATUS_ERROR, message: 'deadline_exceeded' });
       _finishReason = FINISH_REASON_FINAL_TIMEOUT;

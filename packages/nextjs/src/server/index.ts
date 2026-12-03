@@ -4,25 +4,18 @@
 import type { Scope } from '@sentry/core';
 import {
   _INTERNAL_captureOptionsSetByUser,
-  _INTERNAL_getActiveClient,
   applySdkMetadata,
   debug,
+  getClient,
   getGlobalScope,
   getVercelEnv,
   GLOBAL_OBJ,
+  isClientClosed,
 } from '@sentry/core';
 import type { NodeClient, NodeOptions } from '@sentry/node';
-import {
-  _INTERNAL_installTunnelHooks as installTunnelHooks,
-  addServerTimingTraceHeader,
-  getDefaultIntegrations,
-  httpIntegration,
-  init as nodeInit,
-} from '@sentry/node';
-import {
-  _INTERNAL_forwardTunnelRequest as forwardTunnelRequest,
-  _INTERNAL_setTunnelDefaults as setTunnelDefaults,
-} from '@sentry/core/server';
+import { addServerTimingTraceHeader, getDefaultIntegrations, httpIntegration, init as nodeInit } from '@sentry/node';
+import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
+import { instrumentTunnelServers } from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../common/debug-build';
 import { getInjectedBasePath } from '../common/utils/basePath';
 import { devErrorSymbolicationEventProcessor } from '../common/devErrorSymbolicationEventProcessor';
@@ -46,6 +39,7 @@ export * from '@sentry/node';
 
 // Explicitly re-export so these are statically detectable by turbopack
 export { pinoIntegration, vercelAIIntegration } from '@sentry/node';
+export { serveTunnelIntegration } from './serveTunnel';
 
 export { captureUnderscoreErrorException } from '../common/pages-router-instrumentation/_error';
 
@@ -182,7 +176,7 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   // keeps the function invocation open until it times out. `vercel dev` gets no generated route, so it keeps the hook.
   const isServedByVercelTunnelRoute = !!process.env.VERCEL && process.env.VERCEL_ENV !== 'development';
   if (tunnelRoute && !isServedByVercelTunnelRoute) {
-    installTunnelHooks();
+    instrumentTunnelServers();
   }
 
   if (DEBUG_BUILD && opts.debug) {
@@ -194,8 +188,8 @@ export function init(userOptions: NodeOptions): NodeClient | undefined {
   // The client of `withSentry` from `@sentry/cloudflare` handles this request, so `init` creates none. The global
   // parts below still apply.
   const isOwnedByCloudflare = isAsyncContextOwnedByCloudflare();
-  const existingClient = _INTERNAL_getActiveClient<NodeClient>();
-  if (existingClient && !isOwnedByCloudflare) {
+  const existingClient = getClient<NodeClient>();
+  if (existingClient && !isClientClosed(existingClient) && !isOwnedByCloudflare) {
     DEBUG_BUILD && debug.log('SDK already initialized');
     return existingClient;
   }

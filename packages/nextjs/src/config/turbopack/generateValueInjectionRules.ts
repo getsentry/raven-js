@@ -16,6 +16,7 @@ export function generateValueInjectionRules({
   releaseName,
   distDirName,
   basePath,
+  deterministicPrerenders,
 }: {
   routeManifest?: RouteManifest;
   nextJsVersion?: string;
@@ -24,6 +25,7 @@ export function generateValueInjectionRules({
   releaseName?: string;
   distDirName?: string;
   basePath?: string;
+  deterministicPrerenders?: boolean;
 }): TurbopackMatcherWithRule[] {
   const rules: TurbopackMatcherWithRule[] = [];
   const isomorphicValues: Record<string, JSONValue> = { ...tunnelRouteValues };
@@ -56,6 +58,9 @@ export function generateValueInjectionRules({
   }
   if (distDirName) {
     serverValues._sentryRewriteFramesDistDir = distDirName;
+  }
+  if (deterministicPrerenders) {
+    serverValues._sentryDeterministicPrerenders = 'true';
   }
 
   // Inject server modules (matching webpack's __SENTRY_SERVER_MODULES__ behavior)

@@ -244,6 +244,12 @@ function makeOpenTelemetryApiResolverPlugin(): Plugin {
         return null;
       }
 
+      // adapter-cloudflare 9 ships unbundled output, so an external import can't be resolved at runtime.
+      const { noExternal, external } = this.environment.config.resolve;
+      if (noExternal === true && external !== true && !external.includes(OTEL_API_ID)) {
+        return this.resolve(OTEL_API_REEXPORT_ID, undefined, { ...options, skipSelf: true });
+      }
+
       return { id: OTEL_API_REEXPORT_ID, external: true };
     },
   };

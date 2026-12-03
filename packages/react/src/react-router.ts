@@ -1,7 +1,9 @@
 import type { browserTracingIntegration } from '@sentry/browser';
 import type { Integration } from '@sentry/core';
+import { defineIntegration } from '@sentry/core';
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from 'react-router';
 import type { ReactRouterOptions } from './reactrouter-compat-utils';
+import { REACT_ROUTER_LIBRARY_OPTIONS } from './reactrouter-compat-utils';
 import { reactRouterBrowserTracingIntegration as reactRouterBrowserTracingIntegrationBase } from './reactrouter.compat';
 
 // The routing wrappers (`wrapReactRouterRouting`, `wrapUseRoutes`, `wrapCreateBrowserRouter`,
@@ -15,6 +17,18 @@ export {
 } from './reactrouter.compat';
 
 type BrowserTracingOptions = Parameters<typeof browserTracingIntegration>[0];
+
+function _reactRouterBrowserTracingIntegration(
+  options: BrowserTracingOptions & Partial<ReactRouterOptions> = {},
+): Integration {
+  return reactRouterBrowserTracingIntegrationBase({
+    useLocation,
+    useNavigationType,
+    createRoutesFromChildren,
+    matchRoutes,
+    ...options,
+  });
+}
 
 /**
  * A browser tracing integration for React Router v6, v7 and v8.
@@ -35,14 +49,7 @@ type BrowserTracingOptions = Parameters<typeof browserTracingIntegration>[0];
  * React Router v6 with only `react-router-dom` installed, either add `react-router` as a dependency or import
  * `reactRouterBrowserTracingIntegration` from `@sentry/react` and pass the hooks explicitly.
  */
-export function reactRouterBrowserTracingIntegration(
-  options: BrowserTracingOptions & Partial<ReactRouterOptions> = {},
-): Integration {
-  return reactRouterBrowserTracingIntegrationBase({
-    useLocation,
-    useNavigationType,
-    createRoutesFromChildren,
-    matchRoutes,
-    ...options,
-  });
-}
+export const reactRouterBrowserTracingIntegration: typeof _reactRouterBrowserTracingIntegration = defineIntegration(
+  _reactRouterBrowserTracingIntegration,
+  { libraryOptions: REACT_ROUTER_LIBRARY_OPTIONS },
+);

@@ -7,6 +7,7 @@
     "react": "19.2.4",
     "vite": "8.0.16",
     "@vitejs/plugin-react": "6.0.1",
-    "@sentry/bundler-plugins": "11.16.0"
+    "@sentry/bundler-plugins": "11.23.0",
+    "vite-plugin-sri3": "2.0.0"
   }
 }

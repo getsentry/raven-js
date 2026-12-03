@@ -160,6 +160,9 @@ targets:
     id: '@sentry/webpack-plugin'
     includeNames: /^sentry-webpack-plugin-\d.*\.tgz$/
   - name: npm
+    id: '@sentry/mcp'
+    includeNames: /^sentry-mcp-\d.*\.tgz$/
+  - name: npm
     id: '@sentry/typescript'
     includeNames: /^sentry-typescript-\d.*\.tgz$/
   - name: npm
@@ -228,6 +231,11 @@ targets:
         packageUrl: 'https://www.npmjs.com/package/@sentry/hono'
         mainDocsUrl: 'https://docs.sentry.io/platforms/javascript/guides/hono/'
         onlyIfPresent: /^sentry-hono-\d.*\.tgz$/
+      'npm:@sentry/mcp':
+        name: 'Sentry MCP Helpers'
+        packageUrl: 'https://www.npmjs.com/package/@sentry/mcp'
+        mainDocsUrl: 'https://docs.sentry.io/platforms/javascript/guides/node/mcp-monitoring/agent-feedback/'
+        onlyIfPresent: /^sentry-mcp-\d.*\.tgz$/
       'npm:@sentry/nestjs':
         onlyIfPresent: /^sentry-nestjs-\d.*\.tgz$/
       'npm:@sentry/nextjs':

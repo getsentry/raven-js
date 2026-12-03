@@ -15,6 +15,7 @@ import {
 import { DB } from '@sentry/conventions/op';
 import type { Event, SerializedStreamedSpanContainer } from '@sentry/core';
 import { afterAll, describe, expect } from 'vitest';
+import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmTests, describeWithDockerCompose } from '../../../utils/runner';
 
 // postgres >= 4 publishes `postgres:query` on `node:diagnostics_channel` itself, so these spans come from
@@ -261,17 +262,21 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
           {
             type: 'PostgresError',
             value: 'relation "User" does not exist',
-            stacktrace: {
-              frames: expect.arrayContaining([
-                // v4 rewrites the error stack to point at the caller rather than its own connection code.
-                expect.objectContaining({
-                  module: 'scenario',
-                  filename: expect.stringMatching(/scenario\.mjs$/),
-                  lineno: expect.any(Number),
-                  colno: expect.any(Number),
-                }),
-              ]),
-            },
+            // v4 rewrites the error stack to point at the caller rather than its own connection code.
+            // From 4.2.0 it takes the caller from the async stack trace of the query promise. Bun does
+            // not follow that promise chain, so the stack has no caller frame there.
+            ...(!supports({ runtimes: ['bun'] }) && {
+              stacktrace: {
+                frames: expect.arrayContaining([
+                  expect.objectContaining({
+                    module: 'scenario',
+                    filename: expect.stringMatching(/scenario\.mjs$/),
+                    lineno: expect.any(Number),
+                    colno: expect.any(Number),
+                  }),
+                ]),
+              },
+            }),
           },
         ],
       },

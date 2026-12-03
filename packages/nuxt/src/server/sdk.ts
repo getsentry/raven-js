@@ -1,14 +1,19 @@
-import * as path from 'node:path';
-import type { Client, Event, EventProcessor } from '@sentry/core';
+import { HTTP_REQUEST_METHOD, URL_PATH } from '@sentry/conventions/attributes';
+import { HTTP_SERVER } from '@sentry/conventions/op';
+import type { Client, EventProcessor } from '@sentry/core';
 import {
-  _INTERNAL_getActiveClient,
+  _INTERNAL_captureOptionsSetByUser,
   applySdkMetadata,
   consoleSandbox,
   debug,
   DEFAULT_ENVIRONMENT,
   DEV_ENVIRONMENT,
+  escapeStringForRegex,
+  getClient,
+  isClientClosed,
 } from '@sentry/core';
-import { init as initNode } from '@sentry/node';
+import { init as initNode, nitroIntegration } from '@sentry/node';
+import { getNuxtBuildAssetsPath, getNuxtPublicFilePaths } from '../common/buildAssets';
 import { DEBUG_BUILD } from '../common/debug-build';
 import {
   isNuxtDevRuntime,
@@ -17,6 +22,8 @@ import {
   markNuxtServerInitialized,
 } from '../common/devMode';
 import type { SentryNuxtServerOptions } from '../common/types';
+import { getBuildAssetRequestFilters } from '../runtime/utils/buildAssetRequestFilters';
+import { withNuxtTracingChannelIntegration } from '../runtime/utils/nuxtTracingChannelIntegration';
 
 /**
  * Initializes the server-side of the Nuxt SDK
@@ -34,8 +41,8 @@ export function init(options: SentryNuxtServerOptions): Client | undefined {
   // Since the server config is bundled into the Nitro build, a `node --import` preload of a config
   // file initializes the SDK a second time. The first init wins so a preload keeps its semantics.
   // A closed client does not count, so `close()` lets a later init set up a new one.
-  const existingClient = _INTERNAL_getActiveClient();
-  if (isNuxtServerInitialized() && existingClient) {
+  const existingClient = getClient();
+  if (isNuxtServerInitialized() && existingClient && !isClientClosed(existingClient)) {
     consoleSandbox(() => {
       // eslint-disable-next-line no-console
       console.log(
@@ -54,9 +61,17 @@ export function init(options: SentryNuxtServerOptions): Client | undefined {
   // runtime-flags module sets the global flag for the (usual) externalized case.
   const envFallback = isDevBuild || isNuxtDevRuntime() ? DEV_ENVIRONMENT : DEFAULT_ENVIRONMENT;
 
+  const userOptions = _INTERNAL_captureOptionsSetByUser(options);
+
   const sentryOptions = {
     environment: options.environment ?? process.env.SENTRY_ENVIRONMENT ?? envFallback,
-    ...options,
+    ...userOptions,
+    integrations: withNuxtIntegrations(userOptions.integrations),
+    ignoreSpans: [
+      ...(options.ignoreSpans || []),
+      ...getBuildAssetRequestFilters(getNuxtBuildAssetsPath()),
+      ...getPublicFileRequestFilters(),
+    ],
   };
 
   applySdkMetadata(sentryOptions, 'nuxt', ['nuxt', 'node']);
@@ -69,44 +84,52 @@ export function init(options: SentryNuxtServerOptions): Client | undefined {
 
   // On the client, not the global scope, so a later `init()` after
   // `close()` does not stack another copy.
-  client?.addEventProcessor(lowQualityTransactionsFilter(options));
   client?.addEventProcessor(clientSourceMapErrorFilter(options));
 
   return client;
 }
 
 /**
- * Filter out transactions for resource requests which we don't want to send to Sentry
- * for quota reasons.
+ * Swaps the default Nitro integration for one without middleware spans, storage spans and `Server-Timing` headers.
+ * The Nuxt SDK already covers these, so with Nitro's tracing channels on, each operation would get two spans.
+ * Also adds `nuxtTracingChannelIntegration`.
  *
- * Only exported for testing
+ * It wraps `integrations` and not `defaultIntegrations`, because only `initNode` resolves the defaults correctly
+ * (it also reads `SENTRY_TRACES_SAMPLE_RATE`).
  */
-export function lowQualityTransactionsFilter(options: SentryNuxtServerOptions): EventProcessor {
-  return Object.assign(
-    (event => {
-      if (event.type !== 'transaction' || !event.transaction || isCacheEvent(event)) {
-        return event;
-      }
+function withNuxtIntegrations(
+  userIntegrations: SentryNuxtServerOptions['integrations'],
+): NonNullable<SentryNuxtServerOptions['integrations']> {
+  // Keep the SDK spans, not the channel spans. Nitro v2 has no channels, and h3 does not tell which middleware ran.
+  const nuxtNitroIntegration = nitroIntegration({ middleware: false, storage: false, serverTiming: false });
+  const withTracingChannelIntegration = withNuxtTracingChannelIntegration(userIntegrations);
 
-      // Check if this looks like a parametrized route (contains :param or :param() patterns)
-      const hasRouteParameters = /\/:[^(/\s]*(\([^)]*\))?[^/\s]*/.test(event.transaction);
+  return defaultIntegrations =>
+    withTracingChannelIntegration(
+      defaultIntegrations.map(integration =>
+        // The spread keeps core's default-instance flag, so a `nitroIntegration` from the user still wins.
+        integration.name === nuxtNitroIntegration.name ? { ...integration, ...nuxtNitroIntegration } : integration,
+      ),
+    );
+}
 
-      if (hasRouteParameters) {
-        return event;
-      }
-
-      // We don't want to send transaction for file requests, so everything ending with a *.someExtension should be filtered out
-      // path.extname will return an empty string for normal page requests
-      if (path.extname(event.transaction)) {
-        options.debug &&
-          DEBUG_BUILD &&
-          debug.log('NuxtLowQualityTransactionsFilter filtered transaction: ', event.transaction);
-        return null;
-      }
-      return event;
-    }) satisfies EventProcessor,
-    { id: 'NuxtLowQualityTransactionsFilter' },
-  );
+/**
+ * Ignores files from `public/` that the HTTP integration's static asset filter misses, such as `.pdf` and `.txt` files.
+ * Matches exact paths, because a route can share a prefix with a public dir.
+ */
+function getPublicFileRequestFilters(): NonNullable<SentryNuxtServerOptions['ignoreSpans']> {
+  const paths = getNuxtPublicFilePaths();
+  return paths.length
+    ? [
+        {
+          op: HTTP_SERVER,
+          attributes: {
+            [HTTP_REQUEST_METHOD]: 'GET',
+            [URL_PATH]: new RegExp(`^(?:${paths.map(escapeStringForRegex).join('|')})$`),
+          },
+        },
+      ]
+    : [];
 }
 
 /**
@@ -126,11 +149,4 @@ export function clientSourceMapErrorFilter(options: SentryNuxtServerOptions): Ev
     }) satisfies EventProcessor,
     { id: 'NuxtClientSourceMapErrorFilter' },
   );
-}
-
-/**
- * Checks if the event is a cache event.
- */
-function isCacheEvent(e: Event): boolean {
-  return e.contexts?.trace?.origin === 'auto.cache.nuxt';
 }
