@@ -21,6 +21,7 @@ test('Sends spans for multiple middlewares and verifies they are siblings under 
   });
 
   await page.goto('/test-middleware');
+  await page.locator('html[data-hydrated="true"]').waitFor();
   await expect(page.locator('#server-fn-middleware-btn')).toBeVisible();
   await page.locator('#server-fn-middleware-btn').click();
 
@@ -63,6 +64,7 @@ test('Sends spans for global function middleware', async ({ page }) => {
   });
 
   await page.goto('/test-middleware');
+  await page.locator('html[data-hydrated="true"]').waitFor();
   await expect(page.locator('#server-fn-global-only-btn')).toBeVisible();
   await page.locator('#server-fn-global-only-btn').click();
 
@@ -140,6 +142,7 @@ test('Sends span for middleware that returns early without calling next()', asyn
   });
 
   await page.goto('/test-middleware');
+  await page.locator('html[data-hydrated="true"]').waitFor();
   await expect(page.locator('#server-fn-early-return-btn')).toBeVisible();
   await page.locator('#server-fn-early-return-btn').click();
 
@@ -167,6 +170,7 @@ test('Sends span for middleware that throws an error', async ({ page }) => {
   });
 
   await page.goto('/test-middleware');
+  await page.locator('html[data-hydrated="true"]').waitFor();
   await expect(page.locator('#server-fn-error-btn')).toBeVisible();
   await page.locator('#server-fn-error-btn').click();
 
