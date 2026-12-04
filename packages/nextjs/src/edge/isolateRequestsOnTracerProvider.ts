@@ -12,10 +12,11 @@ function isRequestRootSpanStart(options: SpanOptions | undefined): boolean {
 }
 
 function wrapTracer(tracer: Tracer): Tracer {
+  const startActiveSpan = tracer.startActiveSpan.bind(tracer) as (name: string, ...args: unknown[]) => unknown;
+
   return {
     startSpan: (name, options, ctx) => tracer.startSpan(name, options, ctx),
     startActiveSpan: (name: string, ...args: unknown[]) => {
-      const startActiveSpan = tracer.startActiveSpan.bind(tracer) as (name: string, ...args: unknown[]) => unknown;
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
       const explicitContext = args.length === 3 ? (args[1] as Context) : undefined;
 
@@ -26,14 +27,20 @@ function wrapTracer(tracer: Tracer): Tracer {
         return startActiveSpan(name, ...args);
       }
 
-      return withIsolationScope(() => {
-        if (explicitContext) {
-          return startActiveSpan(name, args[0], explicitContext.setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), args[2]);
-        }
-        return context.with(context.active().setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), () =>
-          startActiveSpan(name, ...args),
+      if (explicitContext) {
+        // Fork the isolation scope of the context the span is started on, not of the one that happens to be active.
+        return context.with(explicitContext, () =>
+          withIsolationScope(() =>
+            startActiveSpan(name, args[0], explicitContext.setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), args[2]),
+          ),
         );
-      });
+      }
+
+      return withIsolationScope(() =>
+        context.with(context.active().setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), () =>
+          startActiveSpan(name, ...args),
+        ),
+      );
     },
   };
 }

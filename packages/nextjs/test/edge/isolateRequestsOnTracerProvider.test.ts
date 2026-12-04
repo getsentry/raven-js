@@ -1,9 +1,8 @@
 import type { Span, Tracer, TracerProvider } from '@opentelemetry/api';
-import { context } from '@opentelemetry/api';
+import { context, trace } from '@opentelemetry/api';
 import type { Scope } from '@sentry/core';
-import { getClient, getIsolationScope } from '@sentry/core';
-import type { VercelEdgeClient } from '@sentry/vercel-edge';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { getIsolationScope, withIsolationScope } from '@sentry/core';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { init } from '../../src/edge';
 import { isolateRequestsOnTracerProvider } from '../../src/edge/isolateRequestsOnTracerProvider';
@@ -15,9 +14,10 @@ function spanOptions(spanType: string): { attributes: Record<string, string> } {
 describe('isolateRequestsOnTracerProvider', () => {
   let tracer: Tracer;
 
-  beforeEach(() => {
+  beforeAll(() => {
     init({ dsn: 'https://public@dsn.ingest.sentry.io/1337' });
-    tracer = (getClient<VercelEdgeClient>()?.traceProvider as TracerProvider).getTracer('next.js');
+    // Next.js gets its tracer from the global OpenTelemetry API.
+    tracer = trace.getTracer('next.js');
   });
 
   it.each([
@@ -49,6 +49,22 @@ describe('isolateRequestsOnTracerProvider', () => {
     expect(isolationScopeInsideSpan).not.toBe(isolationScope);
   });
 
+  it('forks the isolation scope of an explicit context, not of the active one', () => {
+    const requestContext = withIsolationScope(isolationScope => {
+      isolationScope.setTag('request', 'a');
+      return context.active();
+    });
+
+    const tagsInsideSpan = withIsolationScope(isolationScope => {
+      isolationScope.setTag('request', 'b');
+      return tracer.startActiveSpan('request', spanOptions('BaseServer.handleRequest'), requestContext, () => {
+        return getIsolationScope().getScopeData().tags;
+      });
+    });
+
+    expect(tagsInsideSpan).toEqual({ request: 'a' });
+  });
+
   it('forks the isolation scope only once for nested request spans', () => {
     const isolationScopes: Scope[] = [];
 
@@ -72,7 +88,7 @@ describe('isolateRequestsOnTracerProvider', () => {
   });
 
   it('wraps the tracers of a provider only once', () => {
-    const providedTracer = { startSpan: () => ({}) as Span } as unknown as Tracer;
+    const providedTracer = { startSpan: () => ({}) as Span, startActiveSpan: () => undefined } as unknown as Tracer;
     const provider: TracerProvider = { getTracer: () => providedTracer };
     isolateRequestsOnTracerProvider(provider);
     const getTracer = provider.getTracer;
