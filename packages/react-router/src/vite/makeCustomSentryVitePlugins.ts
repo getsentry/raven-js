@@ -61,6 +61,7 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
       // `makeEnableSourceMapsPlugin` decides whether there are source maps, and `sentryOnBuildEnd`
       // deletes them after the upload, so the plugin must neither turn them on nor remove them.
       sdkDeleteSourceMaps: false,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
     },
   }) as Plugin[];

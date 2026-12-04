@@ -34,9 +34,8 @@ import {
   REQUEST_HANDLER_SPAN_NAME_FALLBACK,
   SPAN_STATUS_ERROR,
   spanIsSampled,
-  startInactiveSpan,
   startSpan,
-  withActiveSpan,
+  startSpanManual,
 } from '@sentry/core';
 import type { FastifyInstance } from './types';
 import { setHttpServerSpanRouteAttribute } from '../../utils/setHttpServerSpanRouteAttribute';
@@ -169,6 +168,13 @@ function onRequest(this: any, request: any, _reply: any, hookDone: () => void): 
 
   getIsolationScope().setTransactionName(`${method} ${routeName}`);
 
+  // No active parent span means this request is being ignored (e.g. via `ignoreIncomingRequests`),
+  // so don't open a span that would become the root of a new trace.
+  if (!getActiveSpan()) {
+    hookDone();
+    return;
+  }
+
   const attributes: Record<string, string> = {
     [SENTRY_ORIGIN]: ORIGIN,
     [SENTRY_OP]: HANDLER,
@@ -188,22 +194,24 @@ function onRequest(this: any, request: any, _reply: any, hookDone: () => void): 
   // spans are named after their route alone, without the method prefix.
   const isStreamedSpan = !!client && hasSpanStreamingEnabled(client);
 
-  const requestSpan = startInactiveSpan({
-    name: isStreamedSpan
-      ? route || REQUEST_HANDLER_SPAN_NAME_FALLBACK
-      : route != null
-        ? `${request.method} ${route}`
-        : 'request',
-    attributes,
-  });
-  request[kRequestSpan] = requestSpan;
-
-  // Set the request span as the active span for the remainder of the request lifecycle, so that
+  // The request span stays active for the remainder of the request lifecycle, so that
   // downstream hooks/handlers as well as errors captured via the error diagnostics channel are
   // parented to it (otherwise they would attach to the root `http.server` span instead).
-  withActiveSpan(requestSpan, () => {
-    hookDone();
-  });
+  // It is ended in `onResponse`.
+  startSpanManual(
+    {
+      name: isStreamedSpan
+        ? route || REQUEST_HANDLER_SPAN_NAME_FALLBACK
+        : route != null
+          ? `${request.method} ${route}`
+          : 'request',
+      attributes,
+    },
+    requestSpan => {
+      request[kRequestSpan] = requestSpan;
+      hookDone();
+    },
+  );
 }
 
 function onResponse(request: any, reply: any, hookDone: () => void): void {
@@ -338,10 +346,11 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
 
     const parentSpan = (request[kRequestSpan] as Span | null) ?? undefined;
 
-    // A child of an unsampled span is never sampled either, so skip creating it. Hooks that run after
-    // the request span ended (e.g. `onResponse`) fall back to the active span, like `startSpan` would.
+    // Without a parent span the request is being ignored, and a child of an unsampled span is never
+    // sampled either, so skip creating the span in both cases. Hooks that run after the request span
+    // ended (e.g. `onResponse`) fall back to the active span, like `startSpan` would.
     const effectiveParentSpan = parentSpan ?? getActiveSpan();
-    if (effectiveParentSpan && !spanIsSampled(effectiveParentSpan)) {
+    if (!effectiveParentSpan || !spanIsSampled(effectiveParentSpan)) {
       return handler.call(this, ...args);
     }
 

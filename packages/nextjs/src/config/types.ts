@@ -74,6 +74,7 @@ export type NextConfigObject = {
   turbopack?: TurbopackOptions;
   compiler?: {
     define?: Record<string, string | boolean>;
+    defineServer?: Record<string, string | boolean>;
     runAfterProductionCompile?: (context: { distDir: string; projectDir: string }) => Promise<void> | void;
   };
 };
@@ -408,6 +409,21 @@ export type SentryBuildOptions = Omit<
   useRunAfterProductionCompileHook?: boolean;
 
   /**
+   * Keeps everything Sentry writes into a prerendered page identical between regenerations. Use this if your
+   * platform only bills an ISR write when the output changed, such as Vercel. Without it, Sentry makes every
+   * regeneration of a sampled prerender differ, even if your content did not change.
+   *
+   * With this option, the pageload of a prerendered page no longer links to the trace of the prerender, so you
+   * cannot open that trace from the pageload in Sentry. The pageload also does not report
+   * `page.server_rendering.age`. It is still marked with `page.server_rendering.type`.
+   *
+   * This only covers what Sentry adds. The page still changes when your own content does.
+   *
+   * @default false
+   */
+  deterministicPrerenders?: boolean;
+
+  /**
    * Contains a set of experimental flags that might change in future releases. These flags enable
    * features that are still in development and may be modified, renamed, or removed without notice.
    * Use with caution in production environments.
@@ -467,33 +483,22 @@ type SentryBuildSourceMapsOptions = Omit<
    */
   ignore?: string | string[];
 
+  // TODO(v12): Remove.
   /**
-   * A glob or an array of globs that specifies which source map files should be deleted after being uploaded to Sentry.
+   * @deprecated Use `sourcemaps.delete` instead. `delete: true` removes all client source maps. To delete other
+   * files, run a script after the build.
    *
-   * When set, this overrides the default deletion behavior of `deleteSourcemapsAfterUpload`.
-   *
-   * Use this option when you need fine-grained control over which source maps are deleted.
-   *
-   * @example
-   * ```javascript
-   * withSentryConfig(nextConfig, {
-   *   sourcemaps: {
-   *     filesToDeleteAfterUpload: ['.next/static/**\/*.map'],
-   *   },
-   * });
-   * ```
+   * A glob or an array of globs that specifies the files to delete after the upload to Sentry. When set, it replaces
+   * the files that Sentry deletes by default.
    */
   filesToDeleteAfterUpload?: string | string[];
 
+  // TODO(v12): Remove.
   /**
-   * Toggle whether the client source maps within your Next.js build folder should be automatically deleted after
-   * being uploaded to Sentry. Server source maps are kept.
+   * @deprecated Use `sourcemaps.delete` instead.
    *
-   * When `true`, all client source maps are deleted, also those you turned on yourself (for example with
-   * `productionBrowserSourceMaps`) and those that were not uploaded.
-   *
-   * Defaults to `true` for webpack builds and for Turbopack builds in which the SDK turns on the client source maps.
-   * With `disable` set to `true` or `"disable-upload"`, nothing is deleted unless you set this option to `true`.
+   * Whether the client source maps within your Next.js build folder are deleted after the upload to Sentry. Server
+   * source maps are kept. `true` deletes all client source maps.
    */
   deleteSourcemapsAfterUpload?: boolean;
 

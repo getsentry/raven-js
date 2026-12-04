@@ -34,6 +34,7 @@ const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
   _sentryRewriteFramesAssetPrefixPath: string;
   _sentryAssetPrefix?: string;
   _sentryRelease?: string;
+  _sentryNextJsVersion?: string;
   _experimentalThirdPartyOriginStackFrames?: string;
 };
 
@@ -47,7 +48,6 @@ export function init(userOptions: BrowserOptions): Client | undefined {
   if (!DEBUG_BUILD && options.debug) {
     consoleSandbox(() => {
       // TODO(v12): Remove the `webpack.treeshake` mention together with that option
-      // eslint-disable-next-line no-console
       console.warn(
         '[@sentry/nextjs] You have enabled `debug: true`, but Sentry debug logging was removed from your bundle (likely via `bundleSizeOptimizations.excludeDebugStatements: true` or `webpack.treeshake.removeDebugLogging: true`). Set that option to `false` to see Sentry debug output.',
       );
@@ -73,6 +73,13 @@ export function init(userOptions: BrowserOptions): Client | undefined {
   }
   opts.tunnel = applyBrowserTunnelDefaults(opts.tunnel, tunnelDefaults);
   applySdkMetadata(opts, 'nextjs', ['nextjs', 'react']);
+  const nextJsVersion = globalWithInjectedValues._sentryNextJsVersion;
+  if (nextJsVersion) {
+    opts._metadata = {
+      ...opts._metadata,
+      frameworks: { ...opts._metadata?.frameworks, next: nextJsVersion },
+    };
+  }
 
   opts.ignoreSpans = [
     ...(opts.ignoreSpans || []),

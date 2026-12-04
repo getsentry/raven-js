@@ -74,6 +74,15 @@ describe('_INTERNAL_getCacheOriginMetaTags', () => {
       `<meta name="sentry-cache-origin" content=""/>\n<meta name="sentry-render-start" content="${REQUEST_START}"/>`,
     );
   });
+
+  it.each([`${TRACE_ID}-${SPAN_ID}-0`, `${TRACE_ID}-${SPAN_ID}`])(
+    'has only an empty cache origin tag for the unsampled render trace %s',
+    renderTrace => {
+      expect(_INTERNAL_getCacheOriginMetaTags(renderTrace, REQUEST_START)).toBe(
+        '<meta name="sentry-cache-origin" content=""/>',
+      );
+    },
+  );
 });
 
 describe('_INTERNAL_getRootSpanSentryTrace', () => {
@@ -262,6 +271,15 @@ describe('the tags that _INTERNAL_getCacheOriginMetaTags writes', () => {
     expect(_INTERNAL_withCacheOrigin(spanOptions, 'static')).toEqual({
       ...spanOptions,
       attributes: { [SENTRY_OP]: PAGELOAD, [PAGE_SERVER_RENDERING_TYPE]: 'static', [PAGE_SERVER_RENDERING_AGE]: 42 },
+    });
+  });
+
+  it('make _INTERNAL_withCacheOrigin set only the rendering type when the render was unsampled', () => {
+    writeTags(`${TRACE_ID}-${SPAN_ID}-0`);
+
+    expect(_INTERNAL_withCacheOrigin(spanOptions, 'static')).toEqual({
+      ...spanOptions,
+      attributes: { [SENTRY_OP]: PAGELOAD, [PAGE_SERVER_RENDERING_TYPE]: 'static' },
     });
   });
 });

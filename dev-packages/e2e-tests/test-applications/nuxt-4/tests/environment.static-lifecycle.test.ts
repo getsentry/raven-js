@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { waitForError, waitForTransaction } from '@sentry-internal/test-utils';
 import { isDevMode } from './isDevMode';
+import { waitForHydration } from './waitForHydration';
 
 test.describe('environment detection', async () => {
   test('sets correct environment for client-side errors', async ({ page }) => {
@@ -8,8 +9,8 @@ test.describe('environment detection', async () => {
       return errorEvent?.exception?.values?.[0]?.value === 'Error thrown from Nuxt-4 E2E test app';
     });
 
-    // We have to wait for networkidle in dev mode because clicking the button is a no-op otherwise (network requests are blocked during page load)
-    await page.goto(`/client-error`, isDevMode ? { waitUntil: 'networkidle' } : {});
+    await page.goto(`/client-error`);
+    await waitForHydration(page);
     await page.locator('#errorBtn').click();
 
     const error = await errorPromise;

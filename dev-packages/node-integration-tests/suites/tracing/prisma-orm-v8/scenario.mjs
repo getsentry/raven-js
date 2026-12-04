@@ -1,5 +1,6 @@
 // ESM-only package: the CJS variant gets the namespace from `require(esm)`, so the factory is read off `default`.
 import * as prismaPostgres from '@prisma/orm-postgres/runtime';
+import { contractFromJson } from '@prisma/orm-postgres/static';
 import * as Sentry from '@sentry/node';
 import { randomBytes } from 'crypto';
 import contractJson from './prisma/contract.json' with { type: 'json' };
@@ -7,7 +8,7 @@ import contractJson from './prisma/contract.json' with { type: 'json' };
 const url = 'postgresql://prisma:prisma@localhost:5436/tests';
 
 async function run() {
-  const db = prismaPostgres.default({ contractJson, url });
+  const db = prismaPostgres.default({ contract: contractFromJson(contractJson), url });
 
   await Sentry.startSpan(
     {
@@ -25,6 +26,8 @@ async function run() {
       });
 
       await db.orm.public.User.all();
+
+      await db.orm.public.User.where(user => user.email.like('%sentry.io')).firstOrThrow();
 
       await db.orm.public.User.where(user => user.email.like('%sentry.io')).delete();
     },

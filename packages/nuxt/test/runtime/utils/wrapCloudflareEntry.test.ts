@@ -2,6 +2,7 @@
 import type { ExportedHandler } from '@cloudflare/workers-types';
 import { URL_PATH } from '@sentry/conventions/attributes';
 import { HTTP_SERVER } from '@sentry/conventions/op';
+import type { Integration } from '@sentry/core';
 import { SDK_VERSION } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,6 +24,8 @@ const cloudflareWorkers = vi.hoisted(() => {
       }
     },
     getEnv: (): unknown => currentEnv,
+    // Like the `env` of workerd, it reads from the value of `withEnv`.
+    env: new Proxy({}, { get: (_target, prop) => (currentEnv as Record<PropertyKey, unknown> | undefined)?.[prop] }),
   };
 });
 
@@ -35,6 +38,8 @@ vi.mock('@sentry/cloudflare', () => ({
     DurableObjectClass,
   }),
 }));
+
+type ResolveIntegrations = (defaultIntegrations: Integration[]) => Integration[];
 
 type WrappedHandler = {
   optionsCallback: (env: unknown) => unknown;
@@ -61,6 +66,21 @@ describe('wrapNitroCloudflareEntryWithSentry', () => {
     expect(cloudflareWorkers.getEnv()).toBeUndefined();
   });
 
+  it('lets a handler read a binding when it is called with the `env` of `cloudflare:workers`', () => {
+    const handler = { fetch: (_event: unknown, env: { DB: string }) => env.DB };
+    // `withSentry` passes a proxy of the `env` that the handler gets.
+    const instrumentedWorkersEnv = new Proxy(cloudflareWorkers.env, {});
+
+    const wrapped = wrapNitroCloudflareEntryWithSentry(
+      () => ({}),
+      handler as unknown as ExportedHandler,
+    ) as unknown as WrappedHandler;
+
+    expect(
+      cloudflareWorkers.withEnv({ DB: 'D1 binding' }, () => wrapped.handler.fetch?.({}, instrumentedWorkersEnv, {})),
+    ).toBe('D1 binding');
+  });
+
   it('passes the options of the app with the Nuxt SDK metadata to `withSentry`', () => {
     const wrapped = wrapNitroCloudflareEntryWithSentry(
       env => ({ dsn: (env as { SENTRY_DSN: string }).SENTRY_DSN }),
@@ -80,8 +100,24 @@ describe('wrapNitroCloudflareEntryWithSentry', () => {
           ],
         },
       },
+      integrations: expect.any(Function),
       ignoreSpans: [],
     });
+  });
+
+  it('adds the integration for the tracing channels of Nuxt to the integrations of the app', () => {
+    const wrapped = wrapNitroCloudflareEntryWithSentry(
+      () => ({ integrations: [{ name: 'AppIntegration' }] }),
+      {},
+    ) as unknown as WrappedHandler;
+
+    const { integrations } = wrapped.optionsCallback({}) as { integrations: ResolveIntegrations };
+
+    expect(integrations([{ name: 'Fetch' }]).map(integration => integration.name)).toEqual([
+      'Fetch',
+      'NuxtTracingChannel',
+      'AppIntegration',
+    ]);
   });
 
   it('ignores the server spans of requests to the build output after the `ignoreSpans` of the app', () => {
@@ -158,7 +194,22 @@ describe('wrapNitroDurableObjectWithSentry', () => {
           ],
         },
       },
+      integrations: expect.any(Function),
     });
+  });
+
+  it('adds the integration for the tracing channels of Nuxt', () => {
+    const { optionsCallback } = wrapNitroDurableObjectWithSentry(
+      () => ({}),
+      NitroDurableObject,
+    ) as unknown as WrappedDurableObject;
+
+    const { integrations } = optionsCallback({}) as { integrations: ResolveIntegrations };
+
+    expect(integrations([{ name: 'Fetch' }]).map(integration => integration.name)).toEqual([
+      'Fetch',
+      'NuxtTracingChannel',
+    ]);
   });
 });
 

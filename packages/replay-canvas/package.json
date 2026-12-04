@@ -1,6 +1,6 @@
 {
   "name": "@sentry/replay-canvas",
-  "version": "11.21.0",
+  "version": "11.23.0",
   "description": "Replay canvas integration",
   "main": "build/npm/cjs/index.js",
   "module": "build/npm/esm/index.js",
@@ -53,12 +53,13 @@
   },
   "homepage": "https://docs.sentry.io/platforms/javascript/session-replay/",
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
-    "@sentry/rrweb": "2.47.0"
+    "@sentry-internal/rollup-utils": "11.23.0",
+    "@sentry/rrweb": "2.48.2"
   },
   "dependencies": {
-    "@sentry/replay": "11.21.0",
-    "@sentry/core": "11.21.0"
+    "@sentry/browser-utils": "11.23.0",
+    "@sentry/replay": "11.23.0",
+    "@sentry/core": "11.23.0"
   },
   "engines": {
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"

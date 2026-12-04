@@ -388,6 +388,26 @@ describe('validateOptions', () => {
     );
   });
 
+  it('should return `true` but warn if `uploadLegacySourcemaps` is set', () => {
+    const options = { release: { uploadLegacySourcemaps: './dist' } };
+
+    expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/uploadLegacySourcemaps.*deprecated.*v12/),
+      expect.stringMatching(/default debug ID upload.*subresource integrity/),
+      expect.stringMatching(/Sentry CLI/),
+      expect.stringMatching(/sentry sourcemap upload.*--no-rewrite/),
+      expect.stringMatching(/open an issue/),
+    );
+  });
+
+  it('should not warn about `uploadLegacySourcemaps` if it is not set', () => {
+    const options = { release: {} };
+
+    expect(validateOptions(options as unknown as NormalizedOptions, mockedLogger)).toBe(true);
+    expect(mockedLogger.warn).not.toHaveBeenCalled();
+  });
+
   it('should return `true` but warn if `setCommits` is set and both auto nor manual options are set', () => {
     const options = { release: { setCommits: { auto: true, repo: 'myRepo', commit: 'myCommit' } } };
 
@@ -425,12 +445,12 @@ describe('validateOptions', () => {
   });
 
   it.each([undefined, 'disable-upload'] as const)(
-    'does not warn when `deleteSourcemapsAfterUpload` is set and `sourcemaps.disable` is `%s`',
+    'does not warn about a conflict when `deleteSourcemapsAfterUpload` is set and `sourcemaps.disable` is `%s`',
     disable => {
       const options = normalizeUserOptions({ sourcemaps: { disable, deleteSourcemapsAfterUpload: true } });
 
       expect(validateOptions(options, mockedLogger)).toBe(true);
-      expect(mockedLogger.warn).not.toHaveBeenCalled();
+      expect(mockedLogger.warn).not.toHaveBeenCalledWith(expect.stringMatching(/ is ignored | still | is set, but /));
     },
   );
 

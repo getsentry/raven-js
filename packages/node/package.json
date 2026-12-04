@@ -1,6 +1,6 @@
 {
   "name": "@sentry/node",
-  "version": "11.21.0",
+  "version": "11.23.0",
   "description": "Sentry Node SDK using OpenTelemetry for performance instrumentation",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/node",
@@ -71,6 +71,12 @@
         "types": "./build/types/bundler-plugin/esbuild.d.ts",
         "default": "./build/cjs/bundler-plugin/esbuild.js"
       }
+    },
+    "./nitro": {
+      "import": {
+        "types": "./build/types/nitro.d.ts",
+        "default": "./build/esm/nitro.js"
+      }
     }
   },
   "publishConfig": {
@@ -79,14 +85,14 @@
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
     "@sentry/conventions": "^0.37.0",
-    "@sentry/core": "11.21.0",
-    "@sentry/opentelemetry": "11.21.0",
-    "@sentry/server-runtime-injection": "11.21.0",
-    "@sentry/server-utils": "11.21.0",
-    "@sentry/bundler-plugins": "11.21.0"
+    "@sentry/core": "11.23.0",
+    "@sentry/opentelemetry": "11.23.0",
+    "@sentry/server-runtime-injection": "11.23.0",
+    "@sentry/server-utils": "11.23.0",
+    "@sentry/bundler-plugins": "11.23.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
+    "@sentry-internal/rollup-utils": "11.23.0",
     "@types/node": "^20.19.0"
   },
   "scripts": {

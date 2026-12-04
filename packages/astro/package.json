@@ -1,6 +1,6 @@
 {
   "name": "@sentry/astro",
-  "version": "11.21.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK for Astro",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/astro",
@@ -70,8 +70,8 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@sentry/bun": "11.21.0",
-    "@sentry/deno": "11.21.0",
+    "@sentry/bun": "11.23.0",
+    "@sentry/deno": "11.23.0",
     "astro": ">=4.0.0-beta || >=7.0.0-beta"
   },
   "peerDependenciesMeta": {
@@ -83,21 +83,21 @@
     }
   },
   "dependencies": {
-    "@sentry/browser": "11.21.0",
-    "@sentry/cloudflare": "11.21.0",
-    "@sentry/core": "11.21.0",
+    "@sentry/browser": "11.23.0",
+    "@sentry/cloudflare": "11.23.0",
+    "@sentry/core": "11.23.0",
     "@sentry/conventions": "^0.37.0",
-    "@sentry/node": "11.21.0",
-    "@sentry/server-runtime-injection": "11.21.0",
-    "@sentry/server-utils": "11.21.0",
-    "@sentry/bundler-plugins": "11.21.0"
+    "@sentry/node": "11.23.0",
+    "@sentry/server-runtime-injection": "11.23.0",
+    "@sentry/server-utils": "11.23.0",
+    "@sentry/bundler-plugins": "11.23.0"
   },
   "devDependencies": {
-    "@sentry-internal/rollup-utils": "11.21.0",
-    "@sentry/bun": "11.21.0",
-    "@sentry/deno": "11.21.0",
+    "@sentry-internal/rollup-utils": "11.23.0",
+    "@sentry/bun": "11.23.0",
+    "@sentry/deno": "11.23.0",
     "astro": "^4.16.19",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

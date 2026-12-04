@@ -113,8 +113,11 @@ function toProjectRelativePath(filename: string): string {
 export function getCacheFunctionSourceFile(cacheKey: string): string | undefined {
   try {
     // The key is `encodeReply(keyParts)`: a plain JSON array when all function arguments
-    // serialize to JSON, the multipart form otherwise.
-    const keyPartsJson = cacheKey.startsWith('[') ? cacheKey : readKeyPartsFromMultipartKey(cacheKey);
+    // serialize to JSON, the multipart form otherwise. Since Next.js 16.5 (durable entries on by
+    // default), a sha256 hex hash of the runtime env vars follows it.
+    const keyPartsJson = cacheKey.startsWith('[')
+      ? cacheKey.replace(/[0-9a-f]{64}$/, '')
+      : readKeyPartsFromMultipartKey(cacheKey);
     if (!keyPartsJson) {
       return undefined;
     }

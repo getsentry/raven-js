@@ -89,3 +89,7 @@ source = "path:.agents/skills/write-tests"
 [[skills]]
 name = "port-span-names"
 source = "path:.agents/skills/port-span-names"
+
+[[skills]]
+name = "sdk-pr-review"
+source = "path:.agents/skills/sdk-pr-review"
