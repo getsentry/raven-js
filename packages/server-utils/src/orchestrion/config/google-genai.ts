@@ -40,8 +40,8 @@ export const googleGenAiConfig = [
     module: { name: '@google/genai', versionRange: '>=3.2.0 <4', filePath },
     functionQuery: { className: 'GeminiNextGenDecisions', methodName: 'create', kind: 'Async' as const },
   })),
-  // `client.interactions.create` (`@google/genai` >= 1.33.0). Before 2.10 it is a generated `BaseInteractions`
-  // resource that returns an `APIPromise`, so `Sync` keeps its lazy body parsing. From 2.10 it is an async
+  // `client.interactions.create` (`@google/genai` >= 1.33.0). Before 2.9 it is a generated `BaseInteractions`
+  // resource that returns an `APIPromise`, so `Sync` keeps its lazy body parsing. From 2.9 it is an async
   // `GeminiNextGenInteractions` wrapper that also folds continuation requests into one call. No version has both.
   ...NODE_DIST_FILES.flatMap(filePath => [
     {

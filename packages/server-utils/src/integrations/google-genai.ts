@@ -103,7 +103,7 @@ function instrumentGoogleGenai(options: GoogleGenAIOptions): void {
         addInteractionResponseAttributes(span, data.result, !!data._sentryRecordOutputs);
         data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
       },
-      // Before 2.10 `create` returns an `APIPromise`, which resolves to the response or the stream.
+      // Before 2.9 `create` returns an `APIPromise`, which resolves to the response or the stream.
       deferSpanEnd: ({ span, data, end }) =>
         wrapApiPromiseResponse(
           data.result,
@@ -240,7 +240,7 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
 }
 
 /**
- * From 2.10 a stream can be a Proxy whose iterator reads this property again from its target, which would
+ * From 2.9 a stream can be a Proxy whose iterator reads this property again from its target, which would
  * call the patched iterator from inside itself. So the source iterator comes from the prototype, called on
  * the receiver the iterator was invoked on (the target, for such a Proxy).
  */

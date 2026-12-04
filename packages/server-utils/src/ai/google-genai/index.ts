@@ -455,7 +455,7 @@ function instrumentInteractionsCreate(
             addInteractionInputAttributes(span, params);
           }
           runGenAiSpanStart(options, span, call);
-          // Called synchronously so that the `APIPromise` of `@google/genai` < 2.10 keeps its methods.
+          // Called synchronously so that the `APIPromise` of `@google/genai` < 2.9 keeps its methods.
           originalResult = target.apply(context, args) as Promise<unknown>;
 
           return (async () => {

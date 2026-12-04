@@ -1,6 +1,6 @@
 // The Interactions API has its own snake_case request and response shapes, unlike `generateContent`.
-// `@google/genai` < 2.10 returns `outputs` and streams `content.delta` / `interaction.complete` events.
-// Later versions return `steps` and stream `step.delta` / `interaction.completed` events.
+// `@google/genai` 1.x returns `outputs` and streams `content.delta` / `interaction.complete` events.
+// 2.0 and later return `steps` and stream `step.delta` / `interaction.completed` events.
 import {
   GEN_AI_AGENT_NAME,
   GEN_AI_INPUT_MESSAGES,
@@ -228,12 +228,27 @@ export async function* instrumentInteractionStream(
 ): AsyncGenerator<unknown, void, unknown> {
   const state: StreamResponseState = { responseTexts: [], finishReasons: [], toolCalls: [] };
   const outputParts: GenAiMessagePart[] = [];
+  // From 2.0 a tool call starts with a `step.start` event, and its arguments can follow as `arguments_delta` parts.
+  const toolCalls = new Map<unknown, GenAiMessagePart>();
   const result: GenAiSpanResult<never> = {};
 
   try {
     for await (const event of stream) {
       if (isObjectLike(event)) {
-        if ((event.event_type === 'content.delta' || event.event_type === 'step.delta') && isObjectLike(event.delta)) {
+        if (event.event_type === 'step.start' && isObjectLike(event.step) && event.step.type === 'function_call') {
+          recordTimeToFirstChunk(span);
+          const { id, name, arguments: args } = event.step;
+          const hasArgs = isObjectLike(args) && Object.keys(args).length > 0;
+          const part: GenAiMessagePart = { type: 'tool_call', id, name, arguments: hasArgs ? stringify(args) : '' };
+          toolCalls.set(event.index, part);
+          if (recordOutputs) outputParts.push(part);
+        } else if (isObjectLike(event.delta) && event.delta.type === 'arguments_delta') {
+          const part = toolCalls.get(event.index);
+          if (part && typeof event.delta.arguments === 'string') part.arguments += event.delta.arguments;
+        } else if (
+          (event.event_type === 'content.delta' || event.event_type === 'step.delta') &&
+          isObjectLike(event.delta)
+        ) {
           const part = interactionContentToPart(event.delta);
           if (part) {
             recordTimeToFirstChunk(span);

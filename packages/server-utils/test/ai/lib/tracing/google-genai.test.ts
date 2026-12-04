@@ -453,7 +453,7 @@ describe('instrumentGoogleGenAIClient interactions.create', () => {
     );
   });
 
-  it('keeps the methods of the APIPromise that `@google/genai` < 2.10 returns', async () => {
+  it('keeps the methods of the APIPromise that `@google/genai` < 2.9 returns', async () => {
     setupClient('stream');
     const apiPromise = Object.assign(Promise.resolve({ id: 'interaction-1' }), {
       asResponse: () => Promise.resolve('raw response'),
@@ -492,6 +492,41 @@ describe('instrumentGoogleGenAIClient interactions.create', () => {
     expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(6);
     expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe(
       JSON.stringify([{ role: 'assistant', parts: [{ type: 'text', content: 'Hi' }] }]),
+    );
+  });
+
+  it('records a streamed tool call whose arguments arrive in parts', async () => {
+    const endedSpans = setupClient('stream');
+    async function* events(): AsyncGenerator<unknown> {
+      yield {
+        event_type: 'step.start',
+        index: 0,
+        step: { type: 'function_call', id: 'call-1', name: 'getWeather', arguments: {} },
+      };
+      yield { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '{"city":' } };
+      yield { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '"Vienna"}' } };
+    }
+    const instrumented = instrumentGoogleGenAIClient(
+      { interactions: { create: vi.fn().mockResolvedValue(events()) } },
+      { recordOutputs: true },
+    );
+
+    const stream = (await instrumented.interactions.create({
+      model: 'gemini-2.5-flash',
+      input: 'Weather?',
+      stream: true,
+    })) as AsyncIterable<unknown>;
+    for await (const _ of stream) {
+      // consume
+    }
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_OUTPUT_MESSAGES]).toBe(
+      JSON.stringify([
+        {
+          role: 'assistant',
+          parts: [{ type: 'tool_call', id: 'call-1', name: 'getWeather', arguments: '{"city":"Vienna"}' }],
+        },
+      ]),
     );
   });
 });

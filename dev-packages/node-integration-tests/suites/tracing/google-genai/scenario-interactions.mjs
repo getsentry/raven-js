@@ -5,8 +5,8 @@ import { startMockServer, streamSseEvents } from '@sentry-internal/node-integrat
 
 const USAGE = { total_input_tokens: 10, total_output_tokens: 6, total_thought_tokens: 2, total_tokens: 18 };
 
-// `@google/genai` < 2.10 (a Stainless client) returns `outputs` and streams `content.delta` / `interaction.complete`.
-// Later versions return `steps` and stream `step.delta` / `interaction.completed`.
+// `@google/genai` 1.x (a Stainless client) returns `outputs` and streams `content.delta` / `interaction.complete`.
+// 2.0 and later return `steps` and stream `step.delta` / `interaction.completed`.
 function isLegacyClient(req) {
   return req.headers['x-stainless-lang'] !== undefined;
 }
