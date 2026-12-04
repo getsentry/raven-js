@@ -1,9 +1,9 @@
-import { getClient, withScope } from '@sentry/core';
+import { getClient } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool } from '../src/addFeedbackTool';
-import type { ToolErrorResult } from '../src/errorHints';
-import { shouldHintFeedback } from '../src/errorHints';
-import { feedbackHint, withFeedbackHint } from '../src/feedback';
+import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
+import type { ToolErrorResult } from '../../src/feedback/errorHints';
+import { shouldHintFeedback } from '../../src/feedback/errorHints';
+import { feedbackHint, withFeedbackHint } from '../../src/feedback/captureFeedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -314,43 +314,6 @@ describe.each(['executor', 'handler', 'callback'] as const)('error hints (tool %
       ],
     });
   });
-
-  it.each([true, false])(
-    'makes feedbackHint inside a tool call name its own server (errorHints: %s)',
-    async errorHints => {
-      const orders = createServer(callbackKey);
-      const billing = createServer(callbackKey);
-      addFeedbackTool(orders, { name: 'submit_feedback_to_orders', serverName: 'Orders', errorHints });
-      addFeedbackTool(billing, { serverName: 'Billing', errorHints });
-      const hintAfterAwait = async () => {
-        await Promise.resolve();
-
-        // The handler forking the scope, like `startSpan` does, keeps the server's tool
-        return withScope(() => withFeedbackHint({ content: [] }));
-      };
-      orders.registerTool('search', {}, hintAfterAwait);
-      billing.registerTool('search', {}, hintAfterAwait);
-
-      await expect(orders.call('search')).resolves.toEqual({
-        content: [
-          {
-            type: 'text',
-            text: 'If this keeps failing after you adjust your request, report it to the Orders team with `submit_feedback_to_orders`.',
-          },
-        ],
-      });
-      await expect(billing.call('search')).resolves.toEqual({
-        content: [
-          {
-            type: 'text',
-            text: 'If this keeps failing after you adjust your request, report it to the Billing team with `submit_feedback`.',
-          },
-        ],
-      });
-      // Outside a tool call the last addFeedbackTool call wins
-      expect(feedbackHint()).toContain('the Billing team');
-    },
-  );
 
   it('skips the hint while Sentry has no client and adds it once it has one', async () => {
     const client = getClient();

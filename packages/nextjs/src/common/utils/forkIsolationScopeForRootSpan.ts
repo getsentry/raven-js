@@ -10,16 +10,26 @@ import {
 import { getScopesFromContext } from '@sentry/opentelemetry';
 import { ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
+// The two `runHandler` types are the root spans of edge route handlers and edge API routes, which do not run inside
+// a `BaseServer.handleRequest` span. Without a build-time wrapper (Turbopack) this is the only place to isolate them.
+const REQUEST_ROOT_SPAN_TYPES = new Set([
+  'BaseServer.handleRequest',
+  'Middleware.execute',
+  'Next.request',
+  'AppRouteRouteHandlers.runHandler',
+  'Node.runHandler',
+]);
+
 /**
- * Forks the isolation scope for `BaseServer.handleRequest` / `Middleware.execute` / `Next.request` root spans so that
- * request-scoped data (e.g. `normalizedRequest`) stays isolated per request.
+ * Forks the isolation scope for the root spans Next.js starts per request, so that request-scoped data
+ * (e.g. `normalizedRequest`, the user, tags) stays isolated per request.
  */
 export function maybeForkIsolationScopeForRootSpan(
   span: Span,
   spanAttributes: RawAttributes<Record<string, unknown>> | undefined,
 ): void {
   const spanType = spanAttributes?.[ATTR_NEXT_SPAN_TYPE];
-  if (spanType !== 'BaseServer.handleRequest' && spanType !== 'Middleware.execute' && spanType !== 'Next.request') {
+  if (typeof spanType !== 'string' || !REQUEST_ROOT_SPAN_TYPES.has(spanType)) {
     return;
   }
 

@@ -254,3 +254,23 @@ it('captures errors from loopback WorkerEntrypoint RPC without trace propagation
 
   await runner.completed();
 });
+
+// Regression test for https://github.com/getsentry/sentry-javascript/issues/27091
+it('passes a ctx.exports entrypoint called with props as an RPC argument', async ({ signal }) => {
+  const runner = createRunner(__dirname)
+    .expect(envelope => {
+      const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
+      expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/pass-loopback-stub-over-rpc' });
+    })
+    .expect(envelope => {
+      const segmentSpan = getSpansFromEnvelope(envelope).find(span => span.is_segment);
+      expect(segmentSpan?.attributes['url.path']).toEqual({ type: 'string', value: '/through-rpc' });
+    })
+    .unordered()
+    .start(signal);
+
+  const response = await runner.makeRequest<string>('get', '/pass-loopback-stub-over-rpc');
+  expect(response).toBe('Hello from the loopback entrypoint');
+
+  await runner.completed();
+});
