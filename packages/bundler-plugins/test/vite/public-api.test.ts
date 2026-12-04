@@ -24,7 +24,35 @@ describe('sentryVitePlugin', () => {
 
     const pluginNames = plugins.map(plugin => plugin.name);
 
-    expect(pluginNames).toEqual(['sentry-vite-plugin', 'sentry-vite-upload-staging']);
+    expect(pluginNames).toEqual(['sentry-vite-plugin', 'sentry-vite-module-versions', 'sentry-vite-upload-staging']);
+  });
+
+  it('replaces the module versions placeholder only in its own plugin, for server environments', () => {
+    const plugins = sentryVitePlugin({ telemetry: false });
+    const main = plugins.find(plugin => plugin.name === 'sentry-vite-plugin');
+    const moduleVersions = plugins.find(plugin => plugin.name === 'sentry-vite-module-versions') as unknown as {
+      applyToEnvironment: (environment: { config: { consumer: string } }) => boolean;
+      transform: { filter: { code: string } };
+    };
+
+    expect(main).not.toHaveProperty('transform');
+    expect(moduleVersions.transform.filter.code).toBe('__SENTRY_SERVER_MODULES__');
+    expect(moduleVersions.applyToEnvironment({ config: { consumer: 'server' } })).toBe(true);
+    expect(moduleVersions.applyToEnvironment({ config: { consumer: 'client' } })).toBe(false);
+  });
+
+  it('applies the module versions plugin to every environment with `injectModuleVersions: true`', () => {
+    const plugins = sentryVitePlugin({ telemetry: false, injectModuleVersions: true });
+
+    expect(plugins.find(plugin => plugin.name === 'sentry-vite-module-versions')).not.toHaveProperty(
+      'applyToEnvironment',
+    );
+  });
+
+  it('adds no module versions plugin with `injectModuleVersions: false`', () => {
+    const plugins = sentryVitePlugin({ telemetry: false, injectModuleVersions: false });
+
+    expect(plugins.map(plugin => plugin.name)).not.toContain('sentry-vite-module-versions');
   });
 
   it('returns an array of Vite pluginswhen unplugin returns a single plugin', () => {
@@ -38,6 +66,42 @@ describe('sentryVitePlugin', () => {
     expect(Array.isArray(plugins)).toBe(true);
     expect(plugins.length).toBeGreaterThanOrEqual(1);
     expect(plugins[0]).toHaveProperty('name');
+  });
+
+  it('hands the bundle size flags to Vite as `define`', () => {
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      bundleSizeOptimizations: { excludeDebugStatements: true, excludeReplayIframe: true },
+    }) as Array<Plugin & { config?: () => unknown }>;
+
+    expect(plugin?.config?.()).toEqual({ define: { __SENTRY_DEBUG__: false, __RRWEB_EXCLUDE_IFRAME__: true } });
+    expect(plugin?.transform).toBeUndefined();
+  });
+
+  it('adds no `define` without bundle size flags', () => {
+    const [plugin] = sentryVitePlugin({ telemetry: false }) as Array<Plugin & { config?: () => unknown }>;
+
+    expect(plugin?.config).toBeUndefined();
+  });
+
+  it('only transforms JSX modules for component annotation', () => {
+    const [plugin] = sentryVitePlugin({
+      telemetry: false,
+      reactComponentAnnotation: { enabled: true },
+      bundleSizeOptimizations: { excludeDebugStatements: true },
+    }) as Array<Plugin>;
+    const { filter } = plugin?.transform as { filter: { id: RegExp } };
+
+    const ids = [
+      '/src/app.jsx',
+      '/src/app.tsx',
+      '/src/app.tsx?v=1',
+      '/src/app.js',
+      '/src/app.ts',
+      '/node_modules/@sentry/core/build/esm/debug-build.js',
+    ];
+
+    expect(ids.filter(id => filter.id.test(id))).toEqual(['/src/app.jsx', '/src/app.tsx', '/src/app.tsx?v=1']);
   });
 
   it.each([

@@ -1,5 +1,4 @@
 name: 'CI: Build & Test'
-# Full-CI baseline for the Nuxt production/development split benchmark.
 on:
   push:
     branches:
@@ -52,19 +51,17 @@ env:
   BUNDLE_ARTIFACT_GLOB: packages/*/build/bundles
   BUNDLE_ARTIFACT_DOWNLOAD_PATH: ${{ github.workspace }}/packages
 
-  NX_CACHE_KEY: nx-Linux-${{ github.head_ref || github.ref }}-${{ github.run_id }}
-
   # https://bsky.app/profile/joyeecheung.bsky.social/post/3lhy6o54fo22h
   # Apparently some of our CI failures are attributable to a corrupt v8 cache, causing v8 failures with: "Check failed: current == end_slot_index.".
   # This option both controls the `v8-compile-cache-lib` and `v8-compile-cache` packages.
   DISABLE_V8_COMPILE_CACHE: '1'
 
-# Jobs that need the monorepo dependencies restore them from the GitHub Actions cache (see `restore-cache`),
-# keyed by the lockfile hash. E2E jobs install their test application separately and do not use that cache.
+# Test jobs restore workspace dependencies and build their SDK outputs locally.
+# The central build still produces the shared release artifacts.
 jobs:
-  job_get_metadata:
-    uses: ./.github/workflows/ci-metadata.yml
-    name: Get CI Metadata
+  job_plan_ci:
+    uses: ./.github/workflows/ci-planning.yml
+    name: Plan CI jobs
     with:
       head_commit: ${{ github.event.inputs.commit || github.sha }}
     permissions:
@@ -72,14 +69,14 @@ jobs:
 
   job_build:
     name: Build
-    needs: job_get_metadata
+    needs: job_plan_ci
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     if: |
-      needs.job_get_metadata.outputs.changed_any_code == 'true' ||
-      needs.job_get_metadata.outputs.is_base_branch == 'true' ||
-      needs.job_get_metadata.outputs.is_release == 'true' ||
-      (needs.job_get_metadata.outputs.is_gitflow_sync == 'false' && needs.job_get_metadata.outputs.has_gitflow_label == 'false' && needs.job_get_metadata.outputs.changed_any_code == 'true')
+      needs.job_plan_ci.outputs.changed_any_code == 'true' ||
+      needs.job_plan_ci.outputs.is_base_branch == 'true' ||
+      needs.job_plan_ci.outputs.is_release == 'true' ||
+      (needs.job_plan_ci.outputs.is_gitflow_sync == 'false' && needs.job_plan_ci.outputs.has_gitflow_label == 'false' && needs.job_plan_ci.outputs.changed_any_code == 'true')
     steps:
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
@@ -87,7 +84,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
 
-      - name: 'Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})'
+      - name: 'Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})'
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -99,16 +96,15 @@ jobs:
         uses: ./.github/actions/install-dependencies
         id: install_dependencies
 
-      - name: Check for Affected Nx Projects
-        uses: ./.github/actions/nx-affected-list
-        id: checkForAffected
-        if: github.event_name == 'pull_request'
-        with:
-          base: ${{ github.event.pull_request.base.sha }}
-          head: ${{ env.HEAD_COMMIT }}
+      - name: Seed planner cache
+        if: github.ref == 'refs/heads/develop'
+        uses: ./.github/actions/setup-nx-planner
 
       - name: Build packages
-        run: pnpm run build:ci
+        uses: ./.github/actions/build-local-sdk
+        with:
+          setup: 'false'
+          package-path: .
 
       - name: Compute build artifact paths from Nx
         id: nx_build_paths
@@ -119,16 +115,6 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 
-      - name: Store NX cache
-        uses: actions/cache/save@v6.1.0
-        # Only cache this per-PR to speed up CI.
-        if: github.event_name == 'pull_request'
-        with:
-          path: |
-            .nx/cache
-            .nx/workspace-data
-          key: ${{ env.NX_CACHE_KEY }}-${{ runner.arch }}
-
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -138,26 +124,15 @@ jobs:
           compression-level: 6
           overwrite: true
 
-      - name: Determine which test applications should be run
-        id: matrix
-        run:
-          pnpm --silent run ci:build-matrix --shards=2 --separate-aws-layer --base=${{ (github.event_name ==
-          'pull_request' && needs.job_get_metadata.outputs.changed_ci != 'true' && github.event.pull_request.base.sha)
-          || '' }} >> $GITHUB_OUTPUT
-        working-directory: dev-packages/e2e-tests
-
-      - name: Determine which optional E2E test applications should be run
-        id: matrix-optional
-        run:
-          pnpm --silent run ci:build-matrix-optional --base=${{ (github.event_name == 'pull_request' &&
-          needs.job_get_metadata.outputs.changed_ci != 'true' && github.event.pull_request.base.sha) || '' }} >>
-          $GITHUB_OUTPUT
-        working-directory: dev-packages/e2e-tests
+      - name: Clean tarballs
+        run: pnpm run clean:tarballs
 
       - name: Build tarballs and bundles
-        run: |
-          pnpm run clean:tarballs
-          pnpm exec nx run-many -t build:tarball build:bundle --parallel=4
+        uses: ./.github/actions/build-local-sdk
+        with:
+          setup: 'false'
+          package-path: .
+          targets: build:tarball build:bundle
 
       - name: Upload tarball artifacts
         uses: actions/upload-artifact@v7
@@ -190,51 +165,15 @@ jobs:
 
     outputs:
       dependency_cache_key: ${{ steps.install_dependencies.outputs.cache_key }}
-      changed_node_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/node-integration-tests') }}
-      changed_node:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry/node') }}
-      changed_deno:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry/deno') }}
-      changed_bun:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry/bun') }}
-      changed_bun_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/bun-integration-tests') }}
-      changed_deno_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/deno-integration-tests') }}
-      changed_browser_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/browser-integration-tests') }}
-      changed_cloudflare_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/cloudflare-integration-tests') }}
-      changed_bundler_plugin_integration:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry-internal/bundler-plugin-integration-tests') }}
-      changed_aws_serverless:
-        ${{ needs.job_get_metadata.outputs.changed_ci == 'true' || contains(steps.checkForAffected.outputs.affected,
-        '@sentry/aws-serverless') }}
-      e2e-matrix-1: ${{ steps.matrix.outputs.matrix-1 }}
-      e2e-matrix-2: ${{ steps.matrix.outputs.matrix-2 }}
-      e2e-matrix-aws-layer: ${{ steps.matrix.outputs.matrix-aws-layer }}
-      e2e-matrix-optional: ${{ steps.matrix-optional.outputs.matrix }}
 
   job_build_layer:
     name: Build Lambda layer
-    needs: [job_get_metadata, job_build]
-    if:
-      needs.job_build.outputs.changed_aws_serverless == 'true' || contains(needs.job_build.outputs.e2e-matrix-aws-layer,
-      'aws-serverless-layer') || github.event_name != 'pull_request'
+    needs: [job_plan_ci, job_build]
+    if: needs.job_plan_ci.outputs.is_release == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -267,7 +206,7 @@ jobs:
 
   job_check_branches:
     name: Check PR branches
-    needs: job_get_metadata
+    needs: job_plan_ci
     runs-on: ubuntu-24.04
     if: github.event_name == 'pull_request'
     permissions:
@@ -282,53 +221,46 @@ jobs:
 
   job_size_check:
     name: Size Check
-    needs: [job_get_metadata, job_build]
-    timeout-minutes: 15
+    needs: job_plan_ci
+    timeout-minutes: 25
     runs-on: ubuntu-24.04-arm
-    if:
-      github.event_name == 'pull_request' || needs.job_get_metadata.outputs.is_base_branch == 'true' ||
-      needs.job_get_metadata.outputs.is_release == 'true'
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (github.event_name == 'pull_request' ||
+      needs.job_plan_ci.outputs.is_base_branch == 'true' || needs.job_plan_ci.outputs.is_release == 'true')
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-      - name: Restore build bundle artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: build-bundle-output
-          path: ${{ env.BUNDLE_ARTIFACT_DOWNLOAD_PATH }}
+          package-path: .
+          targets: build:transpile build:types build:bundle
       - name: Check bundle sizes
         uses: ./dev-packages/size-limit-gh-action
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          # Only run comparison against develop if this is a PR
+          # Only compare on PRs. Other runs only store their results as a baseline.
           comparison_branch: ${{ (github.event_name == 'pull_request' && github.base_ref) ||  ''}}
 
   job_lint:
     name: Lint
     # Even though the linter only checks source code, not built code, it needs the built code in order check that all
     # inter-package dependencies resolve cleanly.
-    needs: [job_get_metadata, job_build]
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
+          package-path: .
       - parallel:
           - name: Lint source files
             run: pnpm run lint
@@ -349,19 +281,21 @@ jobs:
                 echo "::error::All @playwright/test dependencies must be pinned to $version (from @sentry-internal/test-utils)."
                 exit 1
               fi
+          - name: Test repo scripts
+            run: pnpm run test:scripts
 
   job_check_lockfile:
     name: Check lockfile
-    needs: [job_get_metadata]
+    needs: job_plan_ci
     # `pnpm dedupe` fetches metadata for every package from npm, so this job can take 8+ min on PRs.
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     if: |
-      needs.job_get_metadata.outputs.changed_deps == 'true' ||
-      needs.job_get_metadata.outputs.is_base_branch == 'true' ||
-      needs.job_get_metadata.outputs.is_release == 'true'
+      needs.job_plan_ci.outputs.changed_deps == 'true' ||
+      needs.job_plan_ci.outputs.is_base_branch == 'true' ||
+      needs.job_plan_ci.outputs.is_release == 'true'
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -389,11 +323,11 @@ jobs:
 
   job_check_format:
     name: Check file formatting
-    needs: [job_get_metadata]
+    needs: job_plan_ci
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -409,12 +343,12 @@ jobs:
 
   job_artifacts:
     name: Upload Artifacts
-    needs: [job_get_metadata, job_build, job_build_layer]
+    needs: [job_plan_ci, job_build, job_build_layer]
     runs-on: ubuntu-24.04
     # Build artifacts are only needed for releasing workflow.
-    if: needs.job_get_metadata.outputs.is_release == 'true'
+    if: needs.job_plan_ci.outputs.is_release == 'true'
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -460,7 +394,8 @@ jobs:
 
   job_browser_unit_tests:
     name: Browser Unit Tests
-    needs: [job_get_metadata, job_build]
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -470,17 +405,20 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
 
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
+      - name: Set up repository-pinned Node.js for building
         uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
-        with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Build selected unit-test dependencies
+        env:
+          UNIT_TEST_ENV: browser
+        run: >-
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
+          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Run affected tests
         run: pnpm run test:pr:browser --base=${{ github.event.pull_request.base.sha }}
         if: github.event_name == 'pull_request'
@@ -491,8 +429,10 @@ jobs:
 
   job_bun_unit_tests:
     name: Bun (${{ matrix.bun }}) Unit Tests
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_bun == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun == 'true' ||
+      github.event_name != 'pull_request')
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
     strategy:
@@ -501,81 +441,83 @@ jobs:
         # 1.3.14 is the oldest supported Bun version
         bun: ['1.3.14', '1.4']
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ matrix.bun }}
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
+          package-path: packages/bun
       - name: Run tests
         run: |
           pnpm run test:ci:bun
 
   job_deno_unit_tests:
     name: Deno Unit Tests
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_deno == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_deno == 'true' ||
+      github.event_name != 'pull_request')
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
       - name: Set up Deno
         uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: 'v2.8.3'
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
+          package-path: packages/deno
       - name: Run tests
-        run: |
-          cd packages/deno
-          pnpm run build
-          pnpm run test
+        working-directory: packages/deno
+        run: pnpm run test
 
   job_node_unit_tests:
     name: Node (${{ matrix.node }}) Unit Tests (${{ matrix.shard }}/2)
-    needs: [job_get_metadata, job_build]
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-24.04-arm
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
+        node: [20.19, 22, 24, 26]
         shard: [1, 2]
-    steps:
+    steps: &node_unit_tests_steps
       - name: Check out base commit (${{ github.event.pull_request.base.sha }})
         uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Set up repository-pinned Node.js for building
+        uses: ./.github/actions/setup-node
+      - name: Restore workspace dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: Build selected unit-test dependencies
+        env:
+          UNIT_TEST_ENV: node
+          UNIT_TEST_SHARD: ${{ matrix.shard }}
+        run: >-
+          pnpm exec tsx scripts/ci-unit-tests.ts --build-only ${{ github.event_name == 'pull_request' &&
+          format('--affected --base={0}', github.event.pull_request.base.sha) || '' }}
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
-        with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
       # The native modules have no prebuilt binaries for the Node 27 alpha, so compile them like an install on a
       # user's machine does.
       - name: Compile native modules
@@ -596,13 +538,30 @@ jobs:
           NODE_VERSION: ${{ matrix.node }}
           UNIT_TEST_SHARD: ${{ matrix.shard }}
 
+  job_optional_node_unit_tests:
+    name: Node (${{ matrix.node }}) Unit Tests (${{ matrix.shard }}/2) (optional)
+    needs: job_plan_ci
+    if: needs.job_plan_ci.outputs.should_run_tests == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04-arm
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2]
+    steps: *node_unit_tests_steps
+
   job_browser_playwright_tests:
     name:
       Playwright ${{ matrix.bundle }}${{ matrix.project && matrix.project != 'chromium' && format(' {0}',
       matrix.project) || ''}}${{ matrix.shard && format(' ({0}/{1})', matrix.shard, matrix.shards) || ''}} Tests
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_browser_integration == 'true' || github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04-large-js
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
+      'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -622,15 +581,62 @@ jobs:
           - bundle_tracing_replay_feedback_logs_metrics_min
         project:
           - chromium
+        exclude:
+          - bundle: bundle_tracing_replay
+            project: chromium
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
         include:
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay
+            project: chromium
+            shard: 3
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics
+            project: chromium
+            shard: 3
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 1
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 2
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: chromium
+            shard: 3
+            shards: 3
           - bundle: bundle_tracing_replay_feedback_logs_metrics_min
             project: 'webkit'
             shard: 1
-            shards: 2
+            shards: 3
           - bundle: bundle_tracing_replay_feedback_logs_metrics_min
             project: 'webkit'
             shard: 2
-            shards: 2
+            shards: 3
+          - bundle: bundle_tracing_replay_feedback_logs_metrics_min
+            project: 'webkit'
+            shard: 3
+            shards: 3
           - bundle: bundle_tracing_replay_feedback_logs_metrics_min
             project: 'firefox'
           - bundle: esm
@@ -683,22 +689,15 @@ jobs:
             shards: 3
 
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-
-      - name: Restore build bundle artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: build-bundle-output
-          path: ${{ env.BUNDLE_ARTIFACT_DOWNLOAD_PATH }}
+          package-path: dev-packages/browser-integration-tests
+          targets: build:transpile build:types build:bundle
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
@@ -727,8 +726,10 @@ jobs:
 
   job_browser_loader_tests:
     name: PW ${{ matrix.bundle }} Tests
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_browser_integration == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
+      'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -744,22 +745,15 @@ jobs:
           - loader_tracing_replay
 
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-
-      - name: Restore build bundle artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: build-bundle-output
-          path: ${{ env.BUNDLE_ARTIFACT_DOWNLOAD_PATH }}
+          package-path: packages/browser
+          targets: build:transpile build:types build:bundle
 
       - name: Install Playwright
         uses: ./.github/actions/install-playwright
@@ -786,27 +780,22 @@ jobs:
   # Runs the CDN bundles in the oldest Chromium we support. Chromium snapshots only exist for x64.
   job_browser_min_version_tests:
     name: Minimum Chromium Version Tests
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_browser_integration == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_browser_integration ==
+      'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-
-      - name: Restore build bundle artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: build-bundle-output
-          path: ${{ env.BUNDLE_ARTIFACT_DOWNLOAD_PATH }}
+          package-path: dev-packages/browser-min-version-tests,packages/browser
+          targets: build:transpile build:types build:bundle
 
       # Chromium itself isn't cached: `run.mjs` downloads the 127 MB zip on each run, which is about as quick as a
       # cache restore.
@@ -818,20 +807,20 @@ jobs:
 
   job_node_integration_tests:
     name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }})
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_node_integration == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
+      'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
-        shard: [1, 2, 3, 4, 5, 6]
-        shards: [6]
-    steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+        node: [20.19, 22, 24, 26]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
+    steps: &node_integration_tests_steps
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -848,14 +837,14 @@ jobs:
           else
             echo "Sufficient disk space — skipping cleanup"
           fi
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: dev-packages/node-integration-tests
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
-        with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
       # The native modules have no prebuilt binaries for the Node 27 alpha, so compile them like an install on a
       # user's machine does.
       - name: Compile native modules
@@ -867,27 +856,46 @@ jobs:
         # Tedious runs in the dedicated SQL Server job because its database container requires x86.
         run: pnpm run test --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude '**/tracing/tedious/**'
 
+  job_optional_node_integration_tests:
+    name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
+      'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
+    steps: *node_integration_tests_steps
+
   job_sql_server_integration_tests:
     name: SQL Server Integration Tests (Node 24)
-    needs: [job_get_metadata, job_build]
+    needs: job_plan_ci
     if: >-
-      needs.job_build.outputs.changed_node_integration == 'true' || needs.job_build.outputs.changed_bun_integration ==
-      'true' || needs.job_build.outputs.changed_deno_integration == 'true' || github.event_name != 'pull_request'
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_node_integration ==
+      'true' || needs.job_plan_ci.outputs.changed_bun_integration == 'true' ||
+      needs.job_plan_ci.outputs.changed_deno_integration == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: dev-packages/node-integration-tests
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
-        with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
       - name: Run SQL Server integration tests
         working-directory: dev-packages/node-integration-tests
         run: pnpm run test suites/tracing/tedious/test.ts
@@ -895,8 +903,10 @@ jobs:
   # Runs on the wrangler pinned in the package, so the required run stays on a fixed, older runtime.
   job_cloudflare_integration_tests:
     name: Cloudflare Integration Tests (${{ matrix.shard }}/${{ matrix.shards }})
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_cloudflare_integration == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_cloudflare_integration
+      == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
@@ -905,16 +915,14 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
         shards: [6]
     steps: &cloudflare_integration_tests_steps
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
+          package-path: dev-packages/cloudflare-integration-tests
 
       # The Vite plugin depends on wrangler and writes config for it, so both move together. In the hoisted layout,
       # pnpm keeps the nested `node_modules` folders of the old versions (for example an old workerd under
@@ -934,10 +942,10 @@ jobs:
   # block a PR, and like the optional E2E tests it does not run on release branches.
   job_optional_cloudflare_integration_tests:
     name: Cloudflare Integration Tests (${{ matrix.shard }}/2, latest wrangler) (optional)
-    needs: [job_get_metadata, job_build]
-    if:
-      needs.job_get_metadata.outputs.is_release != 'true' && (needs.job_build.outputs.changed_cloudflare_integration ==
-      'true' || github.event_name != 'pull_request')
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.is_release != 'true' &&
+      (needs.job_plan_ci.outputs.changed_cloudflare_integration == 'true' || github.event_name != 'pull_request'))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
@@ -950,38 +958,56 @@ jobs:
 
   job_bundler_plugin_integration_tests:
     name: Bundler Plugin Integration Tests (Node ${{ matrix.node }})
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request'
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' &&
+      (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
-    continue-on-error: ${{ matrix.node == '^27.0.0-0' }}
     strategy:
       fail-fast: false
       matrix:
-        node: [20.19, 22, 24, 26, '^27.0.0-0']
-    steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+        node: [20.19, 22, 24, 26]
+    steps: &bundler_plugin_integration_tests_steps
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: dev-packages/bundler-plugin-integration-tests
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
-        with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
 
       - name: Run integration tests
         working-directory: dev-packages/bundler-plugin-integration-tests
         run: pnpm run test
 
+  job_optional_bundler_plugin_integration_tests:
+    name: Bundler Plugin Integration Tests (Node ${{ matrix.node }}) (optional)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' &&
+      (needs.job_plan_ci.outputs.changed_bundler_plugin_integration == 'true' || github.event_name != 'pull_request')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    # Node 27 is an alpha: its ABI and APIs can change, so its failures must not fail the required checks.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['^27.0.0-0']
+    steps: *bundler_plugin_integration_tests_steps
+
   job_bun_integration_tests:
-    name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/6)
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_bun_integration == 'true' || github.event_name != 'pull_request'
+    name: Bun (${{ matrix.bun }}) Integration Tests (${{ matrix.shard }}/8)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_bun_integration ==
+      'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
@@ -989,55 +1015,50 @@ jobs:
       matrix:
         # 1.3.14 is the oldest supported Bun version.
         bun: ['1.3.14', '1.4']
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ matrix.bun }}
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
+          package-path: dev-packages/bun-integration-tests
 
       - name: Run integration tests
         working-directory: dev-packages/bun-integration-tests
-        run: pnpm run test --shard=${{ matrix.shard }}/6
+        run: pnpm run test --shard=${{ matrix.shard }}/8
 
   job_deno_integration_tests:
-    name: Deno Integration Tests (${{ matrix.shard }}/4)
-    needs: [job_get_metadata, job_build]
-    if: needs.job_build.outputs.changed_deno_integration == 'true' || github.event_name != 'pull_request'
+    name: Deno Integration Tests (${{ matrix.shard }}/6)
+    needs: job_plan_ci
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (needs.job_plan_ci.outputs.changed_deno_integration ==
+      'true' || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
-      - name: Set up Node
-        uses: ./.github/actions/setup-node
       - name: Set up Deno
         uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: 'v2.8.3'
-      - name: Restore caches
-        uses: ./.github/actions/restore-cache
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
         with:
-          dependency_cache_key: ${{ needs.job_build.outputs.dependency_cache_key }}
-      - name: Build @sentry/deno
-        working-directory: packages/deno
-        run: pnpm run build
+          package-path: dev-packages/deno-integration-tests
       - name: Run native Deno integration tests
         if: matrix.shard == 1
         working-directory: dev-packages/deno-integration-tests
@@ -1048,14 +1069,16 @@ jobs:
       - name: Run shared Node integration tests
         working-directory: dev-packages/deno-integration-tests
         # Tedious runs in the dedicated SQL Server job because its database container requires x86.
-        run: pnpm run test:node-suites --shard=${{ matrix.shard }}/4 --exclude '**/tracing/tedious/**'
+        run: pnpm run test:node-suites --shard=${{ matrix.shard }}/6 --exclude '**/tracing/tedious/**'
 
   # GitHub Actions allows at most 256 jobs in one matrix, so the E2E tests are split into two jobs that share `env`
   # and `steps`.
   job_e2e_tests_1:
     name: E2E ${{ matrix.label || matrix.test-application }} Test
-    if: always() && needs.job_build.result == 'success' && needs.job_build.outputs.e2e-matrix-1 != '{"include":[]}'
-    needs: [job_get_metadata, job_build]
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
+      needs.job_plan_ci.outputs.e2e-matrix-1 != '{"include":[]}')
+    needs: job_plan_ci
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # We just use a dummy DSN here, only send to the tunnel anyhow
@@ -1074,19 +1097,26 @@ jobs:
       pnpm_config_verify_deps_before_run: 'false'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.job_build.outputs.e2e-matrix-1) }}
+      matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-1) }}
     steps: &e2e-steps
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
+      - name: Build SDK packages locally
+        uses: ./.github/actions/build-local-sdk
+        with:
+          package-path: dev-packages/e2e-tests/test-applications/${{ matrix.test-application }}
+          targets: build:tarball
       - name: Prepare E2E test application
         uses: ./.github/actions/prepare-e2e-test
         with:
           test-application: ${{ matrix.test-application }}
+          build-lambda-layer: ${{ matrix.test-application == 'aws-serverless-layer' }}
           runtime: ${{ matrix.runtime }}
           bun-version: ${{ matrix.bun-version }}
           deno-version: ${{ matrix.deno-version }}
+          download-artifacts: 'false'
 
       - name: Start E2E databases
         background: true
@@ -1134,28 +1164,66 @@ jobs:
 
   job_e2e_tests_2:
     name: E2E ${{ matrix.label || matrix.test-application }} Test
-    if: always() && needs.job_build.result == 'success' && needs.job_build.outputs.e2e-matrix-2 != '{"include":[]}'
-    needs: [job_get_metadata, job_build]
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
+      needs.job_plan_ci.outputs.e2e-matrix-2 != '{"include":[]}')
+    needs: job_plan_ci
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env: *e2e-env
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.job_build.outputs.e2e-matrix-2) }}
+      matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-2) }}
     steps: *e2e-steps
 
   job_e2e_aws_layer_tests:
     name: E2E ${{ matrix.label || matrix.test-application }} Test
-    needs: [job_get_metadata, job_build, job_build_layer]
+    needs: job_plan_ci
     if: >-
-      always() && needs.job_build.result == 'success' && needs.job_build_layer.result == 'success' &&
-      needs.job_build.outputs.e2e-matrix-aws-layer != '{"include":[]}'
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.result == 'success' &&
+      needs.job_plan_ci.outputs.e2e-matrix-aws-layer != '{"include":[]}')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env: *e2e-env
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.job_build.outputs.e2e-matrix-aws-layer) }}
+      matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-aws-layer) }}
+    steps: *e2e-steps
+
+  # PRs from forks and Dependabot get no secrets, so they skip these jobs. Release branches skip them too, so that an
+  # outage of an external API cannot block a release.
+  job_e2e_tests_with_secrets:
+    name: E2E ${{ matrix.label || matrix.test-application }} Test
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.outputs.is_release !=
+      'true' && needs.job_plan_ci.result == 'success' && needs.job_plan_ci.outputs.e2e-matrix-with-secrets !=
+      '{"include":[]}' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name ==
+      github.repository) && github.actor != 'dependabot[bot]')
+    needs: job_plan_ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    # Keep the secrets the same as in optional-e2e.yml.
+    env:
+      E2E_TEST_AUTH_TOKEN: ${{ secrets.E2E_TEST_AUTH_TOKEN }}
+      E2E_TEST_DSN: ${{ secrets.E2E_TEST_DSN }}
+      NEXT_PUBLIC_E2E_TEST_DSN: ${{ secrets.E2E_TEST_DSN }}
+      PUBLIC_E2E_TEST_DSN: ${{ secrets.E2E_TEST_DSN }}
+      REACT_APP_E2E_TEST_DSN: ${{ secrets.E2E_TEST_DSN }}
+      E2E_TEST_SENTRY_ORG_SLUG: 'sentry-javascript-sdks'
+      E2E_TEST_SENTRY_PROJECT: 'sentry-javascript-e2e-tests'
+      E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
+      E2E_OPENAI_DECISIONS_API_KEY:
+        ${{ matrix.test-application == 'node-openai-decisions' && secrets.E2E_OPENAI_DECISIONS_API_KEY || '' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RUNTIME: ${{ matrix.runtime }}
+      SENTRY_E2E_TEST_SHARD: ${{ matrix.test-shard }}
+      pnpm_config_verify_deps_before_run: 'false'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-with-secrets) }}
     steps: *e2e-steps
 
   # - We skip optional tests on release branches
@@ -1163,12 +1231,13 @@ jobs:
   #   them. optional-e2e.yml reports the results in a PR comment.
   job_optional_e2e_tests:
     name: E2E Tests (optional)
-    # We only run E2E tests for non-fork PRs because the E2E tests require secrets to work and they can't be accessed from forks
-    if:
-      always() && needs.job_get_metadata.outputs.is_release != 'true' && needs.job_build.result == 'success' &&
-      needs.job_build.outputs.e2e-matrix-optional != '{"include":[]}' && (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]'
-    needs: [job_get_metadata, job_build]
+    # A PR from a fork cannot dispatch optional-e2e.yml, see job_optional_e2e_tests_without_secrets.
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.outputs.is_release !=
+      'true' && needs.job_plan_ci.result == 'success' && needs.job_plan_ci.outputs.e2e-matrix-optional !=
+      '{"include":[]}' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name ==
+      github.repository) && github.actor != 'dependabot[bot]')
+    needs: job_plan_ci
     # This job only waits for optional-e2e.yml, which can take most of an hour.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -1176,7 +1245,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - name: Check out current commit (${{ needs.job_get_metadata.outputs.commit_label }})
+      - name: Check out current commit (${{ needs.job_plan_ci.outputs.commit_label }})
         uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_COMMIT }}
@@ -1192,13 +1261,32 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           commit: ${{ env.HEAD_COMMIT }}
-          matrix: ${{ needs.job_build.outputs.e2e-matrix-optional }}
+          matrix: ${{ needs.job_plan_ci.outputs.e2e-matrix-optional }}
+
+  job_optional_e2e_tests_without_secrets:
+    name: E2E ${{ matrix.label || matrix.test-application }} Test (optional)
+    if: >-
+      needs.job_plan_ci.outputs.should_run_tests == 'true' && (always() && needs.job_plan_ci.outputs.is_release !=
+      'true' && needs.job_plan_ci.result == 'success' && needs.job_plan_ci.outputs.e2e-matrix-optional-without-secrets
+      != '{"include":[]}' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name !=
+      github.repository)
+    needs: job_plan_ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env: *e2e-env
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.job_plan_ci.outputs.e2e-matrix-optional-without-secrets) }}
+    steps: *e2e-steps
 
   job_required_jobs_passed:
     name: All required jobs passed or were skipped
     needs:
       [
         job_build,
+        job_plan_ci,
         job_build_layer,
         job_browser_unit_tests,
         job_bun_unit_tests,
@@ -1216,6 +1304,7 @@ jobs:
         job_e2e_tests_1,
         job_e2e_tests_2,
         job_e2e_aws_layer_tests,
+        job_e2e_tests_with_secrets,
         job_artifacts,
         job_lint,
         job_check_lockfile,

@@ -226,6 +226,12 @@ describe('getCacheFunctionSourceFile', () => {
         'c06943f936da1e0a20710aae915fb68dbaa3527c74',
         'app/api/use-cache/route.ts',
       ],
+      [
+        'a 16.5 route-handler key with the env var hash suffix',
+        '["c013ed82b18173c1e0f90ff6623bb20e4ab44685ca",["x28673"],["3ef9f70dd7627153bbaf97ec8be3eb25","16.5.0"]]7b98aba90fa057b6cec6816f07620e00d6364c3394fb50855230d359060bf2a2',
+        'c013ed82b18173c1e0f90ff6623bb20e4ab44685ca',
+        'app/api/use-cache/route.ts',
+      ],
     ])('resolves %s', (_label, cacheKey, functionId, appRelativePath) => {
       vi.spyOn(process, 'cwd').mockReturnValue(`/repo/${APP_PREFIX}`);
       setManifest(`${APP_PREFIX}/${appRelativePath}`, 'node', functionId);

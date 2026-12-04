@@ -6,20 +6,31 @@ import * as Cause from 'effect/Cause';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import * as LogLevel from 'effect/LogLevel';
+import * as Metric from 'effect/Metric';
+import * as MetricBoundaries from 'effect/MetricBoundaries';
 import * as Tracer from 'effect/Tracer';
 import { createServer } from 'http';
 
-const SentryLive = Layer.mergeAll(
-  Sentry.effectLayer({
+const SentryLayer = Layer.mergeAll(
+  Sentry.layer({
     dsn: process.env.E2E_TEST_DSN,
     environment: 'qa',
     debug: !!process.env.DEBUG,
     tunnel: 'http://localhost:3031/',
     tracesSampleRate: 1,
   }),
-  Layer.setTracer(Sentry.SentryEffectTracer),
-  Logger.replace(Logger.defaultLogger, Sentry.SentryEffectLogger),
+  Sentry.layerTracer,
+  Sentry.layerLogger,
+  Sentry.layerMetrics,
 );
+
+const ordersPlaced = Metric.counter('orders_placed').pipe(Metric.tagged('shop', 'e2e'));
+const queueDepth = Metric.gauge('queue_depth');
+const requestDuration = Metric.histogram(
+  'request_duration_ms',
+  MetricBoundaries.linear({ start: 0, width: 50, count: 10 }),
+);
+const cacheLookups = Metric.frequency('cache_lookups');
 
 const router = HttpRouter.empty.pipe(
   HttpRouter.get('/test-success', HttpServerResponse.json({ version: 'v1' })),
@@ -65,7 +76,7 @@ const router = HttpRouter.empty.pipe(
         }),
       );
       return yield* HttpServerResponse.json({ status: 'ok' });
-    }).pipe(Effect.provide(Sentry.SentryEffectExternalSpanLayer)),
+    }).pipe(Effect.provide(Sentry.layerExternalSpan)),
   ),
 
   HttpRouter.get(
@@ -110,6 +121,27 @@ const router = HttpRouter.empty.pipe(
     }),
   ),
 
+  HttpRouter.get(
+    '/test-metric-counter',
+    Effect.gen(function* () {
+      yield* Metric.update(ordersPlaced, 1);
+      return yield* HttpServerResponse.json({ status: 'ok' });
+    }),
+  ),
+
+  HttpRouter.get(
+    '/test-metrics',
+    Effect.gen(function* () {
+      yield* Metric.update(queueDepth, 7);
+      yield* Metric.update(requestDuration, 120);
+      yield* Metric.update(requestDuration, 80);
+      yield* Metric.update(cacheLookups, 'hit');
+      yield* Metric.update(cacheLookups, 'hit');
+      yield* Metric.update(cacheLookups, 'miss');
+      return yield* HttpServerResponse.json({ status: 'ok' });
+    }),
+  ),
+
   HttpRouter.catchAllCause(cause => {
     const error = Cause.squash(cause);
     Sentry.captureException(error);
@@ -120,14 +152,14 @@ const router = HttpRouter.empty.pipe(
   }),
 );
 
-const LogLevelLive = Logger.minimumLogLevel(LogLevel.Debug);
+const LogLevelLayer = Logger.minimumLogLevel(LogLevel.Debug);
 
-const ServerLive = router.pipe(
+const ServerLayer = router.pipe(
   HttpServer.serve(),
   HttpServer.withLogAddress,
   Layer.provide(NodeHttpServer.layer(createServer, { port: 3030 })),
-  Layer.provide(SentryLive),
-  Layer.provide(LogLevelLive),
+  Layer.provide(SentryLayer),
+  Layer.provide(LogLevelLayer),
 );
 
-ServerLive.pipe(Layer.launch, NodeRuntime.runMain);
+ServerLayer.pipe(Layer.launch, NodeRuntime.runMain);

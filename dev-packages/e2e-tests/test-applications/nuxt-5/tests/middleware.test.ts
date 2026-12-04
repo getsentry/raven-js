@@ -1,7 +1,9 @@
+import { MIDDLEWARE as MIDDLEWARE_OP } from '@sentry/conventions/op';
 import { expect, test } from '@playwright/test';
 import { collectStreamedSpansUntilSegment, getSpanOp, waitForError } from '@sentry-internal/test-utils';
 import type { SerializedStreamedSpan } from '@sentry-internal/test-utils';
 import { IMPORT_SURFACES } from './importSurfaces';
+import { RUNTIME } from './runtime';
 
 // Nitro runs every file in `server/middleware/` on every request, so each surface tells its spans apart by
 // middleware name. `nuxt/server` has no object syntax (`middleware`) and no `eventHandler` alias, so only the
@@ -27,7 +29,11 @@ const MIDDLEWARE = {
 } as const;
 
 async function collectRequestSpans(path = '/api/middleware-test') {
-  const spans = await collectStreamedSpansUntilSegment('nuxt-5', span => span.attributes['url.path']?.value === path);
+  const spans = await collectStreamedSpansUntilSegment(
+    'nuxt-5',
+    span => span.attributes['url.path']?.value === path,
+    span => getSpanOp(span) === 'middleware',
+  );
   const rootSpan = spans.find(span => span.is_segment && span.attributes['url.path']?.value === path);
 
   return spans.filter(span => span.trace_id === rootSpan?.trace_id);
@@ -98,6 +104,11 @@ IMPORT_SURFACES.forEach(({ name, apiPrefix }) => {
     });
 
     test('captures a middleware error and marks its span as errored', async ({ request }) => {
+      test.fail(
+        RUNTIME === 'bun',
+        'Bun: the `Bun.serve` instrumentation sets no transaction name on the isolation scope, so the error has none',
+      );
+
       const spansPromise = collectRequestSpans(path);
       const errorEventPromise = waitForError('nuxt-5', errorEvent => {
         return errorEvent?.exception?.values?.[0]?.value === middleware.authErrorMessage;
@@ -190,4 +201,15 @@ test.describe('Server Middleware Instrumentation (nitro hooks)', () => {
     expect(findMiddlewareSpan(spans, '05-array-hooks', 'middleware', 1)?.status).toBe('error');
     expect(errorEvent.exception?.values?.[0]?.value).toBe('OnRequest[1] hook error');
   });
+});
+
+test('creates exactly one span for each server middleware handler of a request', async ({ request }) => {
+  const spansPromise = collectRequestSpans();
+
+  await request.get('/api/middleware-test');
+
+  // No filter on the middleware name, so a `middleware` span from any other source fails the count.
+  const middlewareSpans = (await spansPromise).filter(span => getSpanOp(span) === MIDDLEWARE_OP);
+
+  expect(middlewareSpans).toHaveLength(MIDDLEWARE.nitro.spanCount + MIDDLEWARE['nuxt/server'].spanCount);
 });

@@ -20,6 +20,7 @@ packages:
   - 'packages/google-cloud-serverless'
   - 'packages/hono'
   - 'packages/integration-shims'
+  - 'packages/mcp'
   - 'packages/nestjs'
   - 'packages/nextjs'
   - 'packages/nitro'
@@ -121,6 +122,8 @@ allowBuilds:
   vue-demi: true
   workerd: true
 minimumReleaseAgeExclude:
+  # Globs for the packages this repo publishes, so a new release installs at once. A pinned version stops
+  # matching at the next bump.
   - '@sentry/*'
   - sentry
   - '@apm-js-collab/code-transformer-bundler-plugins@0.7.6'

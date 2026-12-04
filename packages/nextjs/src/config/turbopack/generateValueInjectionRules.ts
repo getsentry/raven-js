@@ -3,7 +3,7 @@ import type { VercelCronsConfig } from '../../common/types';
 import type { RouteManifest } from '../manifest/types';
 import type { JSONValue, TurbopackMatcherWithRule } from '../types';
 import type { TunnelRouteInjectedValues } from '../withSentryConfig/tunnel';
-import { getPackageModules, supportsTurbopackRuleCondition } from '../util';
+import { supportsTurbopackRuleCondition } from '../util';
 
 /**
  * Generate the value injection rules for client and server in turbopack config.
@@ -16,6 +16,7 @@ export function generateValueInjectionRules({
   releaseName,
   distDirName,
   basePath,
+  deterministicPrerenders,
 }: {
   routeManifest?: RouteManifest;
   nextJsVersion?: string;
@@ -24,6 +25,7 @@ export function generateValueInjectionRules({
   releaseName?: string;
   distDirName?: string;
   basePath?: string;
+  deterministicPrerenders?: boolean;
 }): TurbopackMatcherWithRule[] {
   const rules: TurbopackMatcherWithRule[] = [];
   const isomorphicValues: Record<string, JSONValue> = { ...tunnelRouteValues };
@@ -57,10 +59,9 @@ export function generateValueInjectionRules({
   if (distDirName) {
     serverValues._sentryRewriteFramesDistDir = distDirName;
   }
-
-  // Inject server modules (matching webpack's __SENTRY_SERVER_MODULES__ behavior)
-  // Use process.cwd() to get the project directory at build time
-  serverValues.__SENTRY_SERVER_MODULES__ = getPackageModules(process.cwd());
+  if (deterministicPrerenders) {
+    serverValues._sentryDeterministicPrerenders = 'true';
+  }
 
   if (Object.keys(isomorphicValues).length > 0) {
     clientValues = { ...clientValues, ...isomorphicValues };

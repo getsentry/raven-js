@@ -48,6 +48,46 @@ test('Should create a span for middleware', async ({ request }) => {
   expect(routeSpan.attributes['isolation_scope.has_proxy_marker']).toEqual({ value: false, type: 'boolean' });
 });
 
+// Since 16.4.3, Next.js continues the trace of the middleware pass of a request in its render pass.
+for (const incomingTrace of [false, true]) {
+  test(`Should parent the route segment to the middleware segment (incoming trace: ${incomingTrace})`, async ({
+    request,
+  }) => {
+    test.skip(getRuntime() === 'cloudflare', 'On Workers the middleware span is a child of the request span');
+    test.skip(isVinext, 'vinext does not hand the trace of the middleware over to the render');
+
+    const spansPromise = collectStreamedSpans(
+      'nextjs-16',
+      spans =>
+        spans.some(span => span.is_segment && span.name === 'middleware GET') &&
+        spans.some(span => span.is_segment && span.name === 'GET /api/endpoint-behind-middleware'),
+    );
+
+    const response = await request.get('/api/endpoint-behind-middleware', {
+      headers: incomingTrace
+        ? {
+            'sentry-trace': '12312012123120121231201212312012-1121201211212012-1',
+            baggage: 'sentry-trace_id=12312012123120121231201212312012,sentry-sampled=true,sentry-sample_rate=1',
+          }
+        : {},
+    });
+    expect(await response.json()).toStrictEqual({ name: 'John Doe' });
+
+    const spans = await spansPromise;
+    const middlewareSegment = spans.find(span => span.is_segment && span.name === 'middleware GET')!;
+    const routeSegment = spans.find(span => span.is_segment && span.name === 'GET /api/endpoint-behind-middleware')!;
+
+    if (incomingTrace) {
+      expect(middlewareSegment.trace_id).toBe('12312012123120121231201212312012');
+      expect(middlewareSegment.parent_span_id).toBe('1121201211212012');
+    } else {
+      expect(middlewareSegment.parent_span_id).toBeUndefined();
+    }
+    expect(routeSegment.trace_id).toBe(middlewareSegment.trace_id);
+    expect(routeSegment.parent_span_id).toBe(middlewareSegment.span_id);
+  });
+}
+
 // `withSentry` from `@sentry/nextjs/cloudflare` wraps the Worker entry, so middleware runs inside the request's
 // `http.server` segment and its span is a child of it rather than a segment of its own.
 test('Should create a span for middleware inside the request segment of the Worker', async ({ request }) => {

@@ -161,9 +161,10 @@ describe('withSentry()', () => {
     expect(names).toEqual([
       'sentry-solidstart-tunnel-base-path',
       'sentry-solidstart-build-instrumentation-file',
-      'sentry-vite-plugin',
-      'sentry-vite-upload-staging',
       'sentry-solidstart-update-source-map-setting',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
     ]);
   });
 
@@ -186,9 +187,10 @@ describe('withSentry()', () => {
     expect(names).toEqual([
       'sentry-solidstart-tunnel-base-path',
       'sentry-solidstart-build-instrumentation-file',
-      'sentry-vite-plugin',
-      'sentry-vite-upload-staging',
       'sentry-solidstart-update-source-map-setting',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
       'my-test-plugin',
     ]);
   });
@@ -215,9 +217,10 @@ describe('withSentry()', () => {
     expect(names).toEqual([
       'sentry-solidstart-tunnel-base-path',
       'sentry-solidstart-build-instrumentation-file',
-      'sentry-vite-plugin',
-      'sentry-vite-upload-staging',
       'sentry-solidstart-update-source-map-setting',
+      'sentry-vite-plugin',
+      'sentry-vite-module-versions',
+      'sentry-vite-upload-staging',
       'my-test-plugin',
     ]);
   });

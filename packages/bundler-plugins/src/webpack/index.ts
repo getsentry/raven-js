@@ -21,6 +21,7 @@ import {
   isJsFile,
   stampDebugId,
   getSourceMapFeatures,
+  getServerModulesDefinition,
 } from '../core/index';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +81,8 @@ type WebpackCompiler = {
     plugins?: unknown[];
     mode?: string;
     devtool?: string | false;
+    target?: string | string[] | false;
+    context?: string;
     module?: {
       rules?: unknown[];
     };
@@ -206,6 +209,13 @@ type WebpackModule = {
   version?: string;
   default?: { version?: string };
 };
+
+// Electron's preload and renderer contexts run browser SDKs, so only its main process counts.
+const NODE_TARGET = /^(?:(?:async-)?node(?:\d+(?:\.\d+)?)?|electron(?:\d+(?:\.\d+)?)?-main)$/;
+
+function isNodeTarget(target: string | string[] | false | undefined): boolean {
+  return (Array.isArray(target) ? target : [target]).some(t => typeof t === 'string' && NODE_TARGET.test(t));
+}
 
 // Only used for telemetry; `webpack` is an optional peer dependency and may be absent (e.g. rspack).
 function getWebpackMajorVersion(): string | undefined {
@@ -582,6 +592,15 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
         compiler.options.plugins.push(new DefinePlugin(replacementValues));
       }
 
+      const serverModules = sentryBuildPluginManager.getModuleVersions({
+        root: compiler.options.context,
+        isServerBuild: isNodeTarget(compiler.options.target),
+      });
+      if (serverModules && DefinePlugin) {
+        compiler.options.plugins = compiler.options.plugins || [];
+        compiler.options.plugins.push(new DefinePlugin(getServerModulesDefinition(serverModules)));
+      }
+
       // Add component name annotation transform
       if (transformAnnotations?.transform) {
         compiler.options.module = compiler.options.module || {};
@@ -643,6 +662,7 @@ function createSentryWebpackPlugin(userOptions: SentryWebpackPluginInternalOptio
 
       if (userOptions._experiments?.forceExitOnBuildCompletion && compiler.options.mode === 'production') {
         compiler.hooks.done.tap('sentry-webpack-plugin', () => {
+          // oxlint-disable-next-line sdk/require-timer-unref -- forces the process to exit after the build, so it has to fire
           setTimeout(() => {
             logger.debug('Exiting process after debug file upload');
             process.exit(0);

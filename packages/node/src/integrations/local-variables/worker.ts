@@ -9,7 +9,6 @@ const options: LocalVariablesWorkerArgs = workerData;
 
 function log(...args: unknown[]): void {
   if (options.debug) {
-    // eslint-disable-next-line no-console
     consoleSandbox(() => console.log('[LocalVariables Worker]', ...args));
   }
 }
@@ -184,6 +183,7 @@ startDebugger().catch(e => {
   log('Failed to start debugger', e);
 });
 
+// oxlint-disable-next-line sdk/require-timer-unref -- keeps the worker thread alive
 setInterval(() => {
   // Stop the worker from exiting
 }, 10_000);

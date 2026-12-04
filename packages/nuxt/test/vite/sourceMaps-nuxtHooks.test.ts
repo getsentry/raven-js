@@ -85,6 +85,7 @@ function createMockNuxt(options: {
       dev: options.dev ?? false,
       sourcemap: options.sourcemap ?? { server: undefined, client: undefined },
       builder: options.builder,
+      rootDir: '/app',
       runtimeConfig: { public: {} as Record<string, unknown> },
     },
     hook: (name: string, callback: HookCallback) => {
@@ -370,14 +371,15 @@ describe('setupSourceMaps hooks', () => {
           assets: undefined,
           ignore: undefined,
           filesToDeleteAfterUpload: undefined,
-          deleteSourcemapsAfterUpload: expect.any(Function),
-          sdkEnabledSourceMaps: expect.any(Function),
+          sdkFilesToDeleteAfterUpload: undefined,
+          deleteSourcemapsAfterUpload: undefined,
+          sdkDeleteSourceMaps: expect.any(Function),
           rewriteSources: expect.any(Function),
         },
       });
     });
 
-    it('sentryRollupPlugin is called without filesToDeleteAfterUpload when source maps are explicitly enabled', async () => {
+    it('sentryRollupPlugin is called without deletion globs when source maps are explicitly enabled', async () => {
       const mockNuxt = createMockNuxt({
         _prepare: false,
         dev: false,
@@ -393,7 +395,10 @@ describe('setupSourceMaps hooks', () => {
 
       expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
         expect.objectContaining({
-          sourcemaps: expect.objectContaining({ filesToDeleteAfterUpload: undefined }),
+          sourcemaps: expect.objectContaining({
+            filesToDeleteAfterUpload: undefined,
+            sdkFilesToDeleteAfterUpload: undefined,
+          }),
         }),
       );
     });
@@ -401,12 +406,7 @@ describe('setupSourceMaps hooks', () => {
 
   describe('client source map deletion', () => {
     function getDeleteOption(environment?: string): boolean | undefined {
-      const value = capturedViteOptions.options?.sourcemaps?.deleteSourcemapsAfterUpload;
-      return typeof value === 'function' ? value(environment) : value;
-    }
-
-    function getSdkEnabledSourceMaps(environment?: string): boolean | undefined {
-      const value = capturedViteOptions.options?.sourcemaps?.sdkEnabledSourceMaps;
+      const value = capturedViteOptions.options?.sourcemaps?.sdkDeleteSourceMaps;
       return typeof value === 'function' ? value(environment) : value;
     }
 
@@ -420,10 +420,11 @@ describe('setupSourceMaps hooks', () => {
       expect(mockNuxt.options.sourcemap).toEqual({ client: 'hidden', server: true });
       expect(getDeleteOption()).toBe(true);
       expect(capturedViteOptions.options?.sourcemaps?.filesToDeleteAfterUpload).toBeUndefined();
+      expect(capturedViteOptions.options?.sourcemaps?.sdkFilesToDeleteAfterUpload).toBeUndefined();
     });
 
     // The plugin then also removes the maps of chunks that the user's `assets` or `ignore` leave out.
-    it('tells the Vite plugin that Sentry enabled the client source maps', async () => {
+    it('asks the Vite plugin to delete the client source maps Sentry enabled with a narrowed upload', async () => {
       const mockNuxt = createMockNuxt({ sourcemap: { client: undefined, server: true } });
 
       setupSourceMaps(
@@ -434,40 +435,38 @@ describe('setupSourceMaps hooks', () => {
       await mockNuxt.triggerHook('modules:done');
 
       expect(capturedViteOptions.options?.sourcemaps?.assets).toEqual(['.nuxt/dist/client/_nuxt/entry*']);
-      expect(getSdkEnabledSourceMaps()).toBe(true);
+      expect(getDeleteOption()).toBe(true);
     });
 
     // With the Vite environment API, the plugin also decides for the server environments.
     it.each([
-      { environment: undefined, sdkEnabled: true },
-      { environment: 'client', sdkEnabled: true },
-      { environment: 'ssr', sdkEnabled: false },
-      { environment: 'nitro', sdkEnabled: false },
-    ])('answers for the client only, in the $environment environment', async ({ environment, sdkEnabled }) => {
+      { environment: undefined, expected: true },
+      { environment: 'client', expected: true },
+      { environment: 'ssr', expected: undefined },
+      { environment: 'nitro', expected: undefined },
+    ])('answers for the client only, in the $environment environment', async ({ environment, expected }) => {
       const mockNuxt = createMockNuxt({ sourcemap: { client: undefined, server: true } });
 
       setupSourceMaps({}, mockNuxt as unknown as Nuxt, vi.fn());
       await mockNuxt.triggerHook('modules:done');
 
-      expect(getDeleteOption(environment)).toBe(sdkEnabled ? true : undefined);
-      expect(getSdkEnabledSourceMaps(environment)).toBe(sdkEnabled);
+      expect(getDeleteOption(environment)).toBe(expected);
     });
 
     it.each([
-      { label: 'Sentry enabled', server: undefined, sourcemaps: {}, expected: true, sdkEnabled: true },
-      { label: 'Nuxt enabled', server: true, sourcemaps: {}, expected: undefined, sdkEnabled: false },
-      { label: 'Nuxt enabled', server: true, sourcemaps: { delete: true }, expected: true, sdkEnabled: true },
-      { label: 'Sentry enabled', server: undefined, sourcemaps: { delete: false }, expected: false, sdkEnabled: true },
+      { label: 'Sentry enabled', server: undefined, sourcemaps: {}, expected: true },
+      { label: 'Nuxt enabled', server: true, sourcemaps: {}, expected: undefined },
+      { label: 'Nuxt enabled', server: true, sourcemaps: { delete: true }, expected: true },
+      { label: 'Sentry enabled', server: undefined, sourcemaps: { delete: false }, expected: false },
       {
         label: 'Sentry enabled',
         server: undefined,
         sourcemaps: { filesToDeleteAfterUpload: 'x/**' },
         expected: undefined,
-        sdkEnabled: true,
       },
     ] as const)(
       'on the Vite server, decides for the $label server maps in the ssr environment with $sourcemaps',
-      async ({ server, sourcemaps, expected, sdkEnabled }) => {
+      async ({ server, sourcemaps, expected }) => {
         const mockNuxt = createMockNuxt({ sourcemap: { client: true, server } });
 
         setupSourceMaps({ sourcemaps }, mockNuxt as unknown as Nuxt, vi.fn(), false, true);
@@ -475,7 +474,6 @@ describe('setupSourceMaps hooks', () => {
 
         for (const environment of ['ssr', undefined]) {
           expect(getDeleteOption(environment)).toBe(expected);
-          expect(getSdkEnabledSourceMaps(environment)).toBe(sdkEnabled);
         }
       },
     );
@@ -489,7 +487,6 @@ describe('setupSourceMaps hooks', () => {
         await mockNuxt.triggerHook('modules:done');
 
         expect(getDeleteOption()).toBeUndefined();
-        expect(getSdkEnabledSourceMaps()).toBe(false);
       },
     );
 
@@ -504,6 +501,7 @@ describe('setupSourceMaps hooks', () => {
         setupSourceMaps({ sourcemaps: { deleteSourcemapsAfterUpload } }, mockNuxt as unknown as Nuxt, vi.fn());
         await mockNuxt.triggerHook('modules:done');
 
+        expect(capturedViteOptions.options?.sourcemaps?.deleteSourcemapsAfterUpload).toBeUndefined();
         expect(getDeleteOption()).toBe(expected);
         expect(getDeleteOption('client')).toBe(expected);
         expect(getDeleteOption('ssr')).toBeUndefined();
@@ -519,7 +517,6 @@ describe('setupSourceMaps hooks', () => {
 
       expect(capturedViteOptions.options?.sourcemaps?.disable).toBe('disable-upload');
       expect(getDeleteOption()).toBe(true);
-      expect(getSdkEnabledSourceMaps()).toBe(true);
     });
 
     describe('with the new source map options', () => {
@@ -538,9 +535,9 @@ describe('setupSourceMaps hooks', () => {
         return mockNuxt;
       }
 
-      function expectFilesDeletedAfterBuild(filesToDeleteAfterUpload: string[]): void {
+      function expectFilesDeletedAfterBuild(sdkFilesToDeleteAfterUpload: string[]): void {
         expect(mockCreateSentryBuildPluginManager).toHaveBeenCalledWith(
-          expect.objectContaining({ sourcemaps: expect.objectContaining({ filesToDeleteAfterUpload }) }),
+          expect.objectContaining({ sourcemaps: expect.objectContaining({ sdkFilesToDeleteAfterUpload }) }),
           { buildTool: 'nuxt', loggerPrefix: '[Sentry Nuxt]' },
         );
       }
@@ -558,7 +555,6 @@ describe('setupSourceMaps hooks', () => {
             expect.objectContaining({ sourcemaps: expect.objectContaining(sourcemaps) }),
           );
           expect(getDeleteOption()).toBeUndefined();
-          expect(getSdkEnabledSourceMaps()).toBe(false);
           expect(mockCreateSentryBuildPluginManager).not.toHaveBeenCalled();
         },
       );
@@ -582,7 +578,6 @@ describe('setupSourceMaps hooks', () => {
         await runBuild({ delete: true }, { client: true, server: true });
 
         expect(getDeleteOption()).toBe(true);
-        expect(getSdkEnabledSourceMaps()).toBe(true);
         expectFilesDeletedAfterBuild(['.output/server/**/*.map']);
       });
 
@@ -599,10 +594,13 @@ describe('setupSourceMaps hooks', () => {
         expect(capturedViteOptions.options?.sourcemaps?.delete).toBeUndefined();
         expect(getDeleteOption('client')).toBe(value);
         expect(getDeleteOption('ssr')).toBeUndefined();
-        expect(getSdkEnabledSourceMaps('ssr')).toBe(false);
         expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
           expect.objectContaining({
-            sourcemaps: expect.objectContaining({ delete: undefined, deleteSourcemapsAfterUpload: false }),
+            sourcemaps: expect.objectContaining({
+              delete: undefined,
+              deleteSourcemapsAfterUpload: undefined,
+              sdkDeleteSourceMaps: false,
+            }),
           }),
         );
       });
@@ -618,9 +616,12 @@ describe('setupSourceMaps hooks', () => {
       await mockNuxt.triggerHook('close');
 
       expect(capturedViteOptions.options?.sourcemaps?.filesToDeleteAfterUpload).toBeUndefined();
+      expect(capturedViteOptions.options?.sourcemaps?.sdkFilesToDeleteAfterUpload).toBeUndefined();
       expect(getDeleteOption()).toBeUndefined();
       expect(mockCreateSentryBuildPluginManager).toHaveBeenCalledWith(
-        expect.objectContaining({ sourcemaps: expect.objectContaining({ filesToDeleteAfterUpload }) }),
+        expect.objectContaining({
+          sourcemaps: expect.objectContaining({ sdkFilesToDeleteAfterUpload: filesToDeleteAfterUpload }),
+        }),
         { buildTool: 'nuxt', loggerPrefix: '[Sentry Nuxt]' },
       );
     });
@@ -642,7 +643,7 @@ describe('setupSourceMaps hooks', () => {
 
       expect(mockCreateSentryBuildPluginManager).toHaveBeenCalledWith(
         expect.objectContaining({
-          sourcemaps: expect.objectContaining({ filesToDeleteAfterUpload: defaultFilesToDeleteAfterUpload }),
+          sourcemaps: expect.objectContaining({ sdkFilesToDeleteAfterUpload: defaultFilesToDeleteAfterUpload }),
         }),
         { buildTool: 'nuxt', loggerPrefix: '[Sentry Nuxt]' },
       );
@@ -677,7 +678,7 @@ describe('setupSourceMaps hooks', () => {
 
       expect(mockCreateSentryBuildPluginManager).toHaveBeenCalledWith(
         expect.objectContaining({
-          sourcemaps: expect.objectContaining({ filesToDeleteAfterUpload }),
+          sourcemaps: expect.objectContaining({ sdkFilesToDeleteAfterUpload: filesToDeleteAfterUpload }),
         }),
         { buildTool: 'nuxt', loggerPrefix: '[Sentry Nuxt]' },
       );
@@ -729,7 +730,12 @@ describe('setupSourceMaps hooks', () => {
       const nitroConfig = { rollupConfig: { plugins: [] as unknown[], output: {} }, dev: false };
       await mockNuxt.triggerHook('nitro:config', nitroConfig);
 
-      expect(mockSentryRollupPlugin).toHaveBeenCalled();
+      expect(mockSentryRollupPlugin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          injectModuleVersions: true,
+          _metaOptions: { telemetry: { metaFramework: 'nuxt' }, projectRoot: '/app' },
+        }),
+      );
       expect(nitroConfig.rollupConfig.plugins.length).toBeGreaterThan(0);
     });
 
@@ -784,6 +790,39 @@ describe('setupSourceMaps hooks', () => {
       setupSourceMaps({ debug: true }, mockNuxt as unknown as Nuxt, mockAddVitePlugin);
       await mockNuxt.triggerHook('modules:done');
       await mockNuxt.triggerHook('nitro:config', nitroConfig);
+
+      expect(mockSentryRollupPlugin).not.toHaveBeenCalled();
+    });
+
+    it('only adds sentryRollupPlugin for module versions when source maps are disabled', async () => {
+      const mockNuxt = createMockNuxt({ _prepare: false, dev: false });
+      const { mockAddVitePlugin } = createMockAddVitePlugin();
+
+      setupSourceMaps({ sourcemaps: { disable: true }, debug: true }, mockNuxt as unknown as Nuxt, mockAddVitePlugin);
+      await mockNuxt.triggerHook('modules:done');
+
+      const nitroConfig = { rollupConfig: { plugins: [{ name: 'user-plugin' }] as unknown[] }, dev: false };
+      await mockNuxt.triggerHook('nitro:config', nitroConfig);
+
+      expect(mockSentryVitePlugin).not.toHaveBeenCalled();
+      expect(mockSentryRollupPlugin).toHaveBeenCalledTimes(1);
+      expect(mockSentryRollupPlugin).toHaveBeenCalledWith({
+        debug: true,
+        injectModuleVersions: true,
+        _metaOptions: { projectRoot: '/app' },
+        telemetry: false,
+        sourcemaps: { upload: false, injectDebugIds: false },
+        release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+      });
+      expect(nitroConfig.rollupConfig.plugins).toEqual([{ name: 'user-plugin' }, { name: 'sentry-rollup-plugin' }]);
+    });
+
+    it('does not add sentryRollupPlugin for module versions in dev mode when source maps are disabled', async () => {
+      const mockNuxt = createMockNuxt({ dev: true });
+      const { mockAddVitePlugin } = createMockAddVitePlugin();
+
+      setupSourceMaps({ sourcemaps: { disable: true } }, mockNuxt as unknown as Nuxt, mockAddVitePlugin);
+      await mockNuxt.triggerHook('nitro:config', { rollupConfig: { plugins: [] }, dev: true });
 
       expect(mockSentryRollupPlugin).not.toHaveBeenCalled();
     });
@@ -903,7 +942,7 @@ describe('setupSourceMaps hooks', () => {
 
         for (const side of ['client', 'server']) {
           expect(consoleLogSpy).toHaveBeenCalledWith(
-            `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. Sentry deletes them after the upload, unless you set \`sourcemaps.filesToDeleteAfterUpload\`.`,
+            `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. Sentry deletes them after the upload. Set \`sourcemaps.delete: false\` to keep them.`,
           );
         }
       },

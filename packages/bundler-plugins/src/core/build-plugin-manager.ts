@@ -1,6 +1,6 @@
 /* oxlint-disable max-lines */
+/* oxlint-disable sdk/require-exception-mechanism -- these calls report failures of the plugin itself to its own telemetry, not user errors */
 import { closeSession, DEFAULT_ENVIRONMENT, makeSession, setMeasurement, startSpan } from '@sentry/core';
-import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -13,6 +13,7 @@ import { createLogger } from './logger';
 import { allowedToSendTelemetry, createSentryInstance, safeFlushTelemetry } from './sentry/telemetry';
 import type { InternalOptions, SentrySDKBuildFlags } from './types';
 import { arrayify, getProjects, getTurborepoEnvPassthroughWarning, stripQueryAndHashFromPath } from './utils';
+import { getInstalledModules } from './installed-modules';
 import {
   defaultRewriteSourcesHook,
   prepareArtifactForUpload,
@@ -24,6 +25,7 @@ import type { SourceMapDecision, SourceMapKind } from './sourcemap-settings';
 import { decideSourceMapHandling, getSourceMapFeatures } from './sourcemap-settings';
 import type { UploadFilter } from './upload-filter';
 import { createUploadFilter } from './upload-filter';
+import { getMissingUploadCredential, readSentryBuildPluginEnvFile } from './upload-credentials';
 import { LIB_VERSION } from './version';
 
 // Module-level guard to prevent duplicate deploy records when multiple bundler plugin
@@ -98,6 +100,12 @@ export type SentryBuildPluginManager = {
   bundleMetadata: Record<string, unknown>;
 
   /**
+   * Returns the app's module versions to replace `__SENTRY_SERVER_MODULES__` with in a build, or `undefined` when the
+   * build gets none (see the `injectModuleVersions` option). The versions are read once per root.
+   */
+  getModuleVersions(build: { root?: string; isServerBuild: boolean }): Record<string, string> | undefined;
+
+  /**
    * Contains utility functions for emitting telemetry via the build plugin manager.
    */
   telemetry: {
@@ -170,7 +178,8 @@ export type SentryBuildPluginManager = {
   };
 
   /**
-   * Will delete artifacts based on the passed `sourcemaps.filesToDeleteAfterUpload` option.
+   * Deletes the files that match the user's `sourcemaps.filesToDeleteAfterUpload` and the SDK's
+   * `sourcemaps.sdkFilesToDeleteAfterUpload`.
    */
   deleteArtifacts(): Promise<void>;
 
@@ -205,21 +214,13 @@ export function createSentryBuildPluginManager(
     debug: userOptions.debug ?? false,
   });
 
-  try {
-    const dotenvFile = fs.readFileSync(path.join(process.cwd(), '.env.sentry-build-plugin'), 'utf-8');
-    // NOTE: Do not use the dotenv.config API directly to read the dotenv file! For some ungodly reason, it falls back to reading `${process.cwd()}/.env` which is absolutely not what we want.
-    const dotenvResult = dotenv.parse(dotenvFile);
-
+  const dotenvResult = readSentryBuildPluginEnvFile();
+  if (dotenvResult) {
     // Vite has a bug/behaviour where spreading into process.env will cause it to crash
     // https://github.com/vitest-dev/vitest/issues/1870#issuecomment-1501140251
     Object.assign(process.env, dotenvResult);
 
     logger.info('Using environment variables configured in ".env.sentry-build-plugin".');
-  } catch (e: unknown) {
-    // Ignore "file not found" errors but throw all others
-    if (typeof e === 'object' && e && 'code' in e && e.code !== 'ENOENT') {
-      throw e;
-    }
   }
 
   const options = normalizeUserOptions(userOptions);
@@ -239,6 +240,7 @@ export function createSentryBuildPluginManager(
         },
       },
       bundleMetadata: {},
+      getModuleVersions: () => undefined,
       createRelease: async () => {
         /* noop */
       },
@@ -474,6 +476,20 @@ export function createSentryBuildPluginManager(
     }
   }
 
+  const moduleVersionsByRoot = new Map<string, Record<string, string> | undefined>();
+  function getModuleVersions(build: { root?: string; isServerBuild: boolean }): Record<string, string> | undefined {
+    if (!(options.injectModuleVersions ?? build.isServerBuild)) {
+      return undefined;
+    }
+
+    const root = options._metaOptions.projectRoot ?? build.root ?? process.cwd();
+    if (!moduleVersionsByRoot.has(root)) {
+      const modules = getInstalledModules(root);
+      moduleVersionsByRoot.set(root, Object.keys(modules).length > 0 ? modules : undefined);
+    }
+    return moduleVersionsByRoot.get(root);
+  }
+
   return {
     /**
      * A logger instance that takes the options passed to the build plugin manager into account. (for silencing and log level etc.)
@@ -496,6 +512,8 @@ export function createSentryBuildPluginManager(
      */
     // See `generateModuleMetadataInjectorCode` for how this should be used exactly
     bundleMetadata,
+
+    getModuleVersions,
 
     /**
      * Contains utility functions for emitting telemetry via the build plugin manager.
@@ -527,6 +545,11 @@ export function createSentryBuildPluginManager(
      * - adds deploy information
      */
     async createRelease() {
+      const { create, finalize, setCommits, deploy, uploadLegacySourcemaps } = options.release;
+      if (!create && !finalize && setCommits === false && !deploy && !uploadLegacySourcemaps) {
+        return;
+      }
+
       if (!options.release.name) {
         logger.debug(
           'No release name provided. Will not create release. Please set the `release.name` option to identify your release.',
@@ -1009,13 +1032,20 @@ export function createSentryBuildPluginManager(
     },
 
     /**
-     * Will delete artifacts based on the passed `sourcemaps.filesToDeleteAfterUpload` option.
+     * Deletes the files that match the user's `sourcemaps.filesToDeleteAfterUpload` and the SDK's
+     * `sourcemaps.sdkFilesToDeleteAfterUpload`.
      */
     async deleteArtifacts() {
       try {
-        const filesToDelete = await options.sourcemaps?.filesToDeleteAfterUpload;
-        if (filesToDelete !== undefined) {
-          const filePathsToDelete = await globFiles(filesToDelete);
+        const patterns = (
+          await Promise.all([
+            options.sourcemaps?.filesToDeleteAfterUpload,
+            options.sourcemaps?.sdkFilesToDeleteAfterUpload,
+          ])
+        ).filter(pattern => pattern !== undefined);
+        if (patterns.length > 0) {
+          const globbedPaths = await Promise.all(patterns.map(pattern => globFiles(pattern)));
+          const filePathsToDelete = [...new Set(globbedPaths.flat())];
 
           logger.debug('Waiting for dependencies on generated files to be freed before deleting...');
 
@@ -1065,16 +1095,7 @@ function getSourceMapUploadBlocker(options: NormalizedOptions, isDevMode: boolea
   if (isDevMode) {
     return 'dev-mode';
   }
-  if (!options.authToken) {
-    return 'no-auth-token';
-  }
-  if (!options.org && !options.authToken.startsWith('sntrys_')) {
-    return 'no-org';
-  }
-  if (!getProjects(options.project)?.[0]) {
-    return 'no-project';
-  }
-  return undefined;
+  return getMissingUploadCredential(options);
 }
 
 function canUploadSourceMaps(options: NormalizedOptions, logger: Logger, isDevMode: boolean): boolean {

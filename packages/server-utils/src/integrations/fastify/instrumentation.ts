@@ -168,6 +168,13 @@ function onRequest(this: any, request: any, _reply: any, hookDone: () => void): 
 
   getIsolationScope().setTransactionName(`${method} ${routeName}`);
 
+  // No active parent span means this request is being ignored (e.g. via `ignoreIncomingRequests`),
+  // so don't open a span that would become the root of a new trace.
+  if (!getActiveSpan()) {
+    hookDone();
+    return;
+  }
+
   const attributes: Record<string, string> = {
     [SENTRY_ORIGIN]: ORIGIN,
     [SENTRY_OP]: HANDLER,
@@ -339,10 +346,11 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
 
     const parentSpan = (request[kRequestSpan] as Span | null) ?? undefined;
 
-    // A child of an unsampled span is never sampled either, so skip creating it. Hooks that run after
-    // the request span ended (e.g. `onResponse`) fall back to the active span, like `startSpan` would.
+    // Without a parent span the request is being ignored, and a child of an unsampled span is never
+    // sampled either, so skip creating the span in both cases. Hooks that run after the request span
+    // ended (e.g. `onResponse`) fall back to the active span, like `startSpan` would.
     const effectiveParentSpan = parentSpan ?? getActiveSpan();
-    if (effectiveParentSpan && !spanIsSampled(effectiveParentSpan)) {
+    if (!effectiveParentSpan || !spanIsSampled(effectiveParentSpan)) {
       return handler.call(this, ...args);
     }
 

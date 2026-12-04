@@ -1,16 +1,14 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import * as path from 'node:path';
-import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
+import type { Plugin, UserConfig } from 'vite';
 import {
-  getNitroServiceOutDirs,
   hasOutputSourceMapSetting,
   isNitroService,
+  NITRO_ENVIRONMENT,
   type PluginEnvironment,
-  type SourceMapsEnablerApi,
 } from './nitroSourceMaps';
+import { sentryEnablesSourceMaps } from './sentryEnablesSourceMaps';
 import type { SentryTanstackStartOptions } from './sentryTanstackStart';
-
-type FilesToDeleteAfterUpload = string | string[] | undefined;
 
 /** TanStack Router and Start split route files into virtual modules, e.g. `index.tsx?tss-serverfn-split`. */
 const TANSTACK_SPLIT_QUERY_REGEX = /\?ts[rs]-[^/]*$/;
@@ -37,10 +35,37 @@ export function rewriteTanstackStartSource(source: string, _map: unknown, contex
   return path.relative(process.cwd(), absolutePath).split(path.sep).join('/');
 }
 
+/** Shared by the source map plugins of one build. */
+export type SourceMapState = {
+  /** The SDK set the top-level `build.sourcemap` to `'hidden'`. */
+  sdkEnabledSourceMaps: boolean;
+  /** The SDK set the `sourcemap` option of Nitro to `'hidden'`. */
+  sdkEnabledNitroSourceMaps: boolean;
+};
+
+export function createSourceMapState(): SourceMapState {
+  return { sdkEnabledSourceMaps: false, sdkEnabledNitroSourceMaps: false };
+}
+
+/**
+ * Whether the SDK turned on the source maps that the bundler plugin decides on. The plugin passes the name of an
+ * environment with its own `build.sourcemap`, and `undefined` for the top-level setting. With `nitro/vite`, the `ssr`
+ * service has its own setting too: Nitro reads its maps after the build, so they stay.
+ */
+function hasSdkEnabledSourceMaps(state: SourceMapState, environment: string | undefined): boolean {
+  if (environment === undefined) {
+    return state.sdkEnabledSourceMaps;
+  }
+  return environment === NITRO_ENVIRONMENT && state.sdkEnabledNitroSourceMaps;
+}
+
 /**
  * A Sentry plugin for adding the @sentry/bundler-plugins/vite to automatically upload source maps to Sentry.
  */
-export function makeAddSentryVitePlugin(options: SentryTanstackStartOptions): Plugin[] {
+export function makeAddSentryVitePlugin(
+  options: SentryTanstackStartOptions,
+  state: SourceMapState = createSourceMapState(),
+): Plugin[] {
   const {
     applicationKey,
     authToken,
@@ -59,42 +84,6 @@ export function makeAddSentryVitePlugin(options: SentryTanstackStartOptions): Pl
     reactComponentAnnotation,
   } = options;
 
-  // defer resolving the filesToDeleteAfterUpload until we got access to the Vite config
-  let resolveFilesToDeleteAfterUpload: ((value: FilesToDeleteAfterUpload) => void) | undefined;
-  const filesToDeleteAfterUploadPromise = new Promise<FilesToDeleteAfterUpload>(resolve => {
-    resolveFilesToDeleteAfterUpload = resolve;
-  });
-
-  const configPlugin: Plugin = {
-    name: 'sentry-tanstackstart-files-to-delete-after-upload-plugin',
-    apply: 'build',
-    enforce: 'post',
-    configResolved(config) {
-      if (sourcemaps?.filesToDeleteAfterUpload !== undefined) {
-        resolveFilesToDeleteAfterUpload?.(sourcemaps.filesToDeleteAfterUpload);
-        return;
-      }
-
-      if (!isVite8OrLater(this.meta.viteVersion)) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[Sentry] TanStack Start requires Vite 8 or later. With an older Vite, Sentry deletes the source maps it generated only in \`build.outDir\` of each environment, so source maps in other output directories can stay in the build output.`,
-        );
-      }
-
-      const filesToDelete = getSentryEnabledSourceMapGlobs(config);
-      if (debug) {
-        // eslint-disable-next-line no-console
-        console.log(
-          filesToDelete.length > 0
-            ? `[Sentry] Automatically setting \`sourcemaps.filesToDeleteAfterUpload: ${JSON.stringify(filesToDelete)}\` to delete generated source maps after they were uploaded to Sentry.`
-            : '[Sentry] No source maps are deleted after the upload, because Sentry did not enable source map generation for this build.',
-        );
-      }
-      resolveFilesToDeleteAfterUpload?.(filesToDelete);
-    },
-  };
-
   const sentryPlugins = sentryVitePlugin({
     applicationKey,
     authToken: authToken ?? process.env.SENTRY_AUTH_TOKEN,
@@ -109,11 +98,24 @@ export function makeAddSentryVitePlugin(options: SentryTanstackStartOptions): Pl
     silent,
     sourcemaps: {
       assets: sourcemaps?.assets,
+      // oxlint-disable-next-line typescript/no-deprecated
       disable: sourcemaps?.disable,
+      upload: sourcemaps?.upload,
+      injectDebugIds: sourcemaps?.injectDebugIds,
+      delete: sourcemaps?.delete,
       ignore: sourcemaps?.ignore,
       rewriteSources: sourcemaps?.rewriteSources ?? rewriteTanstackStartSource,
       resolveSourceMap: sourcemaps?.resolveSourceMap,
-      filesToDeleteAfterUpload: filesToDeleteAfterUploadPromise,
+      // oxlint-disable-next-line typescript/no-deprecated
+      filesToDeleteAfterUpload: sourcemaps?.filesToDeleteAfterUpload,
+      // Called when the bundler plugin decides, after the SDK's enable plugins ran.
+      // The SDK never read the user's `deleteSourcemapsAfterUpload`. `delete` replaces it.
+      // A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
+      sdkDeleteSourceMaps:
+        // oxlint-disable-next-line typescript/no-deprecated
+        sourcemaps?.delete === undefined && sourcemaps?.filesToDeleteAfterUpload === undefined
+          ? environment => hasSdkEnabledSourceMaps(state, environment) || undefined
+          : undefined,
     },
     reactComponentAnnotation: {
       enabled: reactComponentAnnotation?.enabled ?? undefined,
@@ -130,77 +132,28 @@ export function makeAddSentryVitePlugin(options: SentryTanstackStartOptions): Pl
 
   // Nitro bundles the output of its services again. Debug IDs from a service would end up in Nitro's output and point
   // to the service's source maps instead of Nitro's.
-  const scopedSentryPlugins = sentryPlugins.map(plugin => ({
+  return sentryPlugins.map(plugin => ({
     ...plugin,
     applyToEnvironment: (environment: PluginEnvironment) => !isNitroService(environment),
   }));
-
-  return [configPlugin, ...scopedSentryPlugins];
-}
-
-/**
- * Globs for the source maps in the output directories that only have source maps because Sentry enabled them. A glob
- * such as `./**\/*.map` does not enter dot directories like `.output`, where Nitro puts the client build.
- */
-function getSentryEnabledSourceMapGlobs(config: ResolvedConfig): string[] {
-  const serviceOutDirs = getNitroServiceOutDirs(config);
-  const outDirs = Object.entries(config.environments)
-    .filter(([name]) => hasSentryEnabledSourceMaps(config, name))
-    .filter(([, environment]) => !hasOutputSourceMapSetting(environment.build))
-    .flatMap(([, environment]) => getOutputDirs(config.root, environment.build))
-    .filter(outDir => !serviceOutDirs.includes(outDir));
-
-  return [...new Set(outDirs)].map(outDir => {
-    const relativeOutDir = path.relative(process.cwd(), outDir).split(path.sep).join('/');
-    return `${relativeOutDir || '.'}/**/*.map`;
-  });
-}
-
-/** `output.dir` takes precedence over `build.outDir`. Nitro sets only `output.dir` for its server build. */
-function getOutputDirs(root: string, build: ResolvedConfig['environments'][string]['build']): string[] {
-  // Vite 7 has no `rolldownOptions`.
-  const outputs = [build.rolldownOptions?.output ?? {}].flat();
-  return outputs.map(output => path.resolve(root, output.dir ?? build.outDir));
-}
-
-/** Vite tells plugins its version since Vite 7. */
-function isVite8OrLater(viteVersion: string | undefined): boolean {
-  return Number(viteVersion?.split('.')[0]) >= 8;
-}
-
-function hasSentryEnabledSourceMaps(config: ResolvedConfig, environmentName: string): boolean {
-  return config.plugins.some(plugin =>
-    (plugin.api as Partial<SourceMapsEnablerApi> | undefined)?.hasSentryEnabledSourceMaps?.(environmentName),
-  );
 }
 
 /**
  * A Sentry plugin for TanStack Start React to enable "hidden" source maps if they are unset.
  */
-export function makeEnableSourceMapsVitePlugin(options: SentryTanstackStartOptions): Plugin[] {
-  let enabledSourceMaps = false;
-  let environmentsWithSourceMapSetting: string[] = [];
-
-  const api: SourceMapsEnablerApi = {
-    hasSentryEnabledSourceMaps: environmentName =>
-      enabledSourceMaps && !environmentsWithSourceMapSetting.includes(environmentName),
-  };
-
+export function makeEnableSourceMapsVitePlugin(
+  options: SentryTanstackStartOptions,
+  state: SourceMapState = createSourceMapState(),
+): Plugin[] {
   return [
     {
       name: 'sentry-tanstackstart-react-source-maps',
       apply: 'build',
       enforce: 'post',
-      api,
       config(viteConfig) {
         const sourcemap = getUpdatedSourceMapSettings(viteConfig, options);
-        enabledSourceMaps = sourcemap !== viteConfig.build?.sourcemap;
-        // The setting of an environment overrides the top-level setting, e.g. `nitro/vite` sets it for its environments.
-        environmentsWithSourceMapSetting = Object.entries(viteConfig.environments ?? {})
-          .filter(([, environment]) => environment?.build?.sourcemap !== undefined)
-          .map(([name]) => name);
-
-        return { build: { sourcemap } };
+        state.sdkEnabledSourceMaps = sourcemap !== viteConfig.build?.sourcemap;
+        return sourcemap === undefined ? {} : { build: { sourcemap } };
       },
     },
   ];
@@ -216,8 +169,10 @@ export function makeEnableSourceMapsVitePlugin(options: SentryTanstackStartOptio
  *       - keep this setting (don't do anything - like deletion - besides uploading)
  *
  *     3. Users didn't set source maps generation
- *       - we enable 'hidden' source maps generation
- *       - configure `filesToDeleteAfterUpload` to delete these .map files after the upload (we emit a log about this)
+ *       - we enable 'hidden' source maps generation when Sentry can upload them, or when `sourcemaps.delete: false`
+ *         keeps them for a manual upload
+ *       - without `sourcemaps.delete` we pass `sdkDeleteSourceMaps: true`, so the bundler plugin removes
+ *         these .map files from the build output
  *
  * @internal Only exported for testing.
  */
@@ -234,19 +189,16 @@ export function getUpdatedSourceMapSettings(
   // Respect user source map setting if it is explicitly set
   if (viteUserSourceMapSetting === false) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.warn(
         `[Sentry] Source map generation is currently disabled in your TanStack Start configuration (\`${settingKey}: false\`). Sentry won't override this setting. Without source maps, code snippets on the Sentry Issues page will remain minified.`,
       );
     } else {
-      // eslint-disable-next-line no-console
       console.warn('[Sentry] Source map generation is disabled in your TanStack Start configuration.');
     }
 
     return viteUserSourceMapSetting;
   } else if (viteUserSourceMapSetting && ['hidden', 'inline', true].includes(viteUserSourceMapSetting)) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We discovered \`${settingKey}\` is set to \`${viteUserSourceMapSetting.toString()}\`. Sentry will keep this source map setting.`,
       );
@@ -255,7 +207,6 @@ export function getUpdatedSourceMapSettings(
     return viteUserSourceMapSetting;
   } else if (hasOutputSourceMapSetting(viteConfig.build)) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.log(
         '[Sentry] We discovered `vite.build.rolldownOptions.output.sourcemap`, which overrides `vite.build.sourcemap`. Sentry will keep this source map setting.',
       );
@@ -264,11 +215,15 @@ export function getUpdatedSourceMapSettings(
     return undefined;
   }
 
-  // If the user did not specify a source map setting, we enable 'hidden' by default
+  if (!sentryEnablesSourceMaps(sentryPluginOptions ?? {})) {
+    return undefined;
+  }
+
   if (debug) {
-    // eslint-disable-next-line no-console
     console.log(
-      `[Sentry] Enabled source map generation in the build options with \`${settingKey}: 'hidden'\`. The source maps will be deleted after they were uploaded to Sentry.`,
+      `[Sentry] Enabled source map generation in the build options with \`${settingKey}: 'hidden'\`. The source maps will be ${
+        sentryPluginOptions?.sourcemaps?.delete === false ? 'kept in' : 'removed from'
+      } the build output.`,
     );
   }
 

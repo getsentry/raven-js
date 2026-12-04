@@ -9,6 +9,7 @@ import type {
   ModuleMetadata,
   ModuleMetadataCallback,
 } from './types';
+import { parseProjectEnvVar } from './upload-credentials';
 import { canAutoDetectRepository, readCommitEnvVar, resolveReleaseName } from './utils';
 
 export type NormalizedOptions = {
@@ -33,8 +34,9 @@ export type NormalizedOptions = {
         rewriteSources?: RewriteSourcesHook;
         resolveSourceMap?: ResolveSourceMapHook;
         filesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
-        deleteSourcemapsAfterUpload?: boolean | ((environment?: string) => boolean | undefined);
-        sdkEnabledSourceMaps?: boolean | ((environment?: string) => boolean | undefined);
+        deleteSourcemapsAfterUpload?: boolean;
+        sdkDeleteSourceMaps?: boolean | ((environment?: string) => boolean | undefined);
+        sdkFilesToDeleteAfterUpload?: string | string[] | Promise<string | string[] | undefined>;
       }
     | undefined;
   release: {
@@ -85,9 +87,11 @@ export type NormalizedOptions = {
       metaFramework: string | undefined;
       bundlerMajorVersion: string | undefined;
     };
+    projectRoot: string | undefined;
   };
   applicationKey: string | undefined;
   moduleMetadata: ModuleMetadata | ModuleMetadataCallback | undefined;
+  injectModuleVersions: boolean | undefined;
   _experiments: {
     injectBuildInformation?: boolean;
   } & Record<string, unknown>;
@@ -99,11 +103,7 @@ export const SENTRY_SAAS_URL = 'https://sentry.io';
 export function normalizeUserOptions(userOptions: UserOptions): NormalizedOptions {
   const options = {
     org: userOptions.org ?? process.env['SENTRY_ORG'],
-    project:
-      userOptions.project ??
-      (process.env['SENTRY_PROJECT']?.includes(',')
-        ? process.env['SENTRY_PROJECT'].split(',').map(p => p.trim())
-        : process.env['SENTRY_PROJECT']),
+    project: userOptions.project ?? parseProjectEnvVar(process.env['SENTRY_PROJECT']),
     authToken: userOptions.authToken ?? process.env['SENTRY_AUTH_TOKEN'],
     // No sentry.io default: the CLI then uses the server an `sntrys_` org token was issued for, and
     // sentry.io otherwise. A default here would send self-hosted tokens to sentry.io.
@@ -135,9 +135,11 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
         bundlerMajorVersion: userOptions._metaOptions?.telemetry?.bundlerMajorVersion,
       },
+      projectRoot: userOptions._metaOptions?.projectRoot,
     },
     applicationKey: userOptions.applicationKey,
     moduleMetadata: userOptions.moduleMetadata,
+    injectModuleVersions: userOptions.injectModuleVersions,
     _experiments: userOptions._experiments ?? {},
   };
 

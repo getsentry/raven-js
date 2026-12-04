@@ -106,6 +106,19 @@ test('uses a Rollup 3-compatible function transform hook for Rollup builds', () 
   expect(typeof vitePlugin.transform).toBe('object');
 });
 
+test('replaces the bundle size flags in a Rollup transform', async () => {
+  const [plugin] = sentryRollupPlugin({
+    telemetry: false,
+    bundleSizeOptimizations: { excludeDebugStatements: true },
+  }) as [Plugin & { config?: unknown }];
+
+  await expect(runTransform(plugin, 'if (__SENTRY_DEBUG__) log();', '/src/app.js')).resolves.toEqual({
+    code: 'if (false) log();',
+    map: expect.anything(),
+  });
+  expect(plugin.config).toBeUndefined();
+});
+
 describe('sentryRollupPlugin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -120,6 +133,16 @@ describe('sentryRollupPlugin', () => {
 
     expect(Array.isArray(plugins)).toBe(true);
     expect(plugins.map(plugin => plugin.name)).toEqual(['sentry-rollup-plugin', 'sentry-rollup-upload-staging']);
+  });
+
+  it('adds the module versions plugin with `injectModuleVersions: true`', () => {
+    const plugins = sentryRollupPlugin({ telemetry: false, injectModuleVersions: true }) as Plugin[];
+
+    expect(plugins.map(plugin => plugin.name)).toEqual([
+      'sentry-rollup-plugin',
+      'sentry-rollup-module-versions',
+      'sentry-rollup-upload-staging',
+    ]);
   });
 
   it('returns only the noop plugin when disabled', () => {

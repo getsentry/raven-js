@@ -1,5 +1,5 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { warnOnRemovedBuildOptions } from '@sentry/core';
+import { warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { type Plugin } from 'vite';
 import type { SentryReactRouterBuildOptions } from './types';
 
@@ -8,6 +8,8 @@ import type { SentryReactRouterBuildOptions } from './types';
  */
 export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuildOptions): Promise<Plugin[]> {
   warnOnRemovedBuildOptions(options, ['unstable_sentryVitePluginOptions']);
+  // The Vite plugin does not get the user's source map options.
+  warnOnConflictingSourceMapOptions(options.sourcemaps);
 
   const {
     debug,
@@ -58,6 +60,7 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
       injectDebugIds: false,
       // The plugin deletes these in a `finally` block that runs regardless of the options above, which
       // would remove the maps before `sentryOnBuildEnd` gets to upload them. Deletion happens there instead.
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
     },
   }) as Plugin[];
