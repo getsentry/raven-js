@@ -272,18 +272,26 @@ describe('postgresjs diagnostics-channel subscriber', () => {
       );
     });
 
-    // A postgres v4 `Result`: the rows, with `count` and `command` set on it.
-    const createResult = (rows: unknown[], count: number) =>
-      Object.defineProperties([...rows], { count: { value: count }, command: { value: 'SELECT' } });
+    // A postgres v4 `Result`: the rows, with `count`, `command` and `columns` set on it. A statement that
+    // returns no rows has no columns.
+    const createResult = (rows: unknown[], count: number, command = 'SELECT', columns: unknown[] = [{}]) =>
+      Object.defineProperties([...rows], {
+        count: { value: count },
+        command: { value: command },
+        columns: { value: columns },
+      });
 
-    it('records the returned rows', () => {
+    it.each([
+      ['a SELECT', 'SELECT * FROM "User"', createResult([{ id: 1 }, { id: 2 }], 2), 2],
+      ['a write without RETURNING', 'DELETE FROM "User"', createResult([], 3, 'DELETE', []), 0],
+    ])('records the returned rows of %s', (_, query, result, expected) => {
       let span: Span | undefined;
 
       startSpan({ name: 'parent' }, () => {
-        span = publishQuery(newContext('SELECT * FROM "User"'), { result: createResult([{ id: 1 }, { id: 2 }], 2) });
+        span = publishQuery(newContext(query), { result });
       });
 
-      expect(spanToJSON(span!).attributes[DB_RESPONSE_RETURNED_ROWS]).toBe(2);
+      expect(spanToJSON(span!).attributes[DB_RESPONSE_RETURNED_ROWS]).toBe(expected);
     });
 
     it('marks a failed query as errored', () => {

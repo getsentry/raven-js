@@ -307,8 +307,8 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
           for (const span of receivedSpans.filter(span => span.attributes[SENTRY_OP]?.value === DB)) {
             expect(span.attributes[DB_QUERY_SUMMARY]).toEqual({ type: 'string', value: span.name });
           }
-          // Writes report the rows they affected, like pg's `rowCount`. The cursor resolves with only its last
-          // batch, so it reports nothing.
+          // Writes without `RETURNING` return no rows, whatever they affected. The cursor resolves with only its
+          // last batch, so it reports nothing.
           expect(
             receivedSpans
               .filter(span => span.attributes[SENTRY_OP]?.value === DB)
@@ -320,10 +320,11 @@ describeWithDockerCompose('postgresjs auto instrumentation', { workingDirectory:
           ).toEqual(
             expect.arrayContaining([
               { text: expect.stringMatching(/^CREATE TABLE/), status: 'ok', rows: 0 },
-              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?)', status: 'ok', rows: 1 },
-              { text: 'UPDATE "User" SET "name" = ? WHERE "email" = $1', status: 'ok', rows: 1 },
+              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?)', status: 'ok', rows: 0 },
+              { text: 'UPDATE "User" SET "name" = ? WHERE "email" = $1', status: 'ok', rows: 0 },
               { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'ok', rows: 1 },
-              { text: 'DELETE FROM "User" WHERE "email" = $1', status: 'ok', rows: 1 },
+              { text: 'DELETE FROM "User" WHERE "email" = $1', status: 'ok', rows: 0 },
+              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?) RETURNING *', status: 'ok', rows: 1 },
               { text: 'SELECT * from generate_series(?,?) as x', status: 'ok', rows: undefined },
               { text: 'SELECT * FROM "User" LIMIT ?', status: 'ok', rows: 1 },
               { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'error', rows: undefined },

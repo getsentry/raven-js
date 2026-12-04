@@ -130,6 +130,10 @@ function subscribeQuery(channelName: string, operation: string): void {
     const incrementProcCount = (): void => {
       procCount++;
     };
+    let returnedRows = 0;
+    const countReturnedRow = (): void => {
+      returnedRows++;
+    };
 
     const databaseName = connection[currentDatabaseSymbol];
     const sql = extractSql(request);
@@ -173,6 +177,7 @@ function subscribeQuery(channelName: string, operation: string): void {
       request.removeListener('done', incrementStatementCount);
       request.removeListener('doneInProc', incrementStatementCount);
       request.removeListener('doneProc', incrementProcCount);
+      request.removeListener('row', countReturnedRow);
       request.removeListener('error', endSpan);
       connection.removeListener('end', endSpan);
 
@@ -188,6 +193,7 @@ function subscribeQuery(channelName: string, operation: string): void {
     request.on('done', incrementStatementCount);
     request.on('doneInProc', incrementStatementCount);
     request.on('doneProc', incrementProcCount);
+    request.on('row', countReturnedRow);
     request.once('error', endSpan);
     connection.on('end', endSpan);
 
@@ -197,11 +203,10 @@ function subscribeQuery(channelName: string, operation: string): void {
     if (typeof request.callback === 'function') {
       const originalCallback = request.callback;
       request.callback = function (this: unknown, ...args: unknown[]): unknown {
-        const [err, rowCount] = args;
-        // `rowCount` sums the counts SQL Server reports per statement: rows returned, or rows affected by
-        // a write. For a bulk load it's the rows inserted, and a prepare returns none.
-        if (!err && typeof rowCount === 'number' && operation !== 'execBulkLoad' && operation !== 'prepare') {
-          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, rowCount);
+        const [err] = args;
+        // Not the callback's `rowCount`: it also counts the rows a write affected.
+        if (!err && operation !== 'execBulkLoad' && operation !== 'prepare') {
+          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, returnedRows);
         }
         endSpan(err as { message?: string } | undefined);
 

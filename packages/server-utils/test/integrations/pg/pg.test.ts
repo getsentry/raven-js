@@ -170,14 +170,26 @@ describe('postgresIntegration', () => {
       self: { connectionParameters: CONNECTION },
     });
 
+    // A result that returned rows has a `field` per column.
+    const FIELDS = [{ name: 'id' }];
+
     it('records `rowCount` of a single result', async () => {
       await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
-        async () => ({ rowCount: 3, rows: [{}, {}, {}] }),
+        async () => ({ rowCount: 3, rows: [{}, {}, {}], fields: FIELDS }),
         queryCtx(),
       );
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
       expect(span.end).toHaveBeenCalledTimes(1);
+    });
+
+    it('records 0 for a write without `RETURNING`, not the rows it affected', async () => {
+      await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
+        async () => ({ command: 'UPDATE', rowCount: 4, rows: [], fields: [] }),
+        queryCtx(),
+      );
+
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 0);
     });
 
     it('falls back to `rows.length` when `rowCount` is not a number', async () => {
@@ -192,20 +204,22 @@ describe('postgresIntegration', () => {
     it('sums the results of a multi-statement query', async () => {
       await tracingChannel(CHANNELS.PG_QUERY).tracePromise(
         async () => [
-          { rowCount: 1, rows: [{}] },
+          { rowCount: 1, rows: [{}], fields: FIELDS },
           { rowCount: null, rows: [] },
-          { rowCount: 4, rows: [] },
+          { rowCount: 4, rows: [], fields: [] },
+          { rowCount: 2, rows: [{}, {}], fields: FIELDS },
         ],
         queryCtx(),
       );
 
-      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 5);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
     });
 
     it('records the count of a callback-style query', async () => {
       await new Promise<void>(resolve => {
         tracingChannel(CHANNELS.PG_QUERY).traceCallback(
-          (cb: (err: unknown, res: unknown) => void) => setImmediate(() => cb(null, { rowCount: 2, rows: [{}, {}] })),
+          (cb: (err: unknown, res: unknown) => void) =>
+            setImmediate(() => cb(null, { rowCount: 2, rows: [{}, {}], fields: FIELDS })),
           -1,
           queryCtx(),
           undefined,
@@ -217,12 +231,13 @@ describe('postgresIntegration', () => {
       expect(span.end).toHaveBeenCalledTimes(1);
     });
 
+    // With a `row` listener, a `Query` hands its rows to the listener and keeps none in `rows`.
     it('records the count a streamed `Submittable` ends with', () => {
       const submittable = new EventEmitter();
       tracingChannel(CHANNELS.PG_QUERY).traceSync(() => submittable, queryCtx());
 
       expect(span.end).not.toHaveBeenCalled();
-      submittable.emit('end', { rowCount: 7, rows: [] });
+      submittable.emit('end', { rowCount: 7, rows: [], fields: FIELDS });
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 7);
       expect(span.end).toHaveBeenCalledTimes(1);
@@ -232,7 +247,7 @@ describe('postgresIntegration', () => {
       const cursor = Object.assign(new EventEmitter(), { read: () => undefined });
       tracingChannel(CHANNELS.PG_QUERY).traceSync(() => cursor, queryCtx());
 
-      cursor.emit('end', { rowCount: 5, rows: [] });
+      cursor.emit('end', { rowCount: 5, rows: [], fields: FIELDS });
 
       expect(span.setAttribute).not.toHaveBeenCalled();
       expect(span.end).toHaveBeenCalledTimes(1);

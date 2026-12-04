@@ -443,8 +443,8 @@ export function _wrapQuerySettlement(
 
 /**
  * Sets `db.response.returned_rows` from what a postgres.js query resolves with: a `Result`, or one per
- * statement for a multi-statement `simple()` query. Like pg's `rowCount`, a `Result`'s `count` is the
- * server's count, which for writes without `RETURNING` is the affected rows.
+ * statement for a multi-statement `simple()` query. A `Result`'s `count` is the server's count, which also
+ * covers the rows `forEach()` streamed, but for a write without `RETURNING` it's the affected rows.
  *
  * @internal
  */
@@ -457,13 +457,13 @@ export function _setPostgresJsReturnedRows(span: Span, result: unknown): void {
   if (results) {
     setReturnedRows(
       span,
-      results.map(r => ({ rowCount: r.count, rows: r })),
+      results.map(r => ({ rowCount: r.count, rows: r, fields: r.columns })),
     );
   }
 }
 
-// A postgres.js `Result` is the rows array, with `count` and `command` set on it.
-function isPostgresJsResult(result: unknown): result is unknown[] & { count: unknown } {
+// A postgres.js `Result` is the rows array, with `count`, `command` and `columns` set on it.
+function isPostgresJsResult(result: unknown): result is unknown[] & { count: unknown; columns?: unknown } {
   return Array.isArray(result) && 'count' in result && 'command' in result;
 }
 

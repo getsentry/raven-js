@@ -127,16 +127,26 @@ describe('PostgresJs portable instrumentation', () => {
       expect(span.setAttribute).toHaveBeenCalledWith(DB_OPERATION_NAME, 'SELECT');
     });
 
-    // A postgres.js `Result`: the rows, with non-enumerable `count`/`command` like the real class.
-    const createResult = (rows: unknown[], count: number | null, command = 'SELECT') =>
-      Object.defineProperties([...rows], { count: { value: count }, command: { value: command } });
+    // A postgres.js `Result`: the rows, with non-enumerable `count`/`command`/`columns` like the real class.
+    // A statement that returns no rows has no columns.
+    const createResult = (rows: unknown[], count: number | null, command = 'SELECT', columns: unknown[] = [{}]) =>
+      Object.defineProperties([...rows], {
+        count: { value: count },
+        command: { value: command },
+        columns: { value: columns },
+      });
 
     it.each([
       ['a SELECT', createResult([{ id: 1 }, { id: 2 }], 2), 2],
-      ['a write without RETURNING, from the server count', createResult([], 3, 'UPDATE'), 3],
+      ['a write without RETURNING, not the rows it affected', createResult([], 3, 'UPDATE', []), 0],
+      ['a write with RETURNING', createResult([{ id: 1 }], 1, 'INSERT'), 1],
       ['forEach(), which keeps no rows', createResult([], 4), 4],
       ['a result without a count, from its rows', createResult([{ id: 1 }], null), 1],
-      ['a multi-statement simple() query, summed', [createResult([{ id: 1 }], 1), createResult([], 2, 'INSERT')], 3],
+      [
+        'a multi-statement simple() query, summed',
+        [createResult([{ id: 1 }], 1), createResult([], 2, 'INSERT', []), createResult([{ id: 2 }], 1)],
+        2,
+      ],
     ])('records the returned rows of %s', (_, result, expected) => {
       const span = createSpan();
       const query = { resolve: vi.fn(), reject: vi.fn() };

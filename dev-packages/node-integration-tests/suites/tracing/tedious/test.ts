@@ -92,7 +92,7 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
               { name: 'SELECT', summary: 'SELECT', text: 'SELECT ?; SELECT ?', rows: 2 },
               { name: 'select', summary: 'select', text: 'select !', rows: undefined },
               { name: 'CREATE', summary: 'CREATE', text: CREATE_PROCEDURE, rows: 0 },
-              { name: 'callProcedure [dbo].[test_proced]', summary: undefined, text: '[dbo].[test_proced]', rows: 1 },
+              { name: 'callProcedure [dbo].[test_proced]', summary: undefined, text: '[dbo].[test_proced]', rows: 0 },
               { name: 'if', summary: 'if', text: CREATE_PREPARED_TABLE, rows: 0 },
               {
                 name: 'INSERT [dbo].[test_prepared]',
@@ -104,7 +104,7 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
                 name: 'INSERT [dbo].[test_prepared]',
                 summary: 'INSERT [dbo].[test_prepared]',
                 text: INSERT_PREPARED,
-                rows: 1,
+                rows: 0,
               },
               { name: 'if', summary: 'if', text: CREATE_BULK_TABLE, rows: 0 },
               { name: 'insert', summary: 'insert', text: INSERT_BULK, rows: 0 },

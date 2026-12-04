@@ -101,7 +101,6 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
             statement: CREATE_USER_TABLE_STATEMENT,
             returnedRows: 0,
           }),
-          // Without `fullResults` a query resolves to its rows only, so an INSERT reports no affected rows.
           expectedDbSpan({
             name: 'INSERT "User"',
             operation: 'INSERT',
@@ -163,7 +162,7 @@ describeWithDockerCompose('neon auto instrumentation', { workingDirectory: [__di
             name: 'INSERT "User"',
             operation: 'INSERT',
             statement: 'INSERT INTO "User" ("email", "name") VALUES ($1, $2)',
-            returnedRows: 1,
+            returnedRows: 0,
           }),
           expectedDbSpan({
             name: 'SELECT "User"',

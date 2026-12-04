@@ -245,9 +245,23 @@ describe('neonIntegration', () => {
     it('records `rowCount` of a `fullResults` query', async () => {
       const ctx: ChannelContext = { arguments: [{ query: 'SELECT 1', params: [] }, { fullResults: true }] };
 
-      await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(async () => ({ rowCount: 3, rows: [] }), ctx);
+      await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(
+        async () => ({ rowCount: 3, rows: [], fields: [{ name: 'id' }] }),
+        ctx,
+      );
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 3);
+    });
+
+    it('records 0 for a `fullResults` write without `RETURNING`', async () => {
+      const ctx: ChannelContext = { arguments: [{ query: 'DELETE FROM t', params: [] }, { fullResults: true }] };
+
+      await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(
+        async () => ({ command: 'DELETE', rowCount: 3, rows: [], fields: [] }),
+        ctx,
+      );
+
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 0);
     });
 
     it('sums the statement results of a `transaction()` batch', async () => {
@@ -261,7 +275,10 @@ describe('neonIntegration', () => {
         ],
       };
 
-      await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(async () => [[{}], { rowCount: 4, rows: [] }], ctx);
+      await tracingChannel(CHANNELS.NEON_HTTP_QUERY).tracePromise(
+        async () => [[{}], { rowCount: 4, rows: [], fields: [{ name: 'id' }] }],
+        ctx,
+      );
 
       expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 5);
     });
