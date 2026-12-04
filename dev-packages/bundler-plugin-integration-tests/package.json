@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "test": "node setup.mjs && vitest run --pool threads --test-timeout=10000",
+    "test": "node setup.mjs && vitest run",
     "check:types": "tsc --project ./tsconfig.json --noEmit",
     "clean": "pnpm run clean:build",
     "clean:all": "pnpm run \"/^(clean|clean:deps)$/\"",

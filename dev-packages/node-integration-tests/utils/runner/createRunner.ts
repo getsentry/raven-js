@@ -112,12 +112,11 @@ type StartResult = {
 // Node's on-disk V8 compile cache (Node 22+) cuts the repeated cost of parsing/compiling the
 // `@sentry/node` + OpenTelemetry module graph that every scenario child loads from scratch. We
 // point all child processes at one shared cache dir, so the first child populates it and the
-// rest reuse it. `NODE_COMPILE_CACHE` is silently ignored on Node < 22, so gating on the
-// parent's major version (the same `node` binary the children run) just avoids creating an
-// unused dir there. A user-set `NODE_COMPILE_CACHE` in the environment takes precedence.
-const NODE_MAJOR = Number(process.versions.node.split('.')[0]);
-const COMPILE_CACHE_ENV: Record<string, string> =
-  NODE_MAJOR >= 22 ? { NODE_COMPILE_CACHE: join(tmpdir(), 'sentry-node-it-compile-cache') } : {};
+// rest reuse it. `NODE_COMPILE_CACHE` is silently ignored on Node < 22. A user-set
+// `NODE_COMPILE_CACHE` in the environment takes precedence.
+const COMPILE_CACHE_ENV: Record<string, string> = {
+  NODE_COMPILE_CACHE: join(tmpdir(), 'sentry-node-it-compile-cache'),
+};
 
 // The Bun and Deno packages run these suites from their own folder. Scenarios read the working
 // directory (e.g. `modulesIntegration` reads its `package.json`), so it is always this package.

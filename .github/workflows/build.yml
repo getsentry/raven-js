@@ -851,10 +851,14 @@ jobs:
         if: matrix.node == '^27.0.0-0'
         run: pnpm rebuild @sentry/node-cpu-profiler @sentry/node-native-stacktrace
 
+      # Vitest runs on the pinned Node, so it can need a newer Node than the oldest one we support. The scenarios run on
+      # `node` from `PATH`, which is `matrix.node`. Tedious runs in the dedicated SQL Server job because its database
+      # container requires x86.
       - name: Run integration tests
         working-directory: dev-packages/node-integration-tests
-        # Tedious runs in the dedicated SQL Server job because its database container requires x86.
-        run: pnpm run test --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude '**/tracing/tedious/**'
+        env:
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+        run: '"$PINNED_NODE" node_modules/vitest/vitest.mjs run --shard="$SHARD" --exclude "**/tracing/tedious/**"'
 
   job_optional_node_integration_tests:
     name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}) (optional)
@@ -982,9 +986,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      - name: Set up test fixtures
+        working-directory: dev-packages/bundler-plugin-integration-tests
+        run: node setup.mjs
+      # Vitest runs on the pinned Node, so it can need a newer Node than the oldest one we support. The bundlers run on
+      # `node` from `PATH`, which is `matrix.node`.
       - name: Run integration tests
         working-directory: dev-packages/bundler-plugin-integration-tests
-        run: pnpm run test
+        run: '"$PINNED_NODE" node_modules/vitest/vitest.mjs run'
 
   job_optional_bundler_plugin_integration_tests:
     name: Bundler Plugin Integration Tests (Node ${{ matrix.node }}) (optional)
