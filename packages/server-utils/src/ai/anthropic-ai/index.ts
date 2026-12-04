@@ -13,6 +13,7 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { setRequestHashAttributes } from '../core/request-hash';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiOptions, InstrumentedMethodEntry } from '../core/utils';
 import {
@@ -82,6 +83,14 @@ export function addPrivateRequestAttributes(span: Span, params: Record<string, u
 }
 
 /**
+ * Add the hashes of the request's tools, system prompt, and messages to spans.
+ * Unlike the private request attributes, these are recorded whether or not recordInputs is true.
+ */
+export function addRequestHashAttributes(span: Span, params: Record<string, unknown>): void {
+  setRequestHashAttributes(span, params.tools, params.system, params.messages);
+}
+
+/**
  * Handle common error catching and reporting for streaming requests
  */
 function handleStreamingError(
@@ -121,6 +130,9 @@ function handleStreamingRequest<T extends unknown[], R>(
     const instrumentedPromise = startSpanManual(spanConfig, (span: Span) => {
       originalResult = target.apply(invocationThis, args) as Promise<R>;
 
+      if (params) {
+        addRequestHashAttributes(span, params);
+      }
       if (recordInputs && params) {
         addPrivateRequestAttributes(span, params);
       }
@@ -147,6 +159,9 @@ function handleStreamingRequest<T extends unknown[], R>(
     return startSpanManual(spanConfig, span => {
       const onSpanEnd = (result: GenAiSpanResult<unknown>): void => runGenAiSpanEnd(options, span, call, result);
       try {
+        if (params) {
+          addRequestHashAttributes(span, params);
+        }
         if (recordInputs && params) {
           addPrivateRequestAttributes(span, params);
         }
@@ -239,6 +254,9 @@ function instrumentMethod<T extends unknown[], R>(
       const instrumentedPromise = startSpan(spanConfig, span => {
         originalResult = target.apply(invocationThis, args) as Promise<R>;
 
+        if (params) {
+          addRequestHashAttributes(span, params);
+        }
         if (recording.recordInputs && params) {
           addPrivateRequestAttributes(span, params);
         }

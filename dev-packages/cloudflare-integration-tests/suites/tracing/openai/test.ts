@@ -59,6 +59,8 @@ it('traces a basic chat completion request with the openai SDK', async ({ signal
             value: '[{"type":"text","content":"You are a helpful assistant."}]',
             type: 'string',
           },
+          'gen_ai.system_instructions.hash': { value: '6a5ece0dad192db8', type: 'string' },
+          'gen_ai.input.messages.hash': { value: '6665023000e30ce9', type: 'string' },
           [GEN_AI_INPUT_MESSAGES]: {
             value: '[{"role":"user","content":"What is the capital of France?"}]',
             type: 'string',

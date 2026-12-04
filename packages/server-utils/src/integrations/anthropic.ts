@@ -5,7 +5,7 @@ import { defineIntegration, getActiveSpan, getClient, hasSpanStreamingEnabled, s
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
-import { addPrivateRequestAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
+import { addPrivateRequestAttributes, addRequestHashAttributes, extractRequestAttributes } from '../ai/anthropic-ai';
 import { ANTHROPIC_AI_ORIGIN } from '../ai/anthropic-ai/constants';
 import { addResponseAttributes, getProviderName } from '../ai/anthropic-ai/utils';
 import { instrumentAsyncIterableStream, instrumentMessageStream } from '../ai/anthropic-ai/streaming';
@@ -159,6 +159,9 @@ function createGenAiSpan(
     attributes: attributes as Record<string, SpanAttributeValue>,
   });
 
+  if (params) {
+    addRequestHashAttributes(span, params);
+  }
   if (recordInputs && params) {
     addPrivateRequestAttributes(span, params);
   }

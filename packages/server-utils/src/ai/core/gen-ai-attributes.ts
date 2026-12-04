@@ -34,3 +34,24 @@ export const GEN_AI_RESPONSE_STOP_REASON_ATTRIBUTE = 'gen_ai.response.stop_reaso
  * The tool call ID
  */
 export const GEN_AI_TOOL_CALL_ID_ATTRIBUTE = 'gen_ai.tool.call.id';
+
+/**
+ * A short hash of the request's tool definitions. Proposed in getsentry/sentry-conventions#844.
+ */
+export const GEN_AI_TOOL_DEFINITIONS_HASH_ATTRIBUTE = 'gen_ai.tool.definitions.hash';
+
+/**
+ * A short hash of the request's system instructions. Proposed in getsentry/sentry-conventions#844.
+ */
+export const GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE = 'gen_ai.system_instructions.hash';
+
+/**
+ * A short hash of the request's input messages. Proposed in getsentry/sentry-conventions#844.
+ */
+export const GEN_AI_INPUT_MESSAGES_HASH_ATTRIBUTE = 'gen_ai.input.messages.hash';
+
+/**
+ * A short hash of the request's input messages before the model's latest turn. Proposed in
+ * getsentry/sentry-conventions#844.
+ */
+export const GEN_AI_INPUT_MESSAGES_PREFIX_HASH_ATTRIBUTE = 'gen_ai.input.messages.prefix_hash';

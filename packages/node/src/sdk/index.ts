@@ -18,8 +18,14 @@ import {
   stackParserFromStackParserOptions,
   warnIfClientIsActive,
 } from '@sentry/core';
+import { createHash } from 'node:crypto';
 import { isMainThread, parentPort } from 'node:worker_threads';
-import { detectOrchestrionSetup, getErrorIntegrations, getTracingIntegrations } from '@sentry/server-utils';
+import {
+  detectOrchestrionSetup,
+  getErrorIntegrations,
+  getTracingIntegrations,
+  setGenAiRequestHashFunction,
+} from '@sentry/server-utils';
 import { DEBUG_BUILD } from '../debug-build';
 import { awsLambdaWebIntegration } from '../integrations/awsLambdaWeb';
 import { childProcessIntegration } from '../integrations/childProcess';
@@ -135,6 +141,7 @@ function _init(
 
   const options = _INTERNAL_captureOptionsSetByUser(userOptions);
   applySdkMetadata(options, 'node');
+  setGenAiRequestHashFunction(input => createHash('sha256').update(input).digest('hex'));
 
   // Enable debug logging before the client is created, so failure modes during setup (e.g. the
   // channel-injection registration finding no available Node hook API, or dep-resolution errors)

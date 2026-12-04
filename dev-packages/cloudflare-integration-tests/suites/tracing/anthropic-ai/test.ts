@@ -56,6 +56,7 @@ it('traces a basic message creation request with the anthropic SDK', async ({ si
           [GEN_AI_REQUEST_TEMPERATURE]: { value: 0.7, type: 'double' },
           [GEN_AI_REQUEST_MAX_TOKENS]: { value: 100, type: 'integer' },
           // collect only LLM input
+          'gen_ai.input.messages.hash': { value: '6665023000e30ce9', type: 'string' },
           [GEN_AI_INPUT_MESSAGES]: {
             value: '[{"role":"user","content":"What is the capital of France?"}]',
             type: 'string',

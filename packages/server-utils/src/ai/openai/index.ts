@@ -22,6 +22,7 @@ import {
   resolveGenAiCallRecording,
   wrapPromiseWithMethods,
 } from '../core/utils';
+import { getLeadingSystemMessages, setRequestHashAttributes } from '../core/request-hash';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { OPENAI_METHOD_REGISTRY } from './constants';
 import { instrumentStream } from './streaming';
@@ -135,6 +136,26 @@ export function addRequestAttributes(span: Span, params: Record<string, unknown>
 }
 
 /**
+ * Add the hashes of the request's tools, system instructions, and messages to spans.
+ * Unlike the request inputs, these are recorded whether or not recordInputs is true.
+ */
+export function addRequestHashAttributes(span: Span, params: Record<string, unknown>): void {
+  const { tools, instructions, messages, input, previous_response_id, conversation } = params;
+  const inputMessages = Array.isArray(messages) ? messages : input;
+  const systemMessages = getLeadingSystemMessages(inputMessages);
+  // The model gets both: `instructions`, then the leading system messages of the input.
+  const systemInstructions =
+    typeof instructions === 'string' && instructions
+      ? systemMessages.length > 0
+        ? [instructions, ...systemMessages]
+        : instructions
+      : systemMessages;
+  // With a stored conversation, the input holds only the new items.
+  const storedConversation = Boolean(previous_response_id) || Boolean(conversation);
+  setRequestHashAttributes(span, tools, systemInstructions, storedConversation ? undefined : inputMessages);
+}
+
+/**
  * Instrument a method with Sentry spans
  * Following Sentry AI Agents Manual Instrumentation conventions
  * @see https://docs.sentry.io/platforms/javascript/guides/node/tracing/instrumentation/ai-agents-module/#manual-instrumentation
@@ -174,6 +195,9 @@ function instrumentMethod<T extends unknown[], R>(
       const instrumentedPromise = startSpanManual(spanConfig, (span: Span) => {
         originalResult = originalMethod.apply(context, args);
 
+        if (params) {
+          addRequestHashAttributes(span, params);
+        }
         if (recordInputs && params) {
           addRequestAttributes(span, params, operationName);
         }
@@ -208,6 +232,9 @@ function instrumentMethod<T extends unknown[], R>(
       // Call synchronously to capture the promise
       originalResult = originalMethod.apply(context, args);
 
+      if (params) {
+        addRequestHashAttributes(span, params);
+      }
       if (recordInputs && params) {
         addRequestAttributes(span, params, operationName);
       }

@@ -22,7 +22,10 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
+import {
+  GEN_AI_REQUEST_STREAM_ATTRIBUTE,
+  GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE,
+} from '../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
 
 describe('Anthropic integration', () => {
@@ -545,6 +548,7 @@ describe('Anthropic integration', () => {
 
               // [0] messages.create — system instructions extracted into dedicated attribute
               expect(firstSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS].value).toBe(expectedInstructions);
+              expect(firstSpan!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE].value).toBe('1fa16d785de02ece');
             },
           })
           .start()
@@ -552,6 +556,23 @@ describe('Anthropic integration', () => {
       });
     },
   );
+
+  createEsmAndCjsTests(__dirname, 'scenario-system-instructions.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('hashes system instructions when inputs are not recorded', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const [span] = container.items.filter(
+              span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.anthropic',
+            );
+            expect(span!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS]).toBeUndefined();
+            expect(span!.attributes[GEN_AI_SYSTEM_INSTRUCTIONS_HASH_ATTRIBUTE].value).toBe('1fa16d785de02ece');
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
 
   createEsmAndCjsTests(__dirname, 'scenario-response-error.mjs', 'instrument.mjs', (createRunner, test) => {
     test('captures error-shaped responses returned as data', async () => {

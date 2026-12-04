@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Client, Integration, Options, StackParser } from '@sentry/core';
 import type { ServerRuntimeClientOptions } from '@sentry/core/server';
 import {
@@ -20,6 +21,7 @@ import {
   detectOrchestrionSetup,
   getTracingIntegrations,
   getErrorIntegrations,
+  setGenAiRequestHashFunction,
 } from '@sentry/server-utils';
 import { DenoClient } from './client';
 import { nodeStackLineParser } from '@sentry/core/server';
@@ -127,6 +129,7 @@ export function initWithoutDefaultIntegrations(options: DenoOptions = {}): Clien
 
 function _init(userOptions: DenoOptions, getDefaultIntegrationsImpl: (options: Options) => Integration[]): Client {
   const options = _INTERNAL_captureOptionsSetByUser(userOptions);
+  setGenAiRequestHashFunction(input => createHash('sha256').update(input).digest('hex'));
 
   // Computed into a local rather than written back onto `options`: the default set
   // depends on the tracing options, so caching it on the caller's object would pin the
