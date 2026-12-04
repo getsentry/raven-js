@@ -193,4 +193,28 @@ describe('TanStack AI integration', () => {
         .completed();
     });
   });
+
+  createEsmTests(__dirname, 'scenario-providers.mjs', 'instrument-default.mjs', (createRunner, test) => {
+    test('is on by default, skips the provider spans of the model calls and nests the work of a tool', async () => {
+      await createRunner()
+        .unordered()
+        .expect({
+          span: container => {
+            const spans = container.items;
+            const run = runSpans(spans, 'thread-providers');
+            expect(run.chats).toHaveLength(2);
+            expect(run.tools).toHaveLength(1);
+
+            // The model calls of the adapter get no OpenAI span. The call in the tool keeps its span.
+            const openAISpans = spans.filter(span => attr(span, SENTRY_ORIGIN) === 'auto.ai.openai');
+            expect(openAISpans.map(span => attr(span, GEN_AI_REQUEST_MODEL))).toEqual(['tool-model']);
+            const lookup = spans.find(span => span.name === 'weather-lookup')!;
+            expect(lookup.parent_span_id).toBe(run.tools[0]!.span_id);
+            expect(openAISpans[0]!.parent_span_id).toBe(lookup.span_id);
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
 });

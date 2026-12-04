@@ -2,6 +2,7 @@ import type { Span, SpanStatus } from '@sentry/core';
 import {
   captureException,
   getActiveSpan,
+  isObjectLike,
   SPAN_STATUS_ERROR,
   startInactiveSpan,
   stringify,
@@ -37,6 +38,7 @@ import type {
   TanstackAIMiddlewareConfig,
   TanstackAIMiddlewareContext,
 } from './types';
+import { wrapAdapter, wrapTool } from './wrap';
 import { getInputAttributes, getProviderName, getRequestAttributes, getRunError, getUsageAttributes } from './utils';
 
 /**
@@ -51,15 +53,29 @@ export type TanstackAIOptions = GenAiCallOptions<TanstackAICallInfo> & GenAiSpan
 const OUTPUT_CHUNK_TYPES = new Set(['TEXT_MESSAGE_CONTENT', 'TOOL_CALL_START', 'REASONING_MESSAGE_CONTENT']);
 
 /**
- * Makes the chat middleware for one `chat()` call. Call it when `chat()` is called: the parent of the
- * `invoke_agent` span is the span that is active then, and the recording options are decided then.
- * The middleware cannot make its spans active, so the spans of other work in the run do not nest
- * below them.
+ * Instruments one `chat()` call and returns the options to call it with. Call it when `chat()` is
+ * called: the parent of the `invoke_agent` span is the span that is active then, and the recording
+ * options are decided then.
+ *
+ * A middleware cannot make its spans active. So the adapter and the tools are wrapped, to make the
+ * `chat` span active during the model call and the `execute_tool` span active during the tool run.
+ * Provider integrations then skip the model call, and the spans of a tool nest below its span.
  */
-export function createTanstackAIMiddleware(
+export function instrumentTanstackAIChatCall(options: TanstackAIOptions, call: TanstackAICallInfo): TanstackAICallInfo {
+  const middleware = createMiddleware(options, call);
+  return {
+    ...call,
+    adapter: isObjectLike(call.adapter) ? wrapAdapter(call.adapter, () => middleware.chatSpan) : call.adapter,
+    // Last, so that it records the config and the chunks after the other middleware changed them.
+    // A copy, so that options which the app uses again do not collect one middleware per call.
+    middleware: [...((call.middleware as unknown[] | undefined) ?? []), middleware.hooks],
+  };
+}
+
+function createMiddleware(
   options: TanstackAIOptions,
   call: TanstackAICallInfo,
-): TanstackAIChatMiddleware {
+): { hooks: TanstackAIChatMiddleware; readonly chatSpan: Span | undefined } {
   const parentSpan = getActiveSpan() ?? null;
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
   // `ctx.streaming` is also true when `chat()` returns a promise, because `chat()` reads the same stream
@@ -139,11 +155,17 @@ export function createTanstackAIMiddleware(
     });
   };
 
-  return {
+  const hooks: TanstackAIChatMiddleware = {
     name: 'sentry',
     [TANSTACK_AI_MIDDLEWARE_BRAND]: true,
 
     onConfig(ctx, config) {
+      // We are the last middleware, so these are the tools that the run uses, also the ones that MCP
+      // and the other middleware added.
+      const tools = config.tools.map(tool => wrapTool(tool, toolCallId => toolSpans.get(toolCallId)));
+      const toolsChanged = tools.some((tool, index) => tool !== config.tools[index]);
+      const result = toolsChanged ? { tools } : undefined;
+
       // `init` runs once per run, before `onStart` and before any tool can run.
       if (ctx.phase === 'init' && !agentSpan) {
         const agentName = ctx.subagentName;
@@ -167,12 +189,13 @@ export function createTanstackAIMiddleware(
       // `beforeModel` starts each model call of the agent loop. `structuredOutput` starts the
       // separate last call for `outputSchema`.
       if (!agentSpan || (ctx.phase !== 'beforeModel' && ctx.phase !== 'structuredOutput')) {
-        return;
+        return result;
       }
       // A model call that completes ends its span at the `afterModel` boundary. A span that is still
       // open here is of a call that failed and that a middleware retried with `ctx.retry()`.
       endChatSpan({ code: SPAN_STATUS_ERROR, message: 'internal_error' });
       chatSpan = startChatSpan(ctx, config);
+      return result;
     },
 
     onChunk(ctx, chunk) {
@@ -314,6 +337,13 @@ export function createTanstackAIMiddleware(
 
     onError(ctx, { error }) {
       endRun(getErrorStatus(ctx.signal), error);
+    },
+  };
+
+  return {
+    hooks,
+    get chatSpan() {
+      return chatSpan;
     },
   };
 }

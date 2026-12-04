@@ -2,7 +2,7 @@ import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn } from '@sentry/core';
 import { consoleSandbox, defineIntegration, isObjectLike } from '@sentry/core';
 import type { TanstackAIOptions } from '../ai/tanstack-ai';
-import { createTanstackAIMiddleware } from '../ai/tanstack-ai';
+import { instrumentTanstackAIChatCall } from '../ai/tanstack-ai';
 import { TANSTACK_AI_INTEGRATION_NAME, TANSTACK_AI_MIDDLEWARE_BRAND } from '../ai/tanstack-ai/constants';
 import { CHANNELS } from '../orchestrion/channels';
 import { tanstackAiModuleNames } from '../orchestrion/config/tanstack-ai';
@@ -14,7 +14,7 @@ const _tanstackAIIntegration = ((options: TanstackAIOptions = {}) => {
   return {
     name: TANSTACK_AI_INTEGRATION_NAME,
     setup(client) {
-      // Adding the middleware starts no span, so the subscription does not need the binding.
+      // The spans are made active by wrapping the adapter and the tools, not by the channel.
       invokeOrchestrionInstrumentation(client, tanstackAiModuleNames, instrumentTanstackAI, [options], {
         requiresTracingChannelBinding: false,
       });
@@ -43,12 +43,7 @@ function instrumentTanstackAI(options: TanstackAIOptions): void {
       if (existing?.some(entry => isObjectLike(entry) && entry.name === 'otel')) {
         warnOtelMiddleware();
       }
-      // Last, so that it records the config and the chunks after the other middleware changed them.
-      // A copy, so that options which the app uses again do not collect one middleware per call.
-      data.arguments[0] = {
-        ...call,
-        middleware: [...(existing ?? []), createTanstackAIMiddleware(options, call)],
-      };
+      data.arguments[0] = instrumentTanstackAIChatCall(options, call);
     });
   });
 }
@@ -69,7 +64,9 @@ function warnOtelMiddleware(): void {
 /**
  * Traces the `chat()` calls of TanStack AI (`@tanstack/ai` >= 1.0.0 < 2), through the
  * `orchestrion:@tanstack/ai:chat` channel. Each call gets a `gen_ai.invoke_agent` span, with a
- * `gen_ai.chat` span for each model call and a `gen_ai.execute_tool` span for each tool run.
+ * `gen_ai.chat` span for each model call and a `gen_ai.execute_tool` span for each tool run. The
+ * provider integrations (OpenAI, Anthropic, Google GenAI, ...) skip the model calls of TanStack AI.
+ * Enabled by default.
  * Needs the Sentry runtime hook (`--import`) or bundler plugin.
  *
  * @example

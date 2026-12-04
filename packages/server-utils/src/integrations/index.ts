@@ -18,6 +18,7 @@ import { langGraphIntegration } from './langgraph';
 import { piAiIntegration } from './pi-ai';
 import { piDurableIntegration } from './pi-durable';
 import { mastraIntegration } from './mastra';
+import { tanstackAIIntegration } from './tanstack-ai';
 import { mcpServerIntegration } from './mcp-server';
 import { vercelAIIntegration } from './vercel-ai';
 import { openAIIntegration } from './openai';
@@ -66,6 +67,7 @@ export function getTracingIntegrations(): Integration[] {
     mastraIntegration(),
     piAiIntegration(),
     piDurableIntegration(),
+    tanstackAIIntegration(),
     vercelAIIntegration(),
     openAIIntegration(),
     anthropicAIIntegration(),

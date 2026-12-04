@@ -97,7 +97,10 @@ export interface TanstackAIAfterToolCallInfo {
 export interface TanstackAIChatMiddleware {
   name: string;
   [TANSTACK_AI_MIDDLEWARE_BRAND]: true;
-  onConfig(ctx: TanstackAIMiddlewareContext, config: TanstackAIMiddlewareConfig): void;
+  onConfig(
+    ctx: TanstackAIMiddlewareContext,
+    config: TanstackAIMiddlewareConfig,
+  ): { tools: TanstackAITool[] } | undefined;
   onChunk(ctx: TanstackAIMiddlewareContext, chunk: TanstackAIChunk): void;
   onInterruptBoundary(ctx: TanstackAIMiddlewareContext): void;
   onUsage(ctx: TanstackAIMiddlewareContext, usage: TanstackAIUsage): void;
