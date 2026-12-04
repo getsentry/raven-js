@@ -132,7 +132,7 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
   };
 
   const registered = { name, recipient, server };
-  setRegisteredFeedbackTool(registered);
+  setRegisteredFeedbackTool(registered, handler);
 
   // oxlint-disable-next-line typescript/no-deprecated
   addErrorHints(registered, options.errorHints);

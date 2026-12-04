@@ -4,6 +4,7 @@ import {
   getCombinedScopeData,
   getCurrentScope,
   getIsolationScope,
+  getOriginalFunction,
   isObjectLike,
   withScope,
 } from '@sentry/core';
@@ -202,10 +203,16 @@ let registeredTool: RegisteredFeedbackTool | undefined;
 const FEEDBACK_TOOL_METADATA_KEY = 'mcpFeedbackTool';
 
 /**
+ * Every feedback tool by its handler, to find the one registered on the server of the current request.
+ */
+const feedbackToolsByHandler = new WeakMap<object, RegisteredFeedbackTool>();
+
+/**
  * Records the tool `addFeedbackTool` or `createFeedbackTool` made, so `feedbackHint` and `withFeedbackHint` use it.
  */
-export function setRegisteredFeedbackTool(tool: RegisteredFeedbackTool): void {
+export function setRegisteredFeedbackTool(tool: RegisteredFeedbackTool, handler: object): void {
   registeredTool = tool;
+  feedbackToolsByHandler.set(handler, tool);
 }
 
 /**
@@ -223,7 +230,35 @@ export function withFeedbackTool<T>(tool: RegisteredFeedbackTool, callback: () =
 function getFeedbackTool(): RegisteredFeedbackTool | undefined {
   const scopeTool = getCurrentScope().getScopeData().sdkProcessingMetadata[FEEDBACK_TOOL_METADATA_KEY];
 
-  return (scopeTool as RegisteredFeedbackTool | undefined) ?? registeredTool;
+  return (scopeTool as RegisteredFeedbackTool | undefined) ?? getRequestServerFeedbackTool() ?? registeredTool;
+}
+
+/**
+ * The feedback tool registered on the server handling the current request, which `wrapMcpServerWithSentry` keeps on
+ * the request's isolation scope. Covers `createFeedbackTool`, whose tool calls run without `withFeedbackTool`.
+ */
+function getRequestServerFeedbackTool(): RegisteredFeedbackTool | undefined {
+  const request = getIsolationScope().getScopeData().sdkProcessingMetadata['mcpRequest'];
+  const server = isObjectLike(request) && isObjectLike(request['server']) ? request['server'] : undefined;
+  // Private in both MCP SDKs. `wrapMcpServerWithSentry` relies on the same map.
+  const tools = server?.['_registeredTools'];
+  if (!isObjectLike(tools)) {
+    return undefined;
+  }
+
+  for (const entry of Object.values(tools)) {
+    // `handler` in MCP SDK v2 and v1, `callback` in v1 before 1.24.0. Unwrapped from `wrapMcpServerWithSentry`'s wrapper.
+    const callback = isObjectLike(entry) ? (entry['handler'] ?? entry['callback']) : undefined;
+    const tool =
+      typeof callback === 'function'
+        ? feedbackToolsByHandler.get(getOriginalFunction(callback) ?? callback)
+        : undefined;
+    if (tool) {
+      return { ...tool, server };
+    }
+  }
+
+  return undefined;
 }
 
 /**
