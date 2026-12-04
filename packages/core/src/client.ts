@@ -953,6 +953,14 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
   public on(hook: 'orchestrion.module-injected', callback: (moduleName: string) => void): () => void;
 
   /**
+   * A hook that is called when `wrapMcpServerWithSentry` wraps an MCP server, automatically or by hand.
+   * Called once per server, and only while a client exists. Receives the wrapped server.
+   *
+   * @returns {() => void} A function that, when executed, removes the registered callback.
+   */
+  public on(hook: 'afterWrapMcpServer', callback: (server: object) => void): () => void;
+
+  /**
    * Register a hook on this client.
    */
   public on(hook: string, callback: unknown): () => void {
@@ -1239,6 +1247,11 @@ export abstract class Client<O extends ClientOptions = ClientOptions> {
    * module hook or bundler-transformed module load).
    */
   public emit(hook: 'orchestrion.module-injected', moduleName: string): void;
+
+  /**
+   * Emit a hook when `wrapMcpServerWithSentry` wraps an MCP server.
+   */
+  public emit(hook: 'afterWrapMcpServer', server: object): void;
 
   /**
    * Emit a hook that was previously registered via `on()`.

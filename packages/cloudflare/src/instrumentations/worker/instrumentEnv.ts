@@ -136,9 +136,21 @@ function instrumentServiceStub<T extends object>(stub: T, propagateRpcTrace: boo
       return value;
     },
     // An entrypoint in `ctx.exports` is callable: `ctx.exports.Name({ props })` returns a stub with these props.
+    // workerd rejects a Proxy where it expects a `Fetcher` or an RPC argument, so we return the stub itself
+    // and only replace its `fetch`. Each call returns a new stub, so no other code holds this object.
     apply(target, thisArg, args) {
       const result: unknown = Reflect.apply(target as (...args: unknown[]) => unknown, thisArg, args);
-      return isProxyable(result) ? instrumentServiceStub(result, propagateRpcTrace) : result;
+      if (isProxyable(result)) {
+        const fetch = Reflect.get(result, 'fetch');
+        if (typeof fetch === 'function') {
+          Object.defineProperty(result, 'fetch', {
+            value: instrumentFetcher((...fetchArgs) => Reflect.apply(fetch, result, fetchArgs)),
+            configurable: true,
+            writable: true,
+          });
+        }
+      }
+      return result;
     },
   });
 }

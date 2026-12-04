@@ -80,11 +80,13 @@ function resolveOAuthClientName(options: McpServerWrapperOptions, extra?: ExtraH
  * @param transport - MCP transport instance to wrap
  * @param options - MCP instrumentation options
  * @param hasUpstreamInstrumentation - Whether the MCP SDK may start its own span (see `upstreamInstrumentation.ts`)
+ * @param server - The MCP server the transport is connected to, kept on each request's isolation scope
  */
 export function wrapTransportOnMessage(
   transport: MCPTransport,
   options: McpServerWrapperOptions,
   hasUpstreamInstrumentation = false,
+  server?: object,
 ): void {
   if (transport.onmessage) {
     fill(transport, 'onmessage', originalOnMessage => {
@@ -107,6 +109,10 @@ export function wrapTransportOnMessage(
         if (request) {
           const resolvedOptions = resolveMcpOptions(options);
           const isolationScope = getIsolationScope().clone();
+          if (server) {
+            // Nested, because `setSDKProcessingMetadata` copies top-level objects and the server must stay the same object.
+            isolationScope.setSDKProcessingMetadata({ mcpRequest: { server } });
+          }
 
           return withIsolationScope(isolationScope, () =>
             continueMcpTrace(request.params, links => {

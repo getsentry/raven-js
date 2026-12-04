@@ -62,6 +62,18 @@ function instrumentDurableObjectStub(stub: DurableObjectStub, propagateRpcTrace:
   // Its methods must run with the instance as `this`, or `#private` fields throw.
   const isRpcStub = isJSRPC(stub);
 
+  // workerd rejects a Proxy where it expects a stub, such as an RPC argument. Without RPC propagation
+  // only `fetch` needs instrumentation, so we replace it on the stub. `get()` returns a new stub each time.
+  if (isRpcStub && !propagateRpcTrace) {
+    const fetch = Reflect.get(stub, 'fetch');
+    Object.defineProperty(stub, 'fetch', {
+      value: instrumentFetcher((...args) => Reflect.apply(fetch, stub, args)),
+      configurable: true,
+      writable: true,
+    });
+    return stub;
+  }
+
   return new Proxy(stub, {
     get(target, prop) {
       const value = Reflect.get(target, prop);

@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { McpAgent } from 'agents/mcp';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { addFeedbackTool } from '@sentry/mcp';
+import { mcpFeedbackIntegration } from '@sentry/mcp';
 
 class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
   #mcpServer = Sentry.wrapMcpServerWithSentry(
@@ -17,8 +17,6 @@ class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
   }
 
   async init(): Promise<void> {
-    addFeedbackTool(this.#mcpServer);
-
     this.#mcpServer.registerTool(
       'my-tool',
       {
@@ -82,6 +80,7 @@ export const MyMCPAgent = Sentry.instrumentDurableObjectWithSentry(
         outputs: false,
       },
     },
+    integrations: [mcpFeedbackIntegration()],
     transportOptions: {
       bufferSize: 1000,
     },
@@ -104,6 +103,7 @@ export default Sentry.withSentry(
         outputs: false,
       },
     },
+    integrations: [mcpFeedbackIntegration()],
     transportOptions: {
       bufferSize: 1000,
     },

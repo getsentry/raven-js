@@ -49,7 +49,7 @@
 /packages/core/src/server-runtime-client.ts @getsentry/team-javascript-sdks-server
 /packages/core/src/integrations/http/ @getsentry/team-javascript-sdks-server
 /packages/core/src/integrations/mcp-server/ @getsentry/team-javascript-sdks-server
-/packages/mcp/                       @logaretm @JPeer264 @RulaKhaled
+/packages/mcp/                       @logaretm @JPeer264
 /dev-packages/e2e-tests/test-applications/node-*/ @getsentry/team-javascript-sdks-server
 /dev-packages/e2e-tests/test-applications/bun-*/ @getsentry/team-javascript-sdks-server
 /dev-packages/e2e-tests/test-applications/deno/ @getsentry/team-javascript-sdks-server

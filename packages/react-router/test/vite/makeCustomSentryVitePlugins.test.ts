@@ -47,26 +47,38 @@ describe('makeCustomSentryVitePlugins', () => {
     expect(plugins?.[0]?.name).toBe('sentry-vite-plugin');
   });
 
-  it('should disable sourcemap upload by default', async () => {
+  // React Router hashes the client files for Subresource Integrity before `sentryOnBuildEnd` runs,
+  // so the plugin injects the debug IDs during the build.
+  it('should inject debug IDs without uploading by default', async () => {
     await makeCustomSentryVitePlugins({});
 
     expect(sentryVitePlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         sourcemaps: expect.objectContaining({
           upload: false,
-          injectDebugIds: false,
+          injectDebugIds: true,
         }),
       }),
     );
   });
 
-  // Regression test for https://github.com/getsentry/sentry-javascript/issues/22929.
-  // `sentryOnBuildEnd` is the only place that injects debug IDs and uploads, so the Vite plugin must
-  // stay disabled - otherwise every chunk gets a second debug ID with no artifact bundle behind it.
-  // It must also never delete the maps, because its `writeBundle` deletes in a `finally` block that
-  // runs even when the upload is off, which would remove them before `sentryOnBuildEnd` uploads.
-  // Neither may be changed by any user option.
-  it('should keep sourcemaps disabled and filesToDeleteAfterUpload unset whatever the user configures', async () => {
+  it.each([[{ injectDebugIds: false }], [{ disable: true }]])(
+    'should not inject debug IDs when the user turns injection off (%j)',
+    async sourcemaps => {
+      await makeCustomSentryVitePlugins({ sourcemaps });
+
+      expect(sentryVitePlugin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourcemaps: expect.objectContaining({ injectDebugIds: false }),
+        }),
+      );
+    },
+  );
+
+  // `makeEnableSourceMapsPlugin` turns the maps on and `sentryOnBuildEnd` uploads and deletes them.
+  // The plugin must not turn maps on that the SDK left off, nor delete them before the upload.
+  // No user option may change this.
+  it('should never upload or manage the source maps in the plugin whatever the user configures', async () => {
     await makeCustomSentryVitePlugins({
       sourcemaps: {
         disable: false,
@@ -82,7 +94,8 @@ describe('makeCustomSentryVitePlugins', () => {
       expect.objectContaining({
         sourcemaps: {
           upload: false,
-          injectDebugIds: false,
+          injectDebugIds: true,
+          sdkDeleteSourceMaps: false,
           filesToDeleteAfterUpload: undefined,
         },
       }),

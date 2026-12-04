@@ -16,41 +16,14 @@ function updateWorkspaceDeps(pkgPath, workspaceNames, newVersion, { bumpVersion 
     if (!pkg[depType]) continue;
 
     for (const [dep, ver] of Object.entries(pkg[depType])) {
-      if (!workspaceNames.has(dep) || ver.startsWith('workspace:')) {
-        continue;
+      if (workspaceNames.has(dep) && !ver.startsWith('workspace:')) {
+        pkg[depType][dep] = newVersion;
       }
-
-      // Range peers (like `@sentry/mcp`'s on `@sentry/core`) work with any SDK in range, so they only follow a new major.
-      if (depType === 'peerDependencies' && !/^\d/.test(ver)) {
-        pkg[depType][dep] = getRangeForMajor(ver, newVersion, `${dep} in ${pkgPath}`);
-        continue;
-      }
-
-      pkg[depType][dep] = newVersion;
     }
   }
 
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
   return pkg;
-}
-
-/**
- * Returns the range peer for `newVersion`: unchanged within a major, `^<major>.0.0` at a new major, and
- * `^<major>.0.0-0` at a new major's prerelease so alphas and betas still satisfy it.
- * Throws for other range forms, so a major release can't ship a peer range that excludes it.
- */
-function getRangeForMajor(range, newVersion, label) {
-  const match = /^\^(\d+)\.\d+\.\d+(-0)?$/.exec(range);
-  if (!match) {
-    throw new Error(`Can't move the peer range ${label} (${range}) to ${newVersion}. Use the form ^<major>.0.0.`);
-  }
-
-  const newMajor = newVersion.split('.')[0];
-  if (match[1] === newMajor) {
-    return range;
-  }
-
-  return newVersion.includes('-') ? `^${newMajor}.0.0-0` : `^${newMajor}.0.0`;
 }
 
 function updateTarballVersions(filePath, newVersion) {
@@ -66,8 +39,7 @@ function updateTarballVersions(filePath, newVersion) {
  * Specifically:
  * - Updates `version` in every workspace package.json to newVersion
  * - Updates all internal workspace dependency references (dependencies, devDependencies, peerDependencies)
- *   to the new exact version (no ^ or ~ prefix), matching lerna's --exact flag. Range peerDependencies
- *   (`^<major>.0.0`) are kept within a major and moved to the new major on a major release
+ *   to the new exact version (no ^ or ~ prefix), matching lerna's --exact flag
  * - --force-publish: all packages are updated regardless of whether they changed
  * - No git tags, commits, or pushes are made
  */
@@ -85,22 +57,11 @@ function bumpVersions(rootDir, newVersion) {
   // before writing any changes (no partial updates).
   const workspaceNames = new Set();
   const workspacePkgPaths = [];
-  const workspacePkgs = [];
   for (const workspace of workspaces) {
     const pkgPath = path.join(rootDir, workspace, 'package.json');
     const pkg = readJson(pkgPath);
     workspaceNames.add(pkg.name);
     workspacePkgPaths.push(pkgPath);
-    workspacePkgs.push([pkgPath, pkg]);
-  }
-
-  // Check range peers upfront too, so one that can't move to the new major fails before anything is written.
-  for (const [pkgPath, pkg] of workspacePkgs) {
-    for (const [dep, ver] of Object.entries(pkg.peerDependencies ?? {})) {
-      if (workspaceNames.has(dep) && !ver.startsWith('workspace:') && !/^\d/.test(ver)) {
-        getRangeForMajor(ver, newVersion, `${dep} in ${pkgPath}`);
-      }
-    }
   }
 
   // Apply version bumps

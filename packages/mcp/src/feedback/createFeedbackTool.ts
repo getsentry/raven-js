@@ -2,7 +2,7 @@ import { MCP_CLIENT_NAME } from '@sentry/conventions/attributes';
 import { getActiveSpan, isObjectLike, spanToJSON } from '@sentry/core';
 import type { ErrorHintFilter } from './errorHints';
 import { addErrorHints } from './errorHints';
-import type { AgentFeedback } from './feedback';
+import type { AgentFeedback } from './captureFeedback';
 import {
   captureAgentFeedback,
   DEFAULT_FEEDBACK_TOOL_NAME,
@@ -10,12 +10,12 @@ import {
   feedbackOutputSchema,
   getFeedbackToolDescription,
   setRegisteredFeedbackTool,
-} from './feedback';
+} from './captureFeedback';
 
 /**
- * Options for `createFeedbackTool`.
+ * Options of the feedback tool, shared by `createFeedbackTool` and `mcpFeedbackIntegration`.
  */
-export interface CreateFeedbackToolOptions {
+export interface FeedbackToolOptions {
   /**
    * Full name of the server, such as `Acme MCP`. The tool description then says "the {serverName} server" and the
    * hints say "report it to the {serverName} team". Defaults to "this MCP server".
@@ -33,15 +33,25 @@ export interface CreateFeedbackToolOptions {
    * Extra scrubbing applied to each report's message. See `captureAgentFeedback`.
    */
   scrub?: ((message: string) => string) | undefined;
+}
+
+/**
+ * Options for `createFeedbackTool`.
+ */
+export interface CreateFeedbackToolOptions extends FeedbackToolOptions {
   /**
    * The MCP server the tool is registered on. Each report then names the agent that sent it, and the server's
    * other tools get error hints.
+   *
+   * @deprecated Use `mcpFeedbackIntegration`, which registers the tool and adds the error hints for you.
    */
   server?: object | undefined;
   /**
    * Whether failed calls to the server's other tools point the agent at the feedback tool. Needs `server`.
    * Defaults to `shouldHintFeedback`, which skips upstream HTTP 4xx and JSON-RPC client errors.
    * Pass a function to choose per failure, or `false` to turn the hints off.
+   *
+   * @deprecated Use `mcpFeedbackIntegration`, which takes the same option.
    */
   errorHints?: boolean | ErrorHintFilter | undefined;
 }
@@ -90,16 +100,17 @@ const CLIENT_INFO_META_KEY = 'io.modelcontextprotocol/clientInfo';
  * themselves, such as through a catalog. Reports are sent to Sentry as User Feedback, tagged with `feedback.kind`,
  * `feedback.impact` and `feedback.tool`. `feedbackHint` and `withFeedbackHint` then use its name and `serverName`.
  *
- * With `server`, errors from the server's other tools also tell the agent about the feedback tool, like
- * `addFeedbackTool`, unless `errorHints` is `false`.
+ * It only builds the tool: register it yourself, and add hints to your errors with `feedbackHint`. For an MCP SDK
+ * `McpServer`, use `mcpFeedbackIntegration` instead, which does both for you.
  *
  * @example
  * ```ts
- * const tool = createFeedbackTool({ serverName: 'Acme', server });
+ * const tool = createFeedbackTool({ serverName: 'Acme' });
  * server.registerTool(tool.name, tool.config, tool.handler);
  * ```
  */
 export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): FeedbackToolDefinition {
+  // oxlint-disable-next-line typescript/no-deprecated
   const server: McpServerWithClient | undefined = options.server;
   const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
   const recipient = options.serverName ? `the ${options.serverName} team` : undefined;
@@ -120,9 +131,10 @@ export function createFeedbackTool(options: CreateFeedbackToolOptions = {}): Fee
     };
   };
 
-  const registered = { name, recipient, server: options.server };
-  setRegisteredFeedbackTool(registered);
+  const registered = { name, recipient, server };
+  setRegisteredFeedbackTool(registered, handler);
 
+  // oxlint-disable-next-line typescript/no-deprecated
   addErrorHints(registered, options.errorHints);
 
   return {

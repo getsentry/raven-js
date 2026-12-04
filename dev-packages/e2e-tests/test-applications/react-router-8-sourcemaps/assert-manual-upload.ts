@@ -7,10 +7,11 @@ import {
   getChunkUploadPosts,
   loadMockServerResults,
 } from '@sentry-internal/test-utils';
+import { assertSubresourceIntegrity } from './assert-sri';
 
 const CLIENT_ASSETS_DIR = 'build/client/assets';
 
-/** The debug ID that `sentryOnBuildEnd` injects into a chunk with the Sentry CLI. */
+/** The debug ID that the Sentry Vite plugin injects into a chunk. */
 const DEBUG_ID_ASSIGNMENT =
   /_sentryDebugIds\[[^\]]+\]\s*=\s*"([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})"/i;
 
@@ -40,4 +41,6 @@ for (const sourceMap of sourceMaps) {
 }
 
 console.log(`  ${CLIENT_ASSETS_DIR}: ${sourceMaps.length} kept source map(s), each with the debug ID of its chunk`);
+assertSubresourceIntegrity();
+
 console.log('All source map assertions passed!');
