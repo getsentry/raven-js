@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "cf-typegen": "wrangler types --include-runtime=false",
     "test:build": "pnpm install && pnpm build",
+    "test:build-canary": "pnpm install && pnpm add @modelcontextprotocol/sdk@latest agents@latest && pnpm build",
     "test:assert": "pnpm typecheck && pnpm test:dev && pnpm test:prod",
     "test:prod": "TEST_ENV=production playwright test",
     "test:dev": "TEST_ENV=development playwright test"
@@ -27,5 +28,13 @@
     "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
     "typescript": "^6.0.3",
     "wrangler": "^4.86.0"
+  },
+  "sentryTest": {
+    "canaryVariants": [
+      {
+        "build-command": "pnpm test:build-canary",
+        "label": "cloudflare-mcp-agent (latest MCP SDK and agents)"
+      }
+    ]
   }
 }

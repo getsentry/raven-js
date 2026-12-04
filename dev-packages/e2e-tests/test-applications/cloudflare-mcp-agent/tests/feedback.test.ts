@@ -72,3 +72,45 @@ test('McpAgent registers the feedback tool in init() and sends reports', async (
     tags: { 'feedback.kind': 'idea', 'feedback.impact': 'friction' },
   });
 });
+
+test('McpAgent adds the feedback hint to every kind of tool failure', async ({ baseURL }) => {
+  const init = await rpc(baseURL!, undefined, {
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'hint-client', version: '1.0.0' },
+    },
+  });
+  const sessionId = init.headers.get('Mcp-Session-Id')!;
+  await rpc(baseURL!, sessionId, { jsonrpc: '2.0', method: 'notifications/initialized' });
+
+  const hint = {
+    type: 'text',
+    text: "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.",
+  };
+  const failures = [
+    // A thrown error whose `message` has only a getter
+    ['aborted-fetch', expect.stringContaining('aborted')],
+    // An error result returned by the tool
+    ['returns-error', 'Upstream returned 500.'],
+    // Output the SDK rejects against the tool's `outputSchema`
+    ['bad-output', expect.stringContaining('Output validation error')],
+  ] as const;
+
+  for (const [index, [name, text]] of failures.entries()) {
+    const called = await result(
+      await rpc(baseURL!, sessionId, {
+        jsonrpc: '2.0',
+        id: index + 1,
+        method: 'tools/call',
+        params: { name, arguments: {} },
+      }),
+    );
+
+    expect(called.isError).toBe(true);
+    expect(called.content).toEqual([{ type: 'text', text }, hint]);
+  }
+});
