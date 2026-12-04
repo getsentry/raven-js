@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ExportDefaultNode, ExportNamedNode, ProgramBody } from '../../src/rewriter/ast';
 import { exportedName } from '../../src/rewriter/ast';
+import { applyEdits } from '../../src/rewriter/edits';
 import {
   collectDeclaringStatements,
   collectManuallyWrappedLocals,
@@ -28,7 +29,7 @@ function rewrite(code: string, edit: (state: RewriteState, ast: ProgramBody) => 
   const ast = parseModule(code, id);
   const state = createRewriteState(code);
   edit(state, ast);
-  const output = state.ms.toString();
+  const output = applyEdits(code, state.edits).toString();
   expect(() => parseModule(output, id)).not.toThrow();
   return output;
 }

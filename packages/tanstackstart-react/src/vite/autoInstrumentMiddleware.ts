@@ -1,5 +1,6 @@
 import {
   addImport,
+  applyEdits,
   type BaseNode,
   type CallExpressionNode,
   collectDeclaringStatements,
@@ -125,7 +126,11 @@ function wrapStandalone(code: string, id: string, debug: boolean, findSites: Sit
 
   const state = createRewriteState(code);
   wrapSites({ ast, code, id, state }, findSites, debug);
-  return { code: state.ms.toString(), didWrap: state.report.wrapped.length > 0, skipped: state.report.skipped };
+  return {
+    code: applyEdits(code, state.edits).toString(),
+    didWrap: state.report.wrapped.length > 0,
+    skipped: state.report.skipped,
+  };
 }
 
 /**

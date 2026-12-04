@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type BaseNode, walk } from '../../src/rewriter/ast';
 import { wrapArrayLiteral } from '../../src/rewriter/arrays';
+import { applyEdits } from '../../src/rewriter/edits';
 import { loadParser, parseModule } from '../../src/rewriter/parse';
 import { createRewriteState, type RewriteState } from '../../src/rewriter/rewriter';
 
@@ -19,7 +20,7 @@ function wrapFirstArray(code: string): { output: string; result: boolean; state:
   });
   const state = createRewriteState(code);
   const result = wrapArrayLiteral(state, array!, 'middleware', build);
-  const output = state.ms.toString();
+  const output = applyEdits(code, state.edits).toString();
   expect(() => parseModule(output, 'module.ts')).not.toThrow();
   return { output, result, state };
 }

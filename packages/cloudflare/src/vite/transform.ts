@@ -1,4 +1,5 @@
 import {
+  applyEdits,
   type BaseNode,
   type ClassDeclarationNode,
   collectDeclaringStatements,
@@ -129,7 +130,6 @@ export function applyAutoInstrumentTransforms(
   ctx: TransformContext,
   rewrite: RewriteState = createRewriteState(code),
 ): TransformResult | undefined {
-  const { ms } = rewrite;
   const sameWorkerBindings = ctx.sameWorkerBindings ?? [];
   const state: TransformState = {
     rewrite,
@@ -166,20 +166,21 @@ export function applyAutoInstrumentTransforms(
   if (rewrite.needsImport) {
     // `prepend` inserts before earlier prepends, yielding: Sentry import, options import, declaration.
     if (sameWorkerBindings.length > 0) {
-      ms.prepend(buildMergedOptionsDeclaration(sameWorkerBindings, ctx.optionsFn, state));
+      rewrite.prepend(buildMergedOptionsDeclaration(sameWorkerBindings, ctx.optionsFn, state));
     }
-    if (ctx.optionsImport) ms.prepend(ctx.optionsImport);
-    ms.prepend(`import * as __SENTRY__ from '${ctx.sentryModule ?? '@sentry/cloudflare'}';\n`);
+    if (ctx.optionsImport) rewrite.prepend(ctx.optionsImport);
+    rewrite.prepend(`import * as __SENTRY__ from '${ctx.sentryModule ?? '@sentry/cloudflare'}';\n`);
   }
 
   if (ctx.workerInfo?.name || ctx.workerInfo?.compatibilityDate) {
-    ms.prepend(`globalThis.${WORKER_INFO_GLOBAL} = ${JSON.stringify(ctx.workerInfo)};\n`);
+    rewrite.prepend(`globalThis.${WORKER_INFO_GLOBAL} = ${JSON.stringify(ctx.workerInfo)};\n`);
   } else if (!rewrite.needsImport && wrappedClasses.size === 0) {
     // Nothing was rewritten. Classes found already wrapped manually are still
     // reported (via `wrappedClasses`) so the caller doesn't warn about them.
     return undefined;
   }
 
+  const ms = applyEdits(code, rewrite.edits);
   return {
     code: ms.toString(),
     map: ms.generateMap({ hires: true }),

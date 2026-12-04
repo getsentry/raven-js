@@ -127,7 +127,7 @@ export function wrapLocalBinding(
 
   const wrappedName = `__SENTRY_WRAPPED_${localName}__`;
   state.wrappedLocals.set(localName, wrappedName);
-  state.ms.appendLeft(declaringNode.end, `\nconst ${wrappedName} = ${wrap(localName)};\n`);
+  state.insert(declaringNode.end, `\nconst ${wrappedName} = ${wrap(localName)};\n`);
   state.needsImport = true;
   return wrappedName;
 }
@@ -160,9 +160,9 @@ export function wrapInlineExport(
   // clause has to go before them.
   const decoratorStart = (declaration as ClassDeclarationNode).decorators?.[0]?.start ?? exportNode.start;
   const start = Math.min(decoratorStart, exportNode.start);
-  const decorators = state.ms.original.slice(start, exportNode.start);
-  // A second call for another name of this declaration overwrites the same range again.
-  state.ms.overwrite(start, declaration.start, `export { ${specifiers.join(', ')} };\n${decorators}`);
+  const decorators = state.original.slice(start, exportNode.start);
+  // A second call for another name of this declaration replaces the same range again.
+  state.replace(start, declaration.start, `export { ${specifiers.join(', ')} };\n${decorators}`);
   return true;
 }
 
@@ -182,7 +182,7 @@ export function wrapSpecifierExports(
   const specifiers = node.specifiers ?? [];
   if (specifiers.length === 0 || isTypeOnlyExport(node)) return;
 
-  const sourceLiteral = node.source ? state.ms.original.slice(node.source.start, node.source.end) : undefined;
+  const sourceLiteral = node.source ? state.original.slice(node.source.start, node.source.end) : undefined;
 
   const prelude: string[] = [];
   const wrappedPairs: string[] = [];
@@ -193,7 +193,7 @@ export function wrapSpecifierExports(
     if (pair) {
       wrappedPairs.push(pair);
     } else {
-      kept.push(state.ms.original.slice(specifier.start, specifier.end));
+      kept.push(state.original.slice(specifier.start, specifier.end));
     }
   }
 
@@ -204,7 +204,7 @@ export function wrapSpecifierExports(
     const clause = `export { ${kept.join(', ')} }`;
     statements.push(sourceLiteral ? `${clause} from ${sourceLiteral};` : `${clause};`);
   }
-  state.ms.overwrite(node.start, node.end, statements.join('\n'));
+  state.replace(node.start, node.end, statements.join('\n'));
 }
 
 /**
@@ -247,13 +247,13 @@ export function wrapDefaultExport(state: RewriteState, node: ExportDefaultNode, 
   if (decl.type === 'Identifier') {
     const wrappedName = state.wrappedLocals.get((decl as IdentifierNode).name);
     if (wrappedName) {
-      state.ms.overwrite(decl.start, decl.end, wrappedName);
+      state.replace(decl.start, decl.end, wrappedName);
       return;
     }
   }
 
   // Only the `export default` keywords are replaced, so parentheses around the expression stay.
-  const source = state.ms.original;
+  const source = state.original;
   const keywordsEnd = exportDefaultKeywordsEnd(source, node.start);
   const declaredName =
     decl.type === 'ClassDeclaration' || decl.type === 'FunctionDeclaration'
@@ -266,19 +266,19 @@ export function wrapDefaultExport(state: RewriteState, node: ExportDefaultNode, 
   let wrapped = '__SENTRY_DEFAULT_EXPORT__';
   if (declaredName) {
     // `export default class Handler {}`: the declaration stays, so `Handler` stays bound in the module.
-    state.ms.remove(node.start, decl.start);
-    state.ms.appendLeft(node.end, `\nvar __SENTRY_DEFAULT_EXPORT__ = ${declaredName};`);
+    state.remove(node.start, decl.start);
+    state.insert(node.end, `\nvar __SENTRY_DEFAULT_EXPORT__ = ${declaredName};`);
     wrapped = declaredName;
   } else if (isAnonymousFunctionOrClass(decl)) {
     // As a property value, the class or function gets the name `default`, as `export default` gives it.
     const hasSemicolon = source[node.end - 1] === ';';
-    state.ms.overwrite(node.start, keywordsEnd, 'var __SENTRY_DEFAULT_EXPORT__ = { default:');
-    state.ms.appendLeft(hasSemicolon ? node.end - 1 : node.end, hasSemicolon ? ' }.default' : ' }.default;');
+    state.replace(node.start, keywordsEnd, 'var __SENTRY_DEFAULT_EXPORT__ = { default:');
+    state.insert(hasSemicolon ? node.end - 1 : node.end, hasSemicolon ? ' }.default' : ' }.default;');
   } else {
-    state.ms.overwrite(node.start, keywordsEnd, 'var __SENTRY_DEFAULT_EXPORT__ =');
+    state.replace(node.start, keywordsEnd, 'var __SENTRY_DEFAULT_EXPORT__ =');
   }
-  state.ms.appendLeft(node.end, '\nexport { __SENTRY_DEFAULT_EXPORT__ as default };');
-  state.ms.append(`\n__SENTRY_DEFAULT_EXPORT__ = ${wrap(wrapped)};`);
+  state.insert(node.end, '\nexport { __SENTRY_DEFAULT_EXPORT__ as default };');
+  state.append(`\n__SENTRY_DEFAULT_EXPORT__ = ${wrap(wrapped)};`);
   state.needsImport = true;
 }
 
@@ -324,9 +324,9 @@ export function wrapDefaultSpecifier(
   if (wrappedName) return `${wrappedName} as default`;
 
   if (declaringStatement) {
-    state.ms.appendLeft(declaringStatement.end, `\nvar __SENTRY_DEFAULT_EXPORT__ = ${localName};`);
+    state.insert(declaringStatement.end, `\nvar __SENTRY_DEFAULT_EXPORT__ = ${localName};`);
   }
-  state.ms.append(`\n${declaringStatement ? '' : 'var '}__SENTRY_DEFAULT_EXPORT__ = ${wrap(localName)};`);
+  state.append(`\n${declaringStatement ? '' : 'var '}__SENTRY_DEFAULT_EXPORT__ = ${wrap(localName)};`);
   state.needsImport = true;
   return '__SENTRY_DEFAULT_EXPORT__ as default';
 }
