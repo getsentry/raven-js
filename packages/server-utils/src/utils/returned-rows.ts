@@ -52,8 +52,14 @@ export function setMysqlReturnedRows(span: Span, result: unknown, sql?: string):
   span.setAttribute(DB_RESPONSE_RETURNED_ROWS, total);
 }
 
+// `OkPacket` (mysql) and `ResultSetHeader` (mysql2) both carry these. A row only matches if the query
+// selects columns with these names, so check all three, not just `affectedRows`.
 function isMysqlWriteResult(result: unknown): boolean {
-  return isObjectLike(result) && typeof (result as { affectedRows?: unknown }).affectedRows === 'number';
+  if (!isObjectLike(result)) {
+    return false;
+  }
+  const { fieldCount, affectedRows } = result as { fieldCount?: unknown; affectedRows?: unknown };
+  return fieldCount === 0 && typeof affectedRows === 'number' && 'insertId' in result;
 }
 
 // A single read results in an array of row objects, or of row arrays with mysql2's `rowsAsArray`.

@@ -6,6 +6,8 @@ import { setMysqlReturnedRows } from '../../src/utils/returned-rows';
 const createSpan = () => ({ setAttribute: vi.fn() }) as unknown as Span;
 
 class OkPacket {
+  public fieldCount = 0;
+  public insertId = 0;
   public constructor(public affectedRows: number) {}
 }
 
@@ -27,6 +29,14 @@ describe('setMysqlReturnedRows', () => {
     ['a multi-statement query, summed', [[{ id: 1 }, { id: 2 }], new OkPacket(4), [{ id: 3 }]], 3],
     ['a multi-statement query with an empty read', [[], new OkPacket(1)], 0],
     ['a multi-statement query with rowsAsArray', [[[1], [2]], [[3]]], 3],
+    [
+      'a read of a column named affectedRows',
+      [
+        { id: 1, affectedRows: 3 },
+        { id: 2, affectedRows: 0 },
+      ],
+      2,
+    ],
   ])('records the returned rows of %s', (_, result, expected) => {
     const span = createSpan();
 

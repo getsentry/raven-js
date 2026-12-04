@@ -312,7 +312,7 @@ describe('subscribeMysql2DiagnosticChannels', () => {
 
     it.each([
       ['the rows of a read', [{ solution: 2 }, { solution: 3 }], 2],
-      ['0 for a write, which returns no rows', { affectedRows: 3, insertId: 0 }, 0],
+      ['0 for a write, which returns no rows', { fieldCount: 0, affectedRows: 3, insertId: 0 }, 0],
     ])('records %s as the returned rows', async (_, result, expected) => {
       const { span } = await traceOperation(MYSQL2_DC_CHANNEL_QUERY, { query: 'SELECT 1' }, { result });
 
