@@ -4,8 +4,8 @@ const STRING_OPTIONS = ['release', 'org', 'project', 'url', 'urlPrefix', 'buildP
 const BOOLEAN_OPTIONS = ['help', 'uploadSourcemaps', 'disableDebugIds', 'deleteAfterUpload'];
 
 /**
- * Parses the arguments of `sentry-upload-sourcemaps` the way its former yargs setup did: option names in camelCase
- * or kebab-case, `--flag`, `--flag=false`, `--flag false` or `--no-flag` for booleans, and unknown options ignored.
+ * Parses the arguments of `sentry-upload-sourcemaps`. Option names can be camelCase or kebab-case, booleans accept
+ * `--flag`, `--flag=false`, `--flag false` and `--no-flag`, and unknown options are ignored.
  */
 function parseUploadSourcemapsArgs(args) {
   const options = {};
