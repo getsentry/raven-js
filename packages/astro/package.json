@@ -97,7 +97,7 @@
     "@sentry/bun": "11.23.0",
     "@sentry/deno": "11.23.0",
     "astro": "^4.16.19",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

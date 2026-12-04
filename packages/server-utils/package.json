@@ -111,7 +111,7 @@
     "@sentry-internal/rollup-utils": "11.23.0",
     "@types/node": "^20.19.0",
     "meriyah": "^6.1.4",
-    "vite": "^8.3.6",
+    "vite": "^8.4.1",
     "webpack": "^5.112.2"
   },
   "scripts": {
