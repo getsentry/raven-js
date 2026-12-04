@@ -1,7 +1,12 @@
 import { captureFeedback, getActiveSpan, getClient, SentrySpan } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFeedbackTool } from '../src/createFeedbackTool';
-import { feedbackHint, feedbackInputSchema, feedbackOutputSchema, withFeedbackHint } from '../src/feedback';
+import { createFeedbackTool } from '../../src/feedback/createFeedbackTool';
+import {
+  feedbackHint,
+  feedbackInputSchema,
+  feedbackOutputSchema,
+  withFeedbackHint,
+} from '../../src/feedback/captureFeedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();

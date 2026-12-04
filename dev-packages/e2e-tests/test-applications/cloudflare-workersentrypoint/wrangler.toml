@@ -2,7 +2,7 @@
 name = "cloudflare-workersentrypoint"
 main = "src/index.ts"
 compatibility_date = "2024-07-25"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_ctx_exports"]
 
 [vars]
 E2E_TEST_DSN = ""
@@ -55,6 +55,11 @@ E2E_TEST_DSN = ""
 # Docs: https://developers.cloudflare.com/workers/wrangler/configuration/#durable-objects
 [[durable_objects.bindings]]
 name = "MY_DURABLE_OBJECT"
+class_name = "MyDurableObject"
+
+# Same class, left out of `rpcTracePropagationBindings`.
+[[durable_objects.bindings]]
+name = "MY_DURABLE_OBJECT_NO_RPC_PROPAGATION"
 class_name = "MyDurableObject"
 
 # Durable Object migrations.

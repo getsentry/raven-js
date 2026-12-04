@@ -6,7 +6,7 @@
  */
 
 import { isObjectLike } from '../../utils/is';
-import { fill } from '../../utils/object';
+import { fill, markFunctionWrapped } from '../../utils/object';
 import { captureError } from './errorCapture';
 import type { MCPHandler, MCPServerInstance } from './types';
 
@@ -40,7 +40,7 @@ function wrapMethodHandler(serverInstance: MCPServerInstance, methodName: keyof 
  * @returns Wrapped handler function
  */
 function createWrappedHandler(originalHandler: MCPHandler, methodName: keyof MCPServerInstance, handlerName: string) {
-  return function (this: unknown, ...handlerArgs: unknown[]): unknown {
+  const wrappedHandler = function (this: unknown, ...handlerArgs: unknown[]): unknown {
     try {
       const result = originalHandler.apply(this, handlerArgs);
 
@@ -57,6 +57,10 @@ function createWrappedHandler(originalHandler: MCPHandler, methodName: keyof MCP
       throw error;
     }
   };
+  // The MCP SDK stores this wrapper as the tool's handler, so `@sentry/mcp` unwraps it to find the feedback tool.
+  markFunctionWrapped(wrappedHandler, originalHandler);
+
+  return wrappedHandler;
 }
 
 /**

@@ -103,8 +103,7 @@
     "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
     "@sentry/vercel-edge": "11.23.0",
-    "rollup": "^4.60.3",
-    "stacktrace-parser": "^0.1.11"
+    "rollup": "^4.60.3"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
