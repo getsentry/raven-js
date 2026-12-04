@@ -1,4 +1,5 @@
 /* eslint-disable no-unused-vars */
+const { waitForLocalVariables } = require('./wait-for-local-variables');
 process.on('uncaughtException', () => {
   // do nothing - this will prevent the Error below from closing this process
 });
@@ -26,6 +27,9 @@ function one(name) {
   ty.two(name);
 }
 
-setTimeout(() => {
-  one('some name');
-}, 1000);
+void waitForLocalVariables().then(() => {
+  // Thrown from a timer so it stays an uncaught exception instead of an unhandled rejection
+  setTimeout(() => {
+    one('some name');
+  });
+});
