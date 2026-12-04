@@ -28,7 +28,7 @@ function getCallSite(span: Span): Record<string, unknown> {
   const { data } = spanToStaticSpanJSON(span);
   return {
     'code.file.path': data['code.file.path'],
-    'code.function': data['code.function'],
+    'code.function.name': data['code.function.name'],
     'code.line.number': data['code.line.number'],
   };
 }
@@ -36,7 +36,7 @@ function getCallSite(span: Span): Record<string, unknown> {
 function expectedCallSite(functionName: string): Record<string, unknown> {
   return {
     'code.file.path': expect.stringMatching(/call-site\.test\.ts$/),
-    'code.function': functionName,
+    'code.function.name': functionName,
     'code.line.number': expect.any(Number),
   };
 }

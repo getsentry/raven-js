@@ -1183,7 +1183,7 @@ describe('OpenAI integration', () => {
               spans.map(span => [
                 span.attributes[GEN_AI_RESPONSE_ID]?.value,
                 {
-                  function: span.attributes['code.function']?.value,
+                  function: span.attributes['code.function.name']?.value,
                   file: span.attributes['code.file.path']?.value,
                   line: span.attributes['code.line.number']?.value,
                 },

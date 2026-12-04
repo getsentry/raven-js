@@ -1,7 +1,7 @@
 import { debug, getClient, UNKNOWN_FUNCTION } from '@sentry/core';
 import type { Span, StackFrame } from '@sentry/core';
 import { filenameIsInApp, normalizeStackTracePath } from '@sentry/core/server';
-import { CODE_FILE_PATH, CODE_FUNCTION, CODE_LINE_NUMBER } from '@sentry/conventions/attributes';
+import { CODE_FILE_PATH, CODE_FUNCTION_NAME, CODE_LINE_NUMBER } from '@sentry/conventions/attributes';
 import { DEBUG_BUILD } from '../../debug-build';
 
 // Enough to get past the SDK, Node and library frames that sit between a tracing channel subscriber and the
@@ -58,7 +58,7 @@ export function setGenAiCallSiteAttributes(span: Span): void {
     if (callSite) {
       span.setAttributes({
         [CODE_FILE_PATH]: callSite.filename,
-        [CODE_FUNCTION]: callSite.function === UNKNOWN_FUNCTION ? undefined : callSite.function,
+        [CODE_FUNCTION_NAME]: callSite.function === UNKNOWN_FUNCTION ? undefined : callSite.function,
         [CODE_LINE_NUMBER]: callSite.lineno,
       });
     }
