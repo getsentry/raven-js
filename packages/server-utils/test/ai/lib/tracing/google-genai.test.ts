@@ -17,6 +17,7 @@ import {
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
+  GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_DECIDE, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
@@ -338,7 +339,14 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
   };
   const DECISION_RESPONSE = {
     answers: { wants_refund: { type: 'noul', noul: 0.97, confidence: 0.94 } },
-    usage: { total_input_tokens: 382, total_cached_tokens: 256, total_output_tokens: 0, total_tokens: 382 },
+    usage: {
+      total_input_tokens: 382,
+      total_tool_use_tokens: 8,
+      total_cached_tokens: 256,
+      total_output_tokens: 0,
+      total_thought_tokens: 12,
+      total_tokens: 402,
+    },
   };
 
   function fakeDecisionsClient(create = vi.fn().mockResolvedValue(DECISION_RESPONSE)) {
@@ -384,10 +392,12 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
     expect(json.description).toBe('decide models/gemini-3-flash');
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(json.data[GEN_AI_OPERATION_NAME]).toBe('decide');
-    expect(json.data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(382);
+    // Like `generateContent`, tool-use tokens count as input and thought tokens as output.
+    expect(json.data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(390);
     expect(json.data[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]).toBe(256);
-    expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(0);
-    expect(json.data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(382);
+    expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(12);
+    expect(json.data[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]).toBe(12);
+    expect(json.data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(402);
     expect(JSON.parse(json.data[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
       { type: 'evaluation', answers: DECISION_RESPONSE.answers },
     ]);
@@ -405,7 +415,7 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
     const { data } = spanToStaticSpanJSON(endedSpans[0]!);
     expect(data[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
     expect(data[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
-    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(382);
+    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(390);
   });
 
   it('marks a failed call as an internal error', async () => {
