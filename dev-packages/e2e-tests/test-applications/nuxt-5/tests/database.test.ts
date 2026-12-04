@@ -122,24 +122,24 @@ test.describe('database integration', () => {
     await request.get('/api/db-test?method=exec');
 
     const dbSpans = await dbSpansPromise;
-    const insertSpan = dbSpans.find(span => span.name === 'INSERT logs');
+    const insertSpan = dbSpans.find(span => span.name === 'INSERT exec_logs');
 
     expect(insertSpan).toBeDefined();
     expect(insertSpan?.attributes).toMatchObject({
-      'db.query.summary': { type: 'string', value: 'INSERT logs' },
-      'db.query.text': { type: 'string', value: `INSERT INTO logs (message, level) VALUES (?, ?)` },
+      'db.query.summary': { type: 'string', value: 'INSERT exec_logs' },
+      'db.query.text': { type: 'string', value: `INSERT INTO exec_logs (message, level) VALUES (?, ?)` },
       'db.system.name': { type: 'string', value: DB_SYSTEM_NAME },
       'sentry.origin': { type: 'string', value: DB_ORIGIN },
     });
 
     // DDL statements are summarized as `{operation} {table}` as well, with the statement on the attribute
-    expect(dbSpans.find(span => span.name === 'DROP TABLE logs')?.attributes).toMatchObject({
-      'db.query.text': { type: 'string', value: 'DROP TABLE IF EXISTS logs' },
+    expect(dbSpans.find(span => span.name === 'DROP TABLE exec_logs')?.attributes).toMatchObject({
+      'db.query.text': { type: 'string', value: 'DROP TABLE IF EXISTS exec_logs' },
     });
-    expect(dbSpans.find(span => span.name === 'CREATE TABLE logs')?.attributes).toMatchObject({
+    expect(dbSpans.find(span => span.name === 'CREATE TABLE exec_logs')?.attributes).toMatchObject({
       'db.query.text': {
         type: 'string',
-        value: 'CREATE TABLE logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)',
+        value: 'CREATE TABLE exec_logs (id INTEGER PRIMARY KEY, message TEXT, level TEXT)',
       },
     });
   });
@@ -191,15 +191,15 @@ test.describe('database integration', () => {
     const error = await errorPromise;
 
     const dbBreadcrumb = error.breadcrumbs?.find(
-      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO logs'),
+      breadcrumb => breadcrumb.category === 'query' && breadcrumb.message?.includes('INSERT INTO error_logs'),
     );
 
     expect(dbBreadcrumb).toBeDefined();
-    expect(dbBreadcrumb?.message).toBe(`INSERT INTO logs (message, level) VALUES (?, ?)`);
+    expect(dbBreadcrumb?.message).toBe(`INSERT INTO error_logs (message, level) VALUES (?, ?)`);
     expect(dbBreadcrumb?.data).toMatchObject(
       RUNTIME === 'cloudflare'
         ? { 'db.operation.name': 'exec' }
-        : { 'db.query.text': `INSERT INTO logs (message, level) VALUES (?, ?)` },
+        : { 'db.query.text': `INSERT INTO error_logs (message, level) VALUES (?, ?)` },
     );
   });
 

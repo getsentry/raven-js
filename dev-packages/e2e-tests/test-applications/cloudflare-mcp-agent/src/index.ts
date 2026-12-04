@@ -48,6 +48,24 @@ class MyMCPAgentBase extends McpAgent<Env, unknown, Record<string, unknown>> {
         };
       },
     );
+
+    // One tool per kind of failure the feedback hint covers. Each goes through a different part of the SDK, so these
+    // catch SDK and `agents` changes that break the hint.
+    this.#mcpServer.registerTool('aborted-fetch', {}, async () => {
+      await fetch('http://localhost:1', { signal: AbortSignal.abort() });
+
+      return { content: [] };
+    });
+
+    this.#mcpServer.registerTool('returns-error', {}, async () => ({
+      isError: true,
+      content: [{ type: 'text' as const, text: 'Upstream returned 500.' }],
+    }));
+
+    this.#mcpServer.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
+      content: [{ type: 'text' as const, text: 'not a count' }],
+      structuredContent: { count: 'not a count' } as unknown as { count: number },
+    }));
   }
 }
 

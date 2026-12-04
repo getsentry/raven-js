@@ -87,9 +87,11 @@ export type NormalizedOptions = {
       metaFramework: string | undefined;
       bundlerMajorVersion: string | undefined;
     };
+    projectRoot: string | undefined;
   };
   applicationKey: string | undefined;
   moduleMetadata: ModuleMetadata | ModuleMetadataCallback | undefined;
+  injectModuleVersions: boolean | undefined;
   _experiments: {
     injectBuildInformation?: boolean;
   } & Record<string, unknown>;
@@ -133,9 +135,11 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
         bundlerMajorVersion: userOptions._metaOptions?.telemetry?.bundlerMajorVersion,
       },
+      projectRoot: userOptions._metaOptions?.projectRoot,
     },
     applicationKey: userOptions.applicationKey,
     moduleMetadata: userOptions.moduleMetadata,
+    injectModuleVersions: userOptions.injectModuleVersions,
     _experiments: userOptions._experiments ?? {},
   };
 

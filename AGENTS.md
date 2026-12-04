@@ -64,6 +64,9 @@ Uses **Git Flow** (see `docs/gitflow.md`).
 - Never apply the `Accept Bundlesize Increase` label.
 - When you review, do not ask for a regression test on a `fix(deps)` PR that only bumps a first-party package (`sentry`,
   `@sentry/*`) to a version with the fix, or on an early PR of a stack when a later PR of the stack adds the tests.
+- Junior (`sentry-junior[bot]`), on a PR that you opened: a comment that only asks `@sentry-junior` for a review starts
+  a separate review run, and that run posts the review. Do not review, post a review, or push in answer to that comment.
+  Act on all other comments as usual, for example a reply that asks you to fix a finding.
 - **Keep PR descriptions condensed** — usually a few sentences. Explain the _reasoning_: why the change is needed, and any non-obvious decisions or tradeoffs made along the way. Do **not** walk through the implementation or describe what changed file-by-file — the diff already shows that. Only go longer when the decisions genuinely warrant it.
 
 ## Architecture
