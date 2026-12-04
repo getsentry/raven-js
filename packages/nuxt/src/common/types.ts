@@ -96,4 +96,19 @@ export type SentryNuxtModuleOptions = BuildTimeOptionsBase & {
    * mode. It will be removed in a future major version together with that mode.
    */
   experimental_entrypointWrappedFunctions?: string[];
+
+  /**
+   * Options that are experimental and can change in a minor release.
+   */
+  _experimental?: {
+    /**
+     * Monitors the cron jobs of `vercel.json` with Sentry Crons when the app runs on Vercel.
+     * The monitor slug is the path of the cron job.
+     *
+     * Needs tracing (any sample rate), because a check-in starts and ends with the span of the cron request.
+     *
+     * @default false
+     */
+    vercelCronsMonitoring?: boolean;
+  };
 };

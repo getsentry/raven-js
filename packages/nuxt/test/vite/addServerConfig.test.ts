@@ -219,6 +219,24 @@ describe('addServerConfigPlugin', () => {
     );
   });
 
+  it('passes the cron jobs of vercel.json to the server SDK', () => {
+    const { nuxt } = createFakeNuxt();
+
+    addServerConfigPlugin(nuxt, APP_CONFIG, true, false, '[{"path":"/api/cron","schedule":"0 * * * *"}]');
+
+    expect(templateContents('sentry-runtime-flags.mjs', nuxt)).toContain(
+      'globalThis._sentryVercelCronsConfig = "[{\\"path\\":\\"/api/cron\\",\\"schedule\\":\\"0 * * * *\\"}]";',
+    );
+  });
+
+  it('sets no cron jobs without the cron jobs of vercel.json', () => {
+    const { nuxt } = createFakeNuxt();
+
+    addServerConfigPlugin(nuxt, APP_CONFIG, true, false);
+
+    expect(templateContents('sentry-runtime-flags.mjs', nuxt)).not.toContain('_sentryVercelCronsConfig');
+  });
+
   it('marks the config and the flags as side-effectful so tree shaking cannot drop them', () => {
     const { nuxt } = createFakeNuxt();
     nuxt.options.nitro.moduleSideEffects = ['unenv/polyfill/'];

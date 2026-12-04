@@ -116,6 +116,7 @@ export function addServerConfigPlugin(
   serverConfigFile: string,
   isLegacyNitro: boolean,
   hasCloudflareOptionsFile: boolean,
+  vercelCronsJson?: string,
 ): void {
   const configPath = createResolver(nuxt.options.rootDir).resolve(serverConfigFile);
   let publicFilePaths: string[] = [];
@@ -123,7 +124,7 @@ export function addServerConfigPlugin(
   nuxt.hook('nitro:init', nitro => {
     publicFilePaths = getNitroPublicFilePaths(nitro, nuxt);
   });
-  const runtimeFlagsTemplate = addRuntimeFlagsTemplate(() => publicFilePaths);
+  const runtimeFlagsTemplate = addRuntimeFlagsTemplate(() => publicFilePaths, vercelCronsJson);
 
   const configPluginTemplate = addTemplate({
     filename: 'sentry-server-config-plugin.mjs',

@@ -1,6 +1,15 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+
+// The SDK reads `vercel.json` only in a Vercel build.
+process.env.VERCEL = '1';
+
 export default defineNuxtConfig({
   modules: ['@sentry/nuxt/module'],
+  sentry: {
+    _experimental: {
+      vercelCronsMonitoring: true,
+    },
+  },
   imports: {
     autoImport: false,
   },
@@ -12,6 +21,8 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
+    // `VERCEL` would otherwise select the Vercel preset.
+    preset: 'node-server',
     experimental: {
       database: true,
     },
