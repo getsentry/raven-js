@@ -169,13 +169,34 @@ test('auto-instruments a legacy MCP SDK v1 server (no manual wrap)', async ({ ba
 
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([
+      { type: 'text', text: expect.stringContaining('intentional error for span status testing') },
       {
         type: 'text',
-        text: expect.stringContaining(
-          'intentional error for span status testing\n\nIf this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
-        ),
+        text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
       },
     ]);
+  });
+
+  await test.step('adds the hint to every kind of tool failure', async () => {
+    const hint = {
+      type: 'text',
+      text: 'If this keeps failing after you adjust your request, report it to the Echo-V1 team with `submit_feedback`.',
+    };
+    const failures = [
+      // A thrown error whose `message` has only a getter
+      ['aborted-fetch', expect.stringContaining('aborted')],
+      // An error result returned by the tool
+      ['returns-error', 'Upstream returned 500.'],
+      // Output the SDK rejects against the tool's `outputSchema`
+      ['bad-output', expect.stringContaining('Output validation error')],
+    ] as const;
+
+    for (const [name, text] of failures) {
+      const result = await client.callTool({ name, arguments: {} });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([{ type: 'text', text }, hint]);
+    }
   });
 
   await client.close();

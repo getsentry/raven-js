@@ -57,6 +57,7 @@
     "@sentry/rrweb": "2.48.2"
   },
   "dependencies": {
+    "@sentry/browser-utils": "11.23.0",
     "@sentry/replay": "11.23.0",
     "@sentry/core": "11.23.0"
   },
