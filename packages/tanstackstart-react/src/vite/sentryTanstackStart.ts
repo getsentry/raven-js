@@ -2,7 +2,7 @@ import type { BuildTimeOptionsBase, ReactComponentAnnotationOptions } from '@sen
 import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import type { Plugin } from 'vite';
-import { makeAutoInstrumentMiddlewarePlugin } from './autoInstrumentMiddleware';
+import { makeTransformPlugin } from './autoInstrumentMiddleware';
 import { makeComposeNitroServiceSourceMapsPlugin, makeEnableNitroSourceMapsPlugin } from './nitroSourceMaps';
 import { getRuntimeRelease } from './release';
 import { makeRoutePatternPlugin } from './routePatterns';
@@ -107,9 +107,12 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     plugins.push(makeTunnelRoutePlugin(tunnelRoute, options.debug));
   }
 
+  // Also in development, so that the dev server gives the same spans and attributes as a build.
+  const transformPlugin = makeTransformPlugin(options);
+
   // only add build-time plugins in production builds
   if (isDevelopment) {
-    return plugins;
+    return transformPlugin ? [...plugins, transformPlugin] : plugins;
   }
 
   // The bundler plugin does not get `sourcemaps.deleteSourcemapsAfterUpload`.
@@ -143,9 +146,8 @@ export function sentryTanstackStart(options: SentryTanstackStartOptions = {}): P
     makeComposeNitroServiceSourceMapsPlugin(),
   );
 
-  // middleware auto-instrumentation
-  if (options.autoInstrumentMiddleware !== false) {
-    plugins.push(makeAutoInstrumentMiddlewarePlugin({ enabled: true, debug: options.debug }));
+  if (transformPlugin) {
+    plugins.push(transformPlugin);
   }
 
   return plugins;

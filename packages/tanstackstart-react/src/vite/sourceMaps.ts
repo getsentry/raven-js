@@ -132,10 +132,15 @@ export function makeAddSentryVitePlugin(
 
   // Nitro bundles the output of its services again. Debug IDs from a service would end up in Nitro's output and point
   // to the service's source maps instead of Nitro's.
-  return sentryPlugins.map(plugin => ({
-    ...plugin,
-    applyToEnvironment: (environment: PluginEnvironment) => !isNitroService(environment),
-  }));
+  return (
+    sentryPlugins
+      // The SDK's own transform plugin annotates components, in one pass with its other rules.
+      .filter(plugin => plugin.name !== 'sentry-vite-transform')
+      .map(plugin => ({
+        ...plugin,
+        applyToEnvironment: (environment: PluginEnvironment) => !isNitroService(environment),
+      }))
+  );
 }
 
 /**

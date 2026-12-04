@@ -2,7 +2,7 @@ import { parseSync, type Plugin } from 'vite';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadParser, parseModule } from '@sentry/bundler-plugins/rewriter';
 import {
-  makeAutoInstrumentMiddlewarePlugin,
+  makeTransformPlugin,
   wrapGlobalMiddleware,
   wrapRouteMiddleware,
   wrapServerFnMiddleware,
@@ -13,10 +13,13 @@ beforeAll(async () => {
 });
 
 type PluginWithTransform = Plugin & {
-  transform: (code: string, id: string) => { code: string; map: unknown } | null;
+  transform: {
+    filter: { id: RegExp[] };
+    handler: (code: string, id: string) => { code: string; map: unknown } | null;
+  };
 };
 
-describe('makeAutoInstrumentMiddlewarePlugin', () => {
+describe('makeTransformPlugin', () => {
   const createStartFile = `
 import { createStart } from '@tanstack/react-start';
 createStart(() => ({ requestMiddleware: [authMiddleware] }));
@@ -32,57 +35,114 @@ export const Route = createFileRoute('/foo')({
 });
 `;
 
+  const tsxRouteFile = `import { createFileRoute } from '@tanstack/react-router';
+export const Route = createFileRoute('/foo')({
+  server: { middleware: [authMiddleware] },
+  component: Page,
+});
+function Page() {
+  return <main>hello</main>;
+}
+function Skipped() {
+  return <div />;
+}
+`;
+
   it('does not instrument non-TS/JS files', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/start.css');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.css');
 
     expect(result).toBeNull();
   });
 
-  it('does not instrument when enabled is false', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin({ enabled: false }) as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/start.ts');
+  it('makes no plugin when no rule is on', () => {
+    expect(makeTransformPlugin({ autoInstrumentMiddleware: false })).toBeUndefined();
+  });
 
-    expect(result).toBeNull();
+  it('only annotates components when the middleware rules are off', () => {
+    const plugin = makeTransformPlugin({
+      autoInstrumentMiddleware: false,
+      reactComponentAnnotation: { enabled: true },
+    }) as PluginWithTransform;
+    const result = plugin.transform.handler(tsxRouteFile, '/app/routes/foo.tsx');
+
+    expect(result!.code).toContain('middleware: [authMiddleware]');
+    expect(result!.code).toContain('<main data-sentry-component="Page" data-sentry-source-file="foo.tsx">');
+  });
+
+  it('wraps middleware and annotates components in one pass, with one source map', () => {
+    const plugin = makeTransformPlugin({
+      reactComponentAnnotation: { enabled: true, ignoredComponents: ['Skipped'] },
+    }) as PluginWithTransform;
+    const parse = vi.fn((input: string, options: object) => parseSync('module', input, options).program);
+
+    const result = plugin.transform.handler.call(
+      { meta: { rolldownVersion: '1.2.11' }, parse },
+      tsxRouteFile,
+      '/app/routes/foo.tsx',
+    );
+
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(result!.code).toBe(`import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
+import { createFileRoute } from '@tanstack/react-router';
+export const Route = createFileRoute('/foo')({
+  server: { middleware: wrapMiddlewaresWithSentry({ authMiddleware }) },
+  component: Page,
+});
+function Page() {
+  return <main data-sentry-component="Page" data-sentry-source-file="foo.tsx">hello</main>;
+}
+function Skipped() {
+  return <div />;
+}
+`);
+    expect(result!.map).toMatchObject({ sources: ['/app/routes/foo.tsx'], names: expect.arrayContaining(['Page']) });
+  });
+
+  it('only calls the hook for source files', () => {
+    const { filter } = (makeTransformPlugin() as PluginWithTransform).transform;
+
+    expect(filter.id.some(pattern => pattern.test('/app/routes/foo.tsx?tss-serverfn-split'))).toBe(true);
+    expect(filter.id.some(pattern => pattern.test('/app/styles.css'))).toBe(false);
   });
 
   it('does not instrument files without createStart or createFileRoute', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = "export const foo = 'bar';";
-    const result = plugin.transform(code, '/app/other.ts');
+    const result = plugin.transform.handler(code, '/app/other.ts');
 
     expect(result).toBeNull();
   });
 
   it('does not instrument files that already use wrapMiddlewaresWithSentry', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
 createStart(() => ({ requestMiddleware: wrapMiddlewaresWithSentry({ myMiddleware }) }));
 `;
-    const result = plugin.transform(code, '/app/start.ts');
+    const result = plugin.transform.handler(code, '/app/start.ts');
 
     expect(result).toBeNull();
   });
 
   it('adds import statement when wrapping middlewares', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/start.ts');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.ts');
 
     expect(result).not.toBeNull();
     expect(result!.code).toContain("import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react'");
   });
 
   it('uses a wrapper the module imports through a re-export', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createFileRoute } from '@tanstack/react-router';
 import { wrapMiddlewaresWithSentry } from '~/lib/sentry';
 export const Route = createFileRoute('/a')({ server: { middleware: wrapMiddlewaresWithSentry({ authMiddleware }) } });
 export const Other = createFileRoute('/b')({ server: { middleware: [loggingMiddleware] } });
 `;
-    const result = plugin.transform(code, '/app/routes/a.ts');
+    const result = plugin.transform.handler(code, '/app/routes/a.ts');
 
     expect(result).not.toBeNull();
     expect(result!.code.match(/import \{ wrapMiddlewaresWithSentry \}/g)).toHaveLength(1);
@@ -90,44 +150,44 @@ export const Other = createFileRoute('/b')({ server: { middleware: [loggingMiddl
   });
 
   it('adds a value import when the module imports the wrapper only as a type', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createFileRoute } from '@tanstack/react-router';
 import type { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
 export const Route = createFileRoute('/a')({ server: { middleware: [authMiddleware] } });
 `;
-    const result = plugin.transform(code, '/app/routes/a.ts');
+    const result = plugin.transform.handler(code, '/app/routes/a.ts');
 
     expect(result!.code).toContain("import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';");
   });
 
   it('instruments server function middlewares in a module whose id ends in a query', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createServerFn } from '@tanstack/react-start';
 const serverFn = createServerFn().middleware([authMiddleware]).handler(async () => ({}));
 `;
-    const result = plugin.transform(code, '/app/routes/foo.tsx?tss-serverfn-split');
+    const result = plugin.transform.handler(code, '/app/routes/foo.tsx?tss-serverfn-split');
 
     expect(result).not.toBeNull();
     expect(result!.code).toContain('.middleware(wrapMiddlewaresWithSentry({ authMiddleware }))');
   });
 
   it('does not instrument non-TS/JS files whose id ends in a query', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/start.css?direct');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.css?direct');
 
     expect(result).toBeNull();
   });
 
   it('instruments both start files and route files', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
 
-    const startResult = plugin.transform(createStartFile, '/app/start.ts');
+    const startResult = plugin.transform.handler(createStartFile, '/app/start.ts');
     expect(startResult).not.toBeNull();
     expect(startResult!.code).toContain('wrapMiddlewaresWithSentry');
 
-    const routeResult = plugin.transform(routeFile, '/app/routes/foo.ts');
+    const routeResult = plugin.transform.handler(routeFile, '/app/routes/foo.ts');
     expect(routeResult).not.toBeNull();
     expect(routeResult!.code).toContain('wrapMiddlewaresWithSentry');
   });
@@ -135,12 +195,12 @@ const serverFn = createServerFn().middleware([authMiddleware]).handler(async () 
   it('warns about middlewares that cannot be auto-wrapped', () => {
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 createStart(() => ({ requestMiddleware: [getMiddleware()] }));
 `;
-    plugin.transform(code, '/app/start.ts');
+    plugin.transform.handler(code, '/app/start.ts');
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Could not auto-instrument requestMiddleware'));
 
@@ -150,12 +210,12 @@ createStart(() => ({ requestMiddleware: [getMiddleware()] }));
   it('keeps the warning text for middlewares that cannot be auto-wrapped', () => {
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 createStart(() => ({ requestMiddleware: [getMiddleware()], functionMiddleware: [...shared] }));
 `;
-    plugin.transform(code, '/app/start.ts');
+    plugin.transform.handler(code, '/app/start.ts');
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(
       '[Sentry] Could not auto-instrument requestMiddleware and functionMiddleware in /app/start.ts. ' +
@@ -166,22 +226,22 @@ createStart(() => ({ requestMiddleware: [getMiddleware()], functionMiddleware: [
   });
 
   it('returns a source map for the rewritten code', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/start.ts');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/start.ts');
 
     expect(result!.map).toEqual(expect.objectContaining({ mappings: expect.any(String) }));
     expect(() => parseModule(result!.code, '/app/start.ts')).not.toThrow();
   });
 
   it('instruments a createStart file whose id does not contain "start"', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(createStartFile, '/app/src/app-entry.ts');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(createStartFile, '/app/src/app-entry.ts');
 
     expect(result!.code).toContain('requestMiddleware: wrapMiddlewaresWithSentry({ authMiddleware })');
   });
 
   it('wraps the other sites of a file in which one site is already wrapped', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createStart } from '@tanstack/react-start';
 import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react';
@@ -190,7 +250,7 @@ createStart(() => ({
   functionMiddleware: [loggingMiddleware],
 }));
 `;
-    const result = plugin.transform(code, '/app/start.ts');
+    const result = plugin.transform.handler(code, '/app/start.ts');
 
     expect(result!.code).toContain('requestMiddleware: wrapMiddlewaresWithSentry({ myMiddleware })');
     expect(result!.code).toContain('functionMiddleware: wrapMiddlewaresWithSentry({ loggingMiddleware })');
@@ -198,8 +258,8 @@ createStart(() => ({
   });
 
   it("inserts the import after a 'use server' directive", () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
-    const result = plugin.transform(`'use server';\n${createStartFile}`, '/app/start.ts');
+    const plugin = makeTransformPlugin() as PluginWithTransform;
+    const result = plugin.transform.handler(`'use server';\n${createStartFile}`, '/app/start.ts');
 
     expect(result!.code).toMatch(
       /^'use server';\nimport \{ wrapMiddlewaresWithSentry \} from '@sentry\/tanstackstart-react';/,
@@ -207,22 +267,22 @@ createStart(() => ({
   });
 
   it("parses with Rolldown's `this.parse` in Vite 8", () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const parse = vi.fn((input: string, options: object) => parseSync('module', input, options).program);
     const code = `${createStartFile}const typed: string = '';\n`;
 
-    const result = plugin.transform.call({ meta: { rolldownVersion: '1.2.11' }, parse }, code, '/app/start.ts');
+    const result = plugin.transform.handler.call({ meta: { rolldownVersion: '1.2.11' }, parse }, code, '/app/start.ts');
     expect(parse).toHaveBeenCalledWith(code, { lang: 'ts', preserveParens: false });
     expect(result!.code).toContain('requestMiddleware: wrapMiddlewaresWithSentry({ authMiddleware })');
   });
 
   it('instruments server function middlewares', () => {
-    const plugin = makeAutoInstrumentMiddlewarePlugin() as PluginWithTransform;
+    const plugin = makeTransformPlugin() as PluginWithTransform;
     const code = `
 import { createServerFn } from '@tanstack/react-start';
 export const serverFn = createServerFn().middleware([authMiddleware]).handler(async () => ({}));
 `;
-    const result = plugin.transform(code, '/app/routes/foo.ts');
+    const result = plugin.transform.handler(code, '/app/routes/foo.ts');
 
     expect(result!.code).toContain('.middleware(wrapMiddlewaresWithSentry({ authMiddleware }))');
     expect(result!.code).toContain("import { wrapMiddlewaresWithSentry } from '@sentry/tanstackstart-react'");

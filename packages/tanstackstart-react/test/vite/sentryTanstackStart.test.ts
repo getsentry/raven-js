@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeAutoInstrumentMiddlewarePlugin } from '../../src/vite/autoInstrumentMiddleware';
+import { makeTransformPlugin } from '../../src/vite/autoInstrumentMiddleware';
 import { sentryTanstackStart, type SentryTanstackStartOptions } from '../../src/vite/sentryTanstackStart';
 import { makeServerInstrumentationPlugin } from '../../src/vite/serverInstrumentation';
 import { makeAddSentryVitePlugin } from '../../src/vite/sourceMaps';
@@ -35,7 +35,7 @@ const mockServerInstrumentationPlugin: Plugin = {
 };
 
 const mockMiddlewarePlugin: Plugin = {
-  name: 'sentry-tanstack-middleware-auto-instrument',
+  name: 'sentry-vite-transform',
   apply: 'build',
   transform: vi.fn(),
 };
@@ -93,7 +93,9 @@ vi.mock('../../src/vite/serverInstrumentation', () => ({
 }));
 
 vi.mock('../../src/vite/autoInstrumentMiddleware', () => ({
-  makeAutoInstrumentMiddlewarePlugin: vi.fn(() => mockMiddlewarePlugin),
+  makeTransformPlugin: vi.fn((options: SentryTanstackStartOptions) =>
+    options.autoInstrumentMiddleware === false ? undefined : mockMiddlewarePlugin,
+  ),
 }));
 
 const getRuntimeRelease = vi.fn<(options: SentryTanstackStartOptions) => string | undefined>(() => undefined);
@@ -284,16 +286,22 @@ describe('sentryTanstackStart()', () => {
       ]);
     });
 
-    it('passes correct options to makeAutoInstrumentMiddlewarePlugin', () => {
-      sentryTanstackStart({ debug: true, sourcemaps: { disable: true } });
+    it('includes the transform plugin in development mode', () => {
+      process.env.NODE_ENV = 'development';
 
-      expect(makeAutoInstrumentMiddlewarePlugin).toHaveBeenCalledWith({ enabled: true, debug: true });
+      expect(sentryTanstackStart()).toEqual([
+        mockRoutePatternPlugin,
+        mockTunnelBasePathPlugin,
+        mockServerEntryTunnelPlugin,
+        mockMiddlewarePlugin,
+      ]);
     });
 
-    it('passes debug: undefined when not specified', () => {
-      sentryTanstackStart({ sourcemaps: { disable: true } });
+    it('passes the options to makeTransformPlugin', () => {
+      const options = { debug: true, reactComponentAnnotation: { enabled: true }, sourcemaps: { disable: true } };
+      sentryTanstackStart(options);
 
-      expect(makeAutoInstrumentMiddlewarePlugin).toHaveBeenCalledWith({ enabled: true, debug: undefined });
+      expect(makeTransformPlugin).toHaveBeenCalledWith(options);
     });
   });
 
