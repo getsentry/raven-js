@@ -28,17 +28,49 @@ const BROWSER_TEST_PACKAGES = [
   '@sentry/wasm',
 ];
 
-function getAllPackages(): string[] {
+function getWorkspacePaths(): string[] {
   const { workspaces }: { workspaces: string[] } = JSON.parse(
     fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf-8'),
   );
+  return workspaces;
+}
 
-  return workspaces.map(workspacePath => {
+function getAllPackages(): string[] {
+  return getWorkspacePaths().map(workspacePath => {
     const { name }: { name: string } = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), workspacePath, 'package.json'), 'utf-8'),
     );
     return name;
   });
+}
+
+/**
+ * Vitest 5 needs Node.js 22.12 or newer. The SDK still supports older versions, so their unit tests run on Vitest 4,
+ * which the root package.json installs as `vitest-4`.
+ */
+function needsVitest4(): boolean {
+  const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
+  return major < 22 || (major === 22 && minor < 12);
+}
+
+/**
+ * Points every `vitest` bin of the workspace at Vitest 4, so `pnpm run test` in each package runs it.
+ * Returns a function that restores the original bins.
+ */
+function useVitest4(): () => void {
+  const vitest4 = path.join(process.cwd(), 'node_modules', 'vitest-4', 'vitest.mjs');
+  const bins = ['.', ...getWorkspacePaths()]
+    .map(workspacePath => path.join(process.cwd(), workspacePath, 'node_modules', '.bin', 'vitest'))
+    .filter(bin => fs.existsSync(bin));
+
+  const originals = new Map(bins.map(bin => [bin, fs.readFileSync(bin)]));
+  for (const bin of bins) {
+    fs.writeFileSync(bin, `#!/bin/sh\nexec node ${JSON.stringify(vitest4)} "$@"\n`);
+  }
+
+  return () => {
+    originals.forEach((content, bin) => fs.writeFileSync(bin, content));
+  };
 }
 
 /**
@@ -75,10 +107,15 @@ function runTests(): void {
       });
   }
 
-  if (RUN_AFFECTED) {
-    runAffectedTests(ignores);
-  } else {
-    runAllTests(ignores);
+  const restoreVitest = !BUILD_ONLY && needsVitest4() ? useVitest4() : undefined;
+  try {
+    if (RUN_AFFECTED) {
+      runAffectedTests(ignores);
+    } else {
+      runAllTests(ignores);
+    }
+  } finally {
+    restoreVitest?.();
   }
 }
 

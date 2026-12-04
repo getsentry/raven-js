@@ -6,23 +6,23 @@ const pkgJson = {
   dependencies: {} as Record<string, string>,
   devDependencies: {} as Record<string, string>,
 };
+vi.mock('fs', () => {
+  return {
+    existsSync: () => existsFile,
+    promises: {
+      readFile: () => {
+        return Promise.resolve(JSON.stringify(pkgJson));
+      },
+    },
+  };
+});
+
 describe('detectAdapter', () => {
   beforeEach(() => {
     existsFile = true;
     vi.clearAllMocks();
     pkgJson.dependencies = {};
     pkgJson.devDependencies = {};
-  });
-
-  vi.mock('fs', () => {
-    return {
-      existsSync: () => existsFile,
-      promises: {
-        readFile: () => {
-          return Promise.resolve(JSON.stringify(pkgJson));
-        },
-      },
-    };
   });
 
   const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -32,7 +32,7 @@
     "@vercel/nft": "^1.11.16",
     "rollup": "^4.60.3",
     "vite": "^8.4.1",
-    "vitest": "^4.1.12",
+    "vitest": "^5.1.2",
     "webpack": "^5.112.2"
   },
   "type": "module",

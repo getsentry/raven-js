@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFetchTransport } from '../../src/transports/fetch';
 import type { BrowserTransportOptions } from '../../src/transports/types';
 
+vi.mock('@sentry/browser-utils', async importOriginal => ({
+  ...(await importOriginal()),
+  getNativeImplementation: () => undefined,
+}));
+
 const DEFAULT_FETCH_TRANSPORT_OPTIONS: BrowserTransportOptions = {
   url: 'https://sentry.io/api/42/store/?sentry_key=123&sentry_version=7',
   recordDroppedEvent: () => undefined,
@@ -118,11 +123,6 @@ describe('fetchTransport', () => {
   });
 
   it('handles when native fetch implementation is undefined', async () => {
-    vi.mock('@sentry/browser-utils', async importOriginal => ({
-      ...(await importOriginal()),
-      getNativeImplementation: () => undefined,
-    }));
-
     const transport = makeFetchTransport(DEFAULT_FETCH_TRANSPORT_OPTIONS);
 
     await expect(() => transport.send(ERROR_ENVELOPE)).rejects.toThrow('nativeFetch is not a function');

@@ -7,36 +7,36 @@ import { getAdapterOutputDir, getHooksFileName, loadSvelteConfig } from '../../s
 
 let existsFile: any;
 
+vi.mock('fs', async importOriginal => {
+  const actual = await importOriginal<typeof FsModule>();
+  return {
+    ...actual,
+    existsSync: () => existsFile,
+  };
+});
+
+vi.mock(`${process.cwd()}/svelte.config.js`, () => {
+  return {
+    default: {
+      kit: {
+        adapter: {},
+      },
+    },
+  };
+});
+
+// url apparently doesn't exist in the test environment, therefore we mock it:
+vi.mock('url', () => {
+  return {
+    pathToFileURL: (path: string) => {
+      return {
+        href: path,
+      };
+    },
+  };
+});
+
 describe('loadSvelteConfig', () => {
-  vi.mock('fs', async importOriginal => {
-    const actual = await importOriginal<typeof FsModule>();
-    return {
-      ...actual,
-      existsSync: () => existsFile,
-    };
-  });
-
-  vi.mock(`${process.cwd()}/svelte.config.js`, () => {
-    return {
-      default: {
-        kit: {
-          adapter: {},
-        },
-      },
-    };
-  });
-
-  // url apparently doesn't exist in the test environment, therefore we mock it:
-  vi.mock('url', () => {
-    return {
-      pathToFileURL: (path: string) => {
-        return {
-          href: path,
-        };
-      },
-    };
-  });
-
   beforeEach(() => {
     existsFile = true;
     vi.clearAllMocks();

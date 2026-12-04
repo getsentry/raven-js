@@ -4,6 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, test, vi } from
 import type { ComponentPublicInstance } from 'vue';
 import { extractErrorContext, reportNuxtError } from '../../src/runtime/utils';
 
+vi.mock('@sentry/core', async importOriginal => {
+  const actual = await importOriginal();
+  return {
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    ...actual,
+    captureException: vi.fn(),
+    getClient: vi.fn(),
+  };
+});
+
 describe('extractErrorContext', () => {
   it('returns empty object for undefined or empty context', () => {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -105,17 +116,6 @@ describe('extractErrorContext', () => {
 });
 
 describe('reportNuxtError', () => {
-  vi.mock('@sentry/core', async importOriginal => {
-    const actual = await importOriginal();
-    return {
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
-      ...actual,
-      captureException: vi.fn(),
-      getClient: vi.fn(),
-    };
-  });
-
   const mockError = new Error('Test error');
 
   const mockInstance: ComponentPublicInstance = {

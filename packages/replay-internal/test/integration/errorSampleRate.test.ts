@@ -163,18 +163,6 @@ describe('Integration | errorSampleRate', () => {
     });
 
     it('loads an old session with a previousSessionId set and can send buffered replay', async () => {
-      vi.mock('../../src/session/fetchSession', () => ({
-        fetchSession: () => ({
-          id: 'newreplayid',
-          started: BASE_TIMESTAMP,
-          lastActivity: BASE_TIMESTAMP,
-          segmentId: 0,
-          sampled: 'buffer',
-          previousSessionId: 'previoussessionid',
-          dirty: false,
-        }),
-      }));
-
       const ADVANCED_TIME = 86400000;
       const optionsEvent = createOptionsEvent(replay);
 
@@ -245,7 +233,6 @@ describe('Integration | errorSampleRate', () => {
           },
         ]),
       });
-      vi.unmock('../../src/session/fetchSession');
       await waitForFlush();
     });
 

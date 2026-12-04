@@ -11,6 +11,11 @@ import { addEvent } from '../../src/util/addEvent';
 import { BASE_TIMESTAMP, mockSdk } from '../index';
 import { getTestEventCheckout, getTestEventIncremental } from '../utils/getTestEvent';
 
+vi.mock('../../src/constants', async requireActual => ({
+  ...(await requireActual<any>()),
+  REPLAY_MAX_EVENT_BUFFER_SIZE: 500,
+}));
+
 describe('Integration | eventBuffer | Event Buffer Max Size', () => {
   let replay: ReplayContainer;
   let integration: Replay;
@@ -41,11 +46,6 @@ describe('Integration | eventBuffer | Event Buffer Max Size', () => {
 
   it('does not add replay breadcrumb when stopped due to event buffer limit', async () => {
     const TEST_EVENT = getTestEventIncremental({ timestamp: BASE_TIMESTAMP });
-
-    vi.mock('../../src/constants', async requireActual => ({
-      ...(await requireActual<any>()),
-      REPLAY_MAX_EVENT_BUFFER_SIZE: 500,
-    }));
 
     await integration.stop();
     integration.startBuffering();

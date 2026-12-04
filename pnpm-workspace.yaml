@@ -79,6 +79,9 @@ overrides:
   postcss-url>minimatch: 3.1.5
   '@angular-devkit/build-angular>minimatch': 5.1.9
   nitropack>rollup-plugin-visualizer: ^6.0.3
+  # Vitest 5's optional `@types/node` peer excludes Node 20. Without this, pnpm links it to a newer
+  # `@types/node`, which splits `vite` into a second instance whose types do not match the first.
+  vitest>@types/node: ^20.19.0
 
 # Dependencies that import packages without declaring them. pnpm links these peers to the versions of the importer.
 packageExtensions:

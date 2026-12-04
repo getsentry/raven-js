@@ -21,6 +21,8 @@ export default defineConfig({
     __DEBUG_BUILD__: true,
   },
   test: {
+    // Vitest 5's default. Set explicitly so the Node 20 unit tests, which run on Vitest 4, behave the same.
+    clearMocks: true,
     coverage: {
       reportsDirectory: './coverage',
       exclude: [
