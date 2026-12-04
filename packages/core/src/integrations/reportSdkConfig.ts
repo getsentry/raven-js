@@ -6,6 +6,7 @@ import { count } from '../metrics/public-api';
 import { Scope } from '../scope';
 import type { Integration, IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
+import { fingerprintFunction } from '../utils/fingerprintFunction';
 import { fnv1a32 } from '../utils/hash';
 import { isPlainObject } from '../utils/is';
 import { isBrowser } from '../utils/isBrowser';
@@ -55,7 +56,7 @@ export const experimentalReportSdkConfigIntegration = defineIntegration(_experim
 // and unsupported values with fingerprints before hashing the config.
 function serialize(value: unknown, ancestors = new Set<object>()): unknown {
   if (typeof value === 'function') {
-    return `[Function:${fnv1a32(Function.prototype.toString.call(value))}]`;
+    return `[Function:${fingerprintFunction(value as (...args: never[]) => unknown)}]`;
   }
 
   // JSON throws on bigints and omits symbols.
@@ -106,6 +107,7 @@ const EXCLUDED_OPTIONS = new Set(['dist', 'dsn', 'environment', 'integrations', 
 function buildConfigAttributes(client: Client): Record<string, string> {
   const {
     sdk,
+    frameworks,
     optionsSetByUser = [],
     integrationsSetByUser,
     removedDefaultIntegrations,
@@ -113,6 +115,17 @@ function buildConfigAttributes(client: Client): Record<string, string> {
   const clientOptions = client.getOptions();
   // Server clients set their runtime as an option; browser clients have none.
   const runtime = 'runtime' in clientOptions ? clientOptions.runtime : isBrowser() ? { name: 'browser' } : undefined;
+  const reportedSdk = frameworks
+    ? {
+        ...sdk,
+        packages: [
+          ...(sdk?.packages || []),
+          ...Object.keys(frameworks)
+            .sort()
+            .map(name => ({ name: `npm:${name}`, version: frameworks[name] })),
+        ],
+      }
+    : sdk;
 
   // Only what the user passed, so SDK defaults never show up as config.
   const options: Record<string, unknown> = Object.fromEntries(
@@ -144,8 +157,8 @@ function buildConfigAttributes(client: Client): Record<string, string> {
 
   // The hash covers the whole payload, so a payload cached by its hash is never stale.
   const payload = JSON.stringify({
-    version: 4,
-    sdk: serialize(sdk),
+    version: 5,
+    sdk: serialize(reportedSdk),
     runtime: serialize(runtime),
     // Not an init() option, so it stays out of `options`.
     ...(removedDefaultIntegrations && { removed_default_integrations: removedDefaultIntegrations }),

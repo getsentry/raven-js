@@ -1,7 +1,7 @@
 import type { ClientReport, Envelope } from '@sentry/core';
 import { forEachEnvelopeItem } from '@sentry/core';
 import { assertEquals } from 'https://deno.land/std@0.212.0/assert/assert_equals.ts';
-import { close, getCurrentScope, init } from '../build/esm/index.js';
+import { close, flush, getCurrentScope, init } from '../build/esm/index.js';
 import type { DenoOptions } from '../build/esm/index.js';
 import { makeTestTransport } from './transport.ts';
 
@@ -33,6 +33,42 @@ async function waitForClientReport(clientReports: ClientReport[]): Promise<void>
     await new Promise(resolve => setTimeout(resolve, 10));
   }
 }
+
+Deno.test('sends a client report for dropped events on close', async () => {
+  const clientReports = initWithClientReports();
+
+  getCurrentScope().captureMessage('dropped');
+  await close();
+
+  assertEquals(
+    clientReports.map(report => report.discarded_events),
+    [[{ reason: 'before_send', category: 'error', quantity: 1 }]],
+  );
+});
+
+Deno.test('sends a client report for events dropped after async processing on flush', async () => {
+  const clientReports = initWithClientReports({
+    integrations: [
+      {
+        name: 'AsyncProcessor',
+        processEvent: async event => {
+          await Promise.resolve();
+          return event;
+        },
+      },
+    ],
+  });
+
+  getCurrentScope().captureMessage('dropped');
+  await flush();
+
+  assertEquals(
+    clientReports.map(report => report.discarded_events),
+    [[{ reason: 'before_send', category: 'error', quantity: 1 }]],
+  );
+
+  await close();
+});
 
 Deno.test('sends client reports on the flush interval', async () => {
   const clientReports = initWithClientReports({ clientReportFlushInterval: 50 });

@@ -6,6 +6,9 @@ import type * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as getBuildPluginOptionsModule from '../../../src/config/getBuildPluginOptions';
+import { getDeleteSourceMapsOption } from '../../../src/config/sourceMapOptions';
+import type { SentryBuildOptions } from '../../../src/config/types';
+import * as util from '../../../src/config/util';
 import {
   CLIENT_SDK_CONFIG_FILE,
   clientBuildContext,
@@ -76,35 +79,32 @@ describe('constructWebpackConfigFunction()', () => {
     expect(finalWebpackConfig.devtool).toEqual(customDevtool);
   });
 
-  it('automatically enables deleteSourcemapsAfterUpload for client builds when not explicitly set', async () => {
+  it('turns source map deletion on for client builds when not explicitly set', async () => {
     const getBuildPluginOptionsSpy = vi.spyOn(getBuildPluginOptionsModule, 'getBuildPluginOptions');
     vi.spyOn(coreServer, 'loadModule').mockImplementation(() => ({
       sentryWebpackPlugin: () => ({
         _name: 'sentry-webpack-plugin',
       }),
     }));
+    const sentryBuildTimeOptions: SentryBuildOptions = { sourcemaps: {} };
 
     await materializeFinalWebpackConfig({
       exportedNextConfig,
       incomingWebpackConfig: clientWebpackConfig,
       incomingWebpackBuildContext: clientBuildContext,
-      sentryBuildTimeOptions: {
-        sourcemaps: {},
-      },
+      sentryBuildTimeOptions,
     });
 
     expect(getBuildPluginOptionsSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        sentryBuildOptions: expect.objectContaining({
-          sourcemaps: {
-            deleteSourcemapsAfterUpload: true,
-          },
-        }),
+        sentryBuildOptions: sentryBuildTimeOptions,
         buildTool: 'webpack-client',
         distDirAbsPath: expect.any(String),
         releaseName: undefined,
       }),
     );
+    expect(sentryBuildTimeOptions.sourcemaps).toEqual({});
+    expect(getDeleteSourceMapsOption(sentryBuildTimeOptions)).toBe(true);
 
     getBuildPluginOptionsSpy.mockRestore();
   });
@@ -210,6 +210,48 @@ describe('constructWebpackConfigFunction()', () => {
     // publicly from `.next/static`. Generating them is the user's call via `devtool`.
     expect(finalWebpackConfig?.devtool).toBeUndefined();
   });
+
+  // With `useRunAfterProductionCompileHook`, the webpack plugins leave the upload and the deletion to
+  // the hook. Each row: why the hook is or is not set up, the Next.js config, the Next.js version,
+  // the user's `sourcemaps` options, and the client `devtool` of the final config.
+  it.each([
+    ['the hook is set up', {}, '15.4.1', undefined, 'hidden-source-map'],
+    ['the Next.js version does not support the hook', {}, '15.3.0', undefined, undefined],
+    [
+      '`compiler.runAfterProductionCompile` is not a function',
+      { compiler: { runAfterProductionCompile: 'not a function' } },
+      '15.4.1',
+      undefined,
+      undefined,
+    ],
+    ['the hook is not set up and `delete` is `false`', {}, '15.3.0', { delete: false }, 'hidden-source-map'],
+  ] as const)(
+    'sets the expected client devtool with `useRunAfterProductionCompileHook` when %s',
+    (_, nextConfig, nextJsVersion, sourcemaps, expectedDevtool) => {
+      const getNextjsVersionSpy = vi.spyOn(util, 'getNextjsVersion').mockReturnValue(nextJsVersion);
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sentryOptions: SentryBuildOptions = { useRunAfterProductionCompileHook: true, sourcemaps };
+
+      const finalNextConfig = materializeFinalNextConfig(
+        {
+          ...exportedNextConfig,
+          ...nextConfig,
+          webpack: () => ({ ...clientWebpackConfig }) as any,
+        } as typeof exportedNextConfig,
+        undefined,
+        sentryOptions,
+      );
+
+      const finalWebpackConfig = finalNextConfig.webpack?.(clientWebpackConfig, clientBuildContext);
+
+      // Without the hook, no step uploads or deletes the source maps. They would be served publicly
+      // from `.next/static`.
+      expect(finalWebpackConfig?.devtool).toBe(expectedDevtool);
+
+      getNextjsVersionSpy.mockRestore();
+      warnSpy.mockRestore();
+    },
+  );
 
   it('passes useRunAfterProductionCompileHook to getBuildPluginOptions when enabled', async () => {
     const getBuildPluginOptionsSpy = vi.spyOn(getBuildPluginOptionsModule, 'getBuildPluginOptions');
@@ -404,18 +446,10 @@ describe('constructWebpackConfigFunction()', () => {
         sentryBuildTimeOptions: {},
       });
 
-      const definePlugin = finalWebpackConfig.plugins?.find(
-        plugin => plugin.constructor.name === 'DefinePlugin',
-      ) as any;
+      const definePlugin = finalWebpackConfig.plugins?.find(plugin => plugin.constructor.name === 'DefinePlugin');
 
-      // Should not have a DefinePlugin for treeshaking (may have one for __SENTRY_SERVER_MODULES__)
-      if (definePlugin) {
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_DEBUG__');
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_TRACING__');
-        expect(definePlugin.definitions).not.toHaveProperty('__RRWEB_EXCLUDE_IFRAME__');
-        expect(definePlugin.definitions).not.toHaveProperty('__RRWEB_EXCLUDE_SHADOW_DOM__');
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_EXCLUDE_REPLAY_WORKER__');
-      }
+      // The Sentry webpack plugin injects `__SENTRY_SERVER_MODULES__`, so nothing else needs a DefinePlugin.
+      expect(definePlugin).toBeUndefined();
     });
 
     it('does not add DefinePlugin when treeshake option is empty object', async () => {
@@ -436,18 +470,9 @@ describe('constructWebpackConfigFunction()', () => {
         },
       });
 
-      const definePlugin = finalWebpackConfig.plugins?.find(
-        plugin => plugin.constructor.name === 'DefinePlugin',
-      ) as any;
+      const definePlugin = finalWebpackConfig.plugins?.find(plugin => plugin.constructor.name === 'DefinePlugin');
 
-      // Should not have treeshaking flags in DefinePlugin
-      if (definePlugin) {
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_DEBUG__');
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_TRACING__');
-        expect(definePlugin.definitions).not.toHaveProperty('__RRWEB_EXCLUDE_IFRAME__');
-        expect(definePlugin.definitions).not.toHaveProperty('__RRWEB_EXCLUDE_SHADOW_DOM__');
-        expect(definePlugin.definitions).not.toHaveProperty('__SENTRY_EXCLUDE_REPLAY_WORKER__');
-      }
+      expect(definePlugin).toBeUndefined();
     });
 
     it('adds __SENTRY_DEBUG__ flag when debugLogging is true', async () => {
@@ -699,9 +724,7 @@ describe('constructWebpackConfigFunction()', () => {
         },
       });
 
-      const definePlugin = finalWebpackConfig.plugins?.find(
-        plugin => plugin.constructor.name === 'DefinePlugin',
-      ) as any;
+      const definePlugin = finalWebpackConfig.plugins?.find(plugin => plugin.constructor.name === 'DefinePlugin');
 
       // Should not have treeshaking flags
       if (definePlugin) {
@@ -1005,6 +1028,27 @@ describe('release value injection', () => {
     });
 
     expect(getInjectedValues(finalWebpackConfig)).toMatchObject({ values: { SENTRY_RELEASE: undefined } });
+  });
+
+  it('injects `deterministicPrerenders` into the server build only', async () => {
+    const sentryBuildTimeOptions = { deterministicPrerenders: true };
+    const serverConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: serverWebpackConfig,
+      incomingWebpackBuildContext: serverBuildContext,
+      sentryBuildTimeOptions,
+    });
+    const clientConfig = await materializeFinalWebpackConfig({
+      exportedNextConfig: userNextConfig,
+      incomingWebpackConfig: clientWebpackConfig,
+      incomingWebpackBuildContext: clientBuildContext,
+      sentryBuildTimeOptions,
+    });
+
+    expect(getInjectedValues(serverConfig)).toMatchObject({ values: { _sentryDeterministicPrerenders: 'true' } });
+    expect(getInjectedValues(clientConfig)).toEqual({
+      values: expect.not.objectContaining({ _sentryDeterministicPrerenders: expect.anything() }),
+    });
   });
 
   it.each([

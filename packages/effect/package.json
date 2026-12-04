@@ -1,6 +1,6 @@
 {
   "name": "@sentry/effect",
-  "version": "11.19.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK for Effect",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/effect",
@@ -44,10 +44,10 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/browser": "11.19.0",
-    "@sentry/conventions": "^0.36.0",
-    "@sentry/core": "11.19.0",
-    "@sentry/node": "11.19.0"
+    "@sentry/browser": "11.23.0",
+    "@sentry/conventions": "^0.37.0",
+    "@sentry/core": "11.23.0",
+    "@sentry/node": "11.23.0"
   },
   "peerDependencies": {
     "effect": "^3.0.0 || ^4.0.0"
@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "^4.0.0",
-    "@sentry-internal/rollup-utils": "11.19.0",
+    "@sentry-internal/rollup-utils": "11.23.0",
     "effect": "^4.0.0"
   },
   "scripts": {

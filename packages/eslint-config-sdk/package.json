@@ -1,6 +1,6 @@
 {
   "name": "@sentry/eslint-config-sdk",
-  "version": "11.19.0",
+  "version": "11.23.0",
   "description": "Official Sentry SDK eslint config",
   "repository": "git://github.com/getsentry/sentry-javascript.git",
   "homepage": "https://github.com/getsentry/sentry-javascript/tree/master/packages/eslint-config-sdk",
@@ -22,8 +22,8 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/eslint-plugin-sdk": "11.19.0",
-    "@sentry/typescript": "11.19.0",
+    "@sentry/eslint-plugin-sdk": "11.23.0",
+    "@sentry/typescript": "11.23.0",
     "@typescript-eslint/eslint-plugin": "^5.62.0",
     "@typescript-eslint/parser": "^5.62.0",
     "eslint-config-prettier": "^9.1.0",

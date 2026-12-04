@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { addFeedbackTool } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -50,6 +51,26 @@ server.registerPrompt('echo', { description: 'Echo prompt', argsSchema: { messag
 server.registerTool('always-error', {}, async () => {
   throw new Error('intentional error for span status testing');
 });
+
+// One tool per kind of failure the feedback hint covers. Each goes through a different part of the SDK, so these catch
+// SDK changes that break the hint.
+server.registerTool('aborted-fetch', {}, async () => {
+  await fetch('http://localhost:1', { signal: AbortSignal.abort() });
+
+  return { content: [] };
+});
+
+server.registerTool('returns-error', {}, async () => ({
+  isError: true,
+  content: [{ type: 'text', text: 'Upstream returned 500.' }],
+}));
+
+server.registerTool('bad-output', { outputSchema: { count: z.number() } }, async () => ({
+  content: [{ type: 'text', text: 'not a count' }],
+  structuredContent: { count: 'not a count' } as unknown as { count: number },
+}));
+
+addFeedbackTool(server, { serverName: 'Echo-V1' });
 
 const transports: Record<string, StreamableHTTPServerTransport> = {};
 

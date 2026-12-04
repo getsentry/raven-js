@@ -30,6 +30,7 @@ async function main(): Promise<void> {
         throw err;
       }
 
+      // oxlint-disable-next-line sdk/require-timer-unref -- the extension's poll loop has to keep the process alive while it retries
       await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
@@ -37,7 +38,6 @@ async function main(): Promise<void> {
 
 main().catch(err => {
   consoleSandbox(() => {
-    // eslint-disable-next-line no-console
     console.error('Error in Lambda Extension', err);
   });
   process.exit(1);

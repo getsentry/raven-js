@@ -8,10 +8,12 @@
     "test": "playwright test",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
+    "test:build-canary": "pnpm install && pnpm add @modelcontextprotocol/sdk@latest && pnpm build",
     "test:assert": "pnpm test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
+    "@sentry/mcp": "file:../../packed/sentry-mcp-packed.tgz",
     "@sentry/node": "file:../../packed/sentry-node-packed.tgz",
     "@types/express": "^4.17.21",
     "@types/node": "^18.19.1",
@@ -25,6 +27,12 @@
   },
   "type": "module",
   "sentryTest": {
-    "optional": true
+    "optional": true,
+    "canaryVariants": [
+      {
+        "build-command": "pnpm test:build-canary",
+        "label": "node-express-mcp-v1 (latest MCP SDK)"
+      }
+    ]
   }
 }

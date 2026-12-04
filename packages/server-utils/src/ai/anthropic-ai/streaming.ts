@@ -189,6 +189,21 @@ function handleContentBlockStop(event: AnthropicAiStreamingEvent, state: Streami
 }
 
 /**
+ * Whether an event carries new model output, which is what `gen_ai.response.time_to_first_chunk` measures.
+ * `message_start`, `ping`, empty block starts, signatures and stop events do not.
+ */
+function hasOutput(event: AnthropicAiStreamingEvent): boolean {
+  if (event.type === 'content_block_start') {
+    // A tool call's name and redacted thinking arrive on the event that opens the block.
+    return !!(event.content_block?.name || event.content_block?.type === 'redacted_thinking');
+  }
+  if (event.type === 'content_block_delta') {
+    return !!(event.delta?.text || event.delta?.partial_json || event.delta?.thinking);
+  }
+  return false;
+}
+
+/**
  * Processes an event
  * @param event - The event to process
  * @param state - The state of the streaming process
@@ -208,7 +223,9 @@ function processEvent(
   const isError = isErrorEvent(event, span);
   if (isError) return;
 
-  recordTimeToFirstChunk(span);
+  if (hasOutput(event)) {
+    recordTimeToFirstChunk(span);
+  }
 
   handleMessageMetadata(event, state);
 

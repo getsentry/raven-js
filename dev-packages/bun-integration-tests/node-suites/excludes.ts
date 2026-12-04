@@ -104,6 +104,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/mcp-handler-exact-once/test.ts',
   'suites/tracing/mcp-server/**',
   'suites/tracing/mistral-v2/test.ts',
+  'suites/tracing/mistral-v3/test.ts',
   'suites/tracing/mistral/test.ts',
   'suites/tracing/mongodb-v4/test.ts',
   'suites/tracing/mongodb-v5/test.ts',
@@ -135,6 +136,7 @@ export const NO_AUTO_INSTRUMENTATION = [
   'suites/tracing/redis-cache/test.ts',
   'suites/tracing/redis-dc/test.ts',
   'suites/tracing/redis/test.ts',
+  'suites/tracing/tanstack-ai/test.ts',
   'suites/tracing/tedious/test.ts',
   'suites/tracing/together-ai/test.ts',
   'suites/tracing/together-ai/v1/test.ts',
@@ -225,7 +227,7 @@ const BUN_BUILD_EAGER_SUBSCRIPTION = ['suites/tracing/orchestrion-lazy-registrat
 // `http.server.request.start`.
 const BUN_BUILD_NO_HTTP_SERVER_INTEGRATION = ['suites/express/multiple-init/test.ts'];
 
-// `@mistralai/mistralai` v3 statically imports its optional peer `@livekit/rtc-node`, so Bun cannot
+// `@mistralai/mistralai` v3+ statically imports its optional peer `@livekit/rtc-node`, so Bun cannot
 // bundle the scenarios. `mistral-v2` still covers Mistral here.
 //
 // `mongodb` v3 (also a dependency of `mongoose` v5) loads `optional-require`, whose `require-at`
@@ -236,6 +238,7 @@ const BUN_BUILD_NO_HTTP_SERVER_INTEGRATION = ['suites/express/multiple-init/test
 // The CommonJS build of `together-ai` 0.x requires its optional peer `parquetjs`, so Bun cannot
 // bundle the CJS scenario. `together-ai/v1` still covers Together here.
 const BUN_BUILD_UNBUNDLEABLE_DEPENDENCY = [
+  'suites/tracing/mistral-v3/test.ts',
   'suites/tracing/mistral/test.ts',
   'suites/tracing/mongodb/test.ts',
   'suites/tracing/mongoose-v5/test.ts',
