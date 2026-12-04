@@ -87,9 +87,11 @@ export type NormalizedOptions = {
       metaFramework: string | undefined;
       bundlerMajorVersion: string | undefined;
     };
+    projectRoot: string | undefined;
   };
   applicationKey: string | undefined;
   moduleMetadata: ModuleMetadata | ModuleMetadataCallback | undefined;
+  injectModuleVersions: boolean | undefined;
   _experiments: {
     injectBuildInformation?: boolean;
   } & Record<string, unknown>;
@@ -133,9 +135,11 @@ export function normalizeUserOptions(userOptions: UserOptions): NormalizedOption
         metaFramework: userOptions._metaOptions?.telemetry?.metaFramework,
         bundlerMajorVersion: userOptions._metaOptions?.telemetry?.bundlerMajorVersion,
       },
+      projectRoot: userOptions._metaOptions?.projectRoot,
     },
     applicationKey: userOptions.applicationKey,
     moduleMetadata: userOptions.moduleMetadata,
+    injectModuleVersions: userOptions.injectModuleVersions,
     _experiments: userOptions._experiments ?? {},
   };
 
@@ -221,6 +225,16 @@ export function validateOptions(options: NormalizedOptions, logger: Logger): boo
   }
 
   warnOnConflictingSourceMapOptions(options.sourcemaps, message => logger.warn(message));
+
+  if (options.release?.uploadLegacySourcemaps) {
+    logger.warn(
+      'The `release.uploadLegacySourcemaps` option is deprecated and will be removed in v12.',
+      'Most builds no longer need it: the default debug ID upload now works with subresource integrity. Remove the option to use the default upload.',
+      'If you need an upload that does not change your build output, run the Sentry CLI after the build:',
+      '`sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`',
+      'If neither works for your build, please open an issue so that we can consider adding support for it: https://github.com/getsentry/sentry-javascript/issues',
+    );
+  }
 
   if (options.release?.deploy && typeof options.release.deploy === 'object' && !options.release.deploy.env) {
     logger.error(

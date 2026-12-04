@@ -19,6 +19,14 @@ class MyDurableObjectBase extends DurableObject<Env> {
     throw new Error('Should be recorded in Sentry.');
   }
 
+  async hello(name: string): Promise<string> {
+    return `hello, ${name}`;
+  }
+
+  async greetThrough(other: DurableObjectStub<MyDurableObjectBase>): Promise<string> {
+    return other.hello('from another Durable Object');
+  }
+
   async fetch(request: Request) {
     const url = new URL(request.url);
     switch (url.pathname) {
@@ -79,6 +87,11 @@ class MyWorker extends WorkerEntrypoint {
   async fetch(request: Request) {
     const url = new URL(request.url);
     switch (url.pathname) {
+      case '/do-stub-over-rpc': {
+        const namespace = this.env.MY_DURABLE_OBJECT_NO_RPC_PROPAGATION;
+        const stub = namespace.getByName('a') as DurableObjectStub<MyDurableObjectBase>;
+        return new Response(await stub.greetThrough(namespace.getByName('b')));
+      }
       case '/rpc/throwException':
         {
           const id = this.env.MY_DURABLE_OBJECT.idFromName('foo');

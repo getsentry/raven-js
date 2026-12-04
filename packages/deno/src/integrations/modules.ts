@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { IntegrationFn } from '@sentry/core';
 import { defineIntegration, dirname, join } from '@sentry/core';
-import { collectInstalledModules } from '@sentry/server-utils';
+import { collectInstalledModules } from '@sentry/core/server';
 
 /** Reads only with granted permission, so it never prompts. */
 function readFile(path: string): string | undefined {
