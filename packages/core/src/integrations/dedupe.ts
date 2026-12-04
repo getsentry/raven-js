@@ -4,6 +4,7 @@ import type { Event } from '../types/event';
 import type { Exception } from '../types/exception';
 import type { IntegrationFn } from '../types/integration';
 import { debug } from '../utils/debug-logger';
+import { getDedupeContext } from '../utils/dedupeContext';
 import { getFramesFromEvent } from '../utils/stacktrace';
 
 const INTEGRATION_NAME = 'Dedupe' as const;
@@ -13,10 +14,12 @@ const _dedupeIntegration = (() => {
 
   return {
     name: INTEGRATION_NAME,
-    processEvent(currentEvent) {
+    processEvent(currentEvent, hint) {
+      const context = getDedupeContext(hint);
       // We want to ignore any non-error type events, e.g. transactions or replays
       // These should never be deduped, and also not be compared against as _previousEvent.
-      if (currentEvent.type) {
+      // Errors that are never sent (e.g. sampled out) must not make a later error a duplicate.
+      if (currentEvent.type || context?.mode === 'ignore') {
         return currentEvent;
       }
 
