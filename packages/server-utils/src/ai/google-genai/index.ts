@@ -125,6 +125,10 @@ export function extractRequestAttributes(
   context?: unknown,
   recordInputs = true,
 ): Record<string, SpanAttributeValue> {
+  if (operationName === 'interactions') {
+    return extractInteractionRequestAttributes(params, recordInputs);
+  }
+
   const attributes: Record<string, SpanAttributeValue> = {
     [GEN_AI_PROVIDER_NAME]: GOOGLE_GENAI_SYSTEM_NAME,
     [GEN_AI_OPERATION_NAME]: operationName,
@@ -165,6 +169,11 @@ export function extractRequestAttributes(
  * Handles different parameter formats for different Google GenAI methods.
  */
 export function addPrivateRequestAttributes(span: Span, params: Record<string, unknown>, operationName: string): void {
+  if (operationName === 'interactions') {
+    addInteractionInputAttributes(span, params);
+    return;
+  }
+
   if (operationName === 'embeddings') {
     const contents = params.contents;
     if (contents != null) {
@@ -225,6 +234,11 @@ export function addResponseAttributes(
 
   if (operationName === 'decide') {
     addDecisionResponseAttributes(span, response, !!recordOutputs);
+    return;
+  }
+
+  if (operationName === 'interactions') {
+    addInteractionResponseAttributes(span, response, !!recordOutputs);
     return;
   }
 
@@ -326,13 +340,15 @@ export function getAbortSignal(params: Record<string, unknown> | undefined): Abo
   return (params?.config as { abortSignal?: AbortSignal } | undefined)?.abortSignal;
 }
 
-/** `decisions.create` takes its abort signal in its request options, not in a `config`. */
+/** `decisions.create` and `interactions.create` take their abort signal in their request options, not in a `config`. */
 export function getCallAbortSignal(
   operationName: string,
   params: Record<string, unknown> | undefined,
   requestOptions: unknown,
 ): AbortSignal | undefined {
-  return operationName === 'decide' ? getRequestSignal(requestOptions) : getAbortSignal(params);
+  return operationName === 'decide' || operationName === 'interactions'
+    ? getRequestSignal(requestOptions)
+    : getAbortSignal(params);
 }
 
 /**

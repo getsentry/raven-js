@@ -2,9 +2,9 @@
 import { GEN_AI_OUTPUT_MESSAGES } from '@sentry/conventions/attributes';
 import type { Span } from '@sentry/core';
 import { isObjectLike } from '@sentry/core';
-import { getEvaluationInputMessages, getEvaluationOutputMessages, getTokenUsageAttributes } from '../core/utils';
+import { getEvaluationInputMessages, getEvaluationOutputMessages } from '../core/utils';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
-import { interactionContentToPart } from './interactions';
+import { getInteractionUsageAttributes, interactionContentToPart } from './interactions';
 
 /**
  * Serialize a decisions request. Its evidence is `input` where Jev's is `state`; it is recorded as `state`
@@ -36,18 +36,7 @@ export function addDecisionResponseAttributes(span: Span, response: unknown, rec
     return;
   }
 
-  if (isObjectLike(response.usage)) {
-    const usage = response.usage as Record<string, number | undefined>;
-    span.setAttributes(
-      getTokenUsageAttributes(
-        usage.total_input_tokens,
-        usage.total_output_tokens,
-        undefined,
-        usage.total_cached_tokens,
-        usage.total_tokens,
-      ),
-    );
-  }
+  span.setAttributes(getInteractionUsageAttributes(response.usage));
 
   if (recordOutputs && response.answers !== undefined) {
     span.setAttribute(GEN_AI_OUTPUT_MESSAGES, getEvaluationOutputMessages(response.answers));

@@ -85,6 +85,16 @@ export function addInteractionInputAttributes(span: Span, params: Record<string,
   }
 }
 
+const MEDIA_TYPES = ['image', 'audio', 'video', 'document'];
+
+// The role of each step type that is part of the conversation.
+const STEP_ROLES: Record<string, GenAiMessage['role']> = {
+  user_input: 'user',
+  model_output: 'assistant',
+  function_call: 'assistant',
+  function_result: 'tool',
+};
+
 /**
  * Inline media is reported by modality and media type only: its `data` is base64, which the conventions
  * require to be dropped.
@@ -97,16 +107,12 @@ export function interactionContentToPart(content: Record<string, unknown>): GenA
       return { type: 'tool_call', id: content.id, name: content.name, arguments: stringify(content.arguments ?? {}) };
     case 'function_result':
       return { type: 'tool_call_response', id: content.call_id, name: content.name, result: stringify(content.result) };
-    case 'image':
-    case 'audio':
-    case 'video':
-    case 'document':
+    default:
+      // Thoughts and server-side tool steps are not part of the conversation.
+      if (!MEDIA_TYPES.includes(content.type as string)) return undefined;
       return typeof content.uri === 'string'
         ? { type: 'uri', modality: content.type, mime_type: content.mime_type, uri: content.uri }
         : { type: 'blob', modality: content.type, mime_type: content.mime_type };
-    default:
-      // Thoughts and server-side tool steps are not part of the conversation.
-      return undefined;
   }
 }
 
@@ -132,21 +138,15 @@ function inputToMessages(input: unknown): GenAiMessage[] {
   const userParts: GenAiMessagePart[] = [];
 
   for (const item of items) {
-    if (typeof item === 'string' || !isObjectLike(item)) {
-      userParts.push(...contentToParts(item));
-    } else if (typeof item.role === 'string') {
+    const role = isObjectLike(item)
+      ? ((item.role as string | undefined) ?? STEP_ROLES[item.type as string])
+      : undefined;
+    if (role && isObjectLike(item)) {
+      // A turn or a user or model step holds its parts in `content`; a tool call or result step is a part itself.
       messages.push({
-        role: item.role === 'model' ? 'assistant' : (item.role as GenAiMessage['role']),
-        parts: contentToParts(item.content),
+        role: role === 'model' ? 'assistant' : (role as GenAiMessage['role']),
+        parts: contentToParts(item.content ?? item),
       });
-    } else if (item.type === 'user_input') {
-      messages.push({ role: 'user', parts: contentToParts(item.content) });
-    } else if (item.type === 'model_output') {
-      messages.push({ role: 'assistant', parts: contentToParts(item.content) });
-    } else if (item.type === 'function_call') {
-      messages.push({ role: 'assistant', parts: contentToParts(item) });
-    } else if (item.type === 'function_result') {
-      messages.push({ role: 'tool', parts: contentToParts(item) });
     } else {
       userParts.push(...contentToParts(item));
     }
@@ -159,34 +159,37 @@ function inputToMessages(input: unknown): GenAiMessage[] {
   return messages.filter(message => message.parts.length);
 }
 
-/** The steps of a response also echo the user input, so only the model's own steps are output. */
+/** The steps of a response also echo the user input and tool results, which are not output. */
 function outputToParts(response: Record<string, unknown>): GenAiMessagePart[] {
-  const items = Array.isArray(response.steps)
-    ? response.steps
-    : Array.isArray(response.outputs)
-      ? response.outputs
-      : [];
-  return items.filter(isObjectLike).flatMap(item => {
-    if (item.type === 'model_output') {
-      return contentToParts(item.content);
-    }
-    return item.type === 'text' || item.type === 'function_call' ? contentToParts(item) : [];
-  });
+  const items = (response.steps ?? response.outputs) as unknown[] | undefined;
+  return (Array.isArray(items) ? items : []).flatMap(item =>
+    isObjectLike(item) && item.type !== 'function_result'
+      ? contentToParts(item.type === 'model_output' ? item.content : item)
+      : [],
+  );
 }
 
-function getUsage(usage: Record<string, unknown>): Partial<StreamResponseState> {
+/** Shared with `decisions.create`, which reports usage the same way. */
+export function getInteractionUsageAttributes(usage: unknown): Record<string, number> {
+  if (!isObjectLike(usage)) {
+    return {};
+  }
   const num = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
   const input = num(usage.total_input_tokens);
   const output = num(usage.total_output_tokens);
   const thoughts = num(usage.total_thought_tokens);
-  return {
+  const attributes = getTokenUsageAttributes(
     // Like `generateContent`, tool-use prompt tokens count as input and thoughts as output.
-    promptTokens: input !== undefined ? input + (num(usage.total_tool_use_tokens) ?? 0) : undefined,
-    completionTokens: output !== undefined || thoughts !== undefined ? (output ?? 0) + (thoughts ?? 0) : undefined,
-    cacheReadInputTokens: num(usage.total_cached_tokens),
-    totalTokens: num(usage.total_tokens),
-    reasoningOutputTokens: thoughts,
-  };
+    input !== undefined ? input + (num(usage.total_tool_use_tokens) ?? 0) : undefined,
+    output !== undefined || thoughts !== undefined ? (output ?? 0) + (thoughts ?? 0) : undefined,
+    undefined,
+    num(usage.total_cached_tokens),
+    num(usage.total_tokens),
+  );
+  if (thoughts !== undefined) {
+    attributes[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS] = thoughts;
+  }
+  return attributes;
 }
 
 export function addInteractionResponseAttributes(span: Span, response: unknown, recordOutputs: boolean): void {
@@ -196,22 +199,7 @@ export function addInteractionResponseAttributes(span: Span, response: unknown, 
 
   if (typeof response.id === 'string') span.setAttribute(GEN_AI_RESPONSE_ID, response.id);
   if (typeof response.model === 'string') span.setAttribute(GEN_AI_RESPONSE_MODEL, response.model);
-
-  if (isObjectLike(response.usage)) {
-    const usage = getUsage(response.usage);
-    span.setAttributes(
-      getTokenUsageAttributes(
-        usage.promptTokens,
-        usage.completionTokens,
-        undefined,
-        usage.cacheReadInputTokens,
-        usage.totalTokens,
-      ),
-    );
-    if (usage.reasoningOutputTokens !== undefined) {
-      span.setAttribute(GEN_AI_USAGE_REASONING_OUTPUT_TOKENS, usage.reasoningOutputTokens);
-    }
-  }
+  span.setAttributes(getInteractionUsageAttributes(response.usage));
 
   if (recordOutputs) {
     setOutputMessagesAttribute(span, outputToParts(response));
@@ -237,9 +225,9 @@ export async function* instrumentInteractionStream(
       if (isObjectLike(event)) {
         if (event.event_type === 'step.start' && isObjectLike(event.step) && event.step.type === 'function_call') {
           recordTimeToFirstChunk(span);
-          const { id, name, arguments: args } = event.step;
-          const hasArgs = isObjectLike(args) && Object.keys(args).length > 0;
-          const part: GenAiMessagePart = { type: 'tool_call', id, name, arguments: hasArgs ? stringify(args) : '' };
+          const part = interactionContentToPart(event.step) as GenAiMessagePart;
+          // Arguments that follow as deltas start from an empty object.
+          if (part.arguments === '{}') part.arguments = '';
           toolCalls.set(event.index, part);
           if (recordOutputs) outputParts.push(part);
         } else if (isObjectLike(event.delta) && event.delta.type === 'arguments_delta') {
@@ -258,10 +246,7 @@ export async function* instrumentInteractionStream(
           (event.event_type === 'interaction.complete' || event.event_type === 'interaction.completed') &&
           isObjectLike(event.interaction)
         ) {
-          const { id, model, usage } = event.interaction;
-          if (typeof id === 'string') state.responseId = id;
-          if (typeof model === 'string') state.responseModel = model;
-          if (isObjectLike(usage)) Object.assign(state, getUsage(usage));
+          addInteractionResponseAttributes(span, event.interaction, false);
         }
       }
       yield event;
