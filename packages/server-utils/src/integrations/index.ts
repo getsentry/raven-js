@@ -78,7 +78,6 @@ export function getTracingIntegrations(): Integration[] {
     neonIntegration(),
     clickhouseIntegration(),
     firebaseIntegration(),
-    mcpServerIntegration(),
   ];
 }
 
@@ -95,5 +94,6 @@ export function getErrorIntegrations(): Integration[] {
     honoIntegration(),
     koaIntegration(),
     nitroIntegration(),
+    mcpServerIntegration(),
   ];
 }
