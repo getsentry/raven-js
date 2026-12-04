@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 import type { SourceMap } from 'magic-string';
 import type { ProgramBody } from './ast';
-import { applyEdits, createEditList, type EditList, findOverlap } from './edits';
+import { applyEdits, applyEditsTo, createEditList, type EditList, type EditTarget, findOverlap } from './edits';
 import {
   bundlerParser,
   isParserLoading,
@@ -63,6 +63,11 @@ export interface PluginContextLike extends ParserContext {
 }
 
 export interface RuleContext {
+  /**
+   * Parsed on the first read, so a rule that only reads `code` costs no
+   * parse. The read throws when the module does not parse. The rewriter
+   * then skips the rule without a warning.
+   */
   ast: ProgramBody;
   code: string;
   id: string;
@@ -97,8 +102,17 @@ export interface RewriterOptions {
 
 export interface RewriteOutput {
   code: string;
-  map: SourceMap;
+  /** Not set when the edits went to the bundler's own MagicString. */
+  map?: SourceMap;
 }
+
+/** The third argument of Rolldown's `transform` hook. */
+export interface TransformMeta {
+  /** Rolldown's native MagicString, which it passes on request. */
+  magicString?: EditTarget;
+}
+
+class ParseFailure extends Error {}
 
 export interface CallSiteRewriter {
   /**
@@ -112,6 +126,7 @@ export interface CallSiteRewriter {
     code: string,
     id: string,
     context?: PluginContextLike,
+    meta?: TransformMeta,
   ): RewriteOutput | null | Promise<RewriteOutput | null>;
 }
 
@@ -124,20 +139,35 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
     id: string,
     parse: ModuleParser,
     plugin: PluginContextLike | undefined,
+    meta: TransformMeta | undefined,
   ): RewriteOutput | null | Promise<RewriteOutput | null> => {
-    let ast: ProgramBody;
-    try {
-      ast = parse(code, id);
-    } catch {
-      return null;
-    }
+    let ast: ProgramBody | undefined;
+    let parseFailure: ParseFailure | undefined;
 
     const state = createRewriteState(code);
-    const ctx: RuleContext = { ast, code, id, state, plugin };
+    const ctx: RuleContext = {
+      get ast() {
+        if (parseFailure) throw parseFailure;
+        try {
+          return (ast ??= parse(code, id));
+        } catch {
+          throw (parseFailure = new ParseFailure());
+        }
+      },
+      code,
+      id,
+      state,
+      plugin,
+    };
     const finish = (): RewriteOutput | null => {
       const warning = formatReport(state.report, id);
       if (warning) options.logger?.warn(warning);
       if (state.edits.length === 0) return null;
+      if (meta?.magicString) {
+        applyEditsTo(meta.magicString, state.edits);
+        // Rolldown takes the instance in place of the code and makes the map.
+        return { code: meta.magicString as unknown as string };
+      }
       const ms = applyEdits(code, state.edits);
       return ms.hasChanged() ? { code: ms.toString(), map: ms.generateMap({ hires: true }) } : null;
     };
@@ -147,7 +177,7 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
   };
 
   return {
-    transform(code, id, context) {
+    transform(code, id, context, meta) {
       const matching = rules.filter(rule => matches(rule.include, code, id, context?.environment?.name));
       if (matching.length === 0) return null;
 
@@ -155,9 +185,9 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
       // Rules may parse other modules with `parseModule`, so it has to be ready
       // whichever parser reads this one.
       if (isParserLoading()) {
-        return loadParser().then(() => rewrite(matching, code, id, parse, context));
+        return loadParser().then(() => rewrite(matching, code, id, parse, context, meta));
       }
-      return rewrite(matching, code, id, parse, context);
+      return rewrite(matching, code, id, parse, context, meta);
     },
   };
 }
@@ -187,6 +217,13 @@ function applyRules(
       restore();
       warn(`[Sentry] Skipped the "${rule.name}" rule in ${ctx.id}: ${reason}`);
     };
+    const fail = (error: unknown): void => {
+      if (error instanceof ParseFailure) {
+        restore();
+      } else {
+        drop(error instanceof Error ? error.message : String(error));
+      }
+    };
     const settle = (): void => {
       const overlapped = findOverlap(ctx.state.edits, editCount);
       if (overlapped) {
@@ -195,7 +232,6 @@ function applyRules(
       }
       for (const edit of ctx.state.edits.slice(editCount)) edit.rule = rule.name;
     };
-    const fail = (error: unknown): void => drop(error instanceof Error ? error.message : String(error));
 
     let pending: void | Promise<void>;
     try {

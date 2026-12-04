@@ -222,7 +222,7 @@ export function sentryCloudflareAutoInstrumentPlugin(options: { wranglerConfigPa
       this: TransformContext,
       code: string,
       id: string,
-    ): Promise<{ code: string; map: unknown } | undefined> {
+    ): Promise<{ code: string; map?: unknown } | undefined> {
       const config = wranglerConfig;
       if (!config || (!entryFilePath && !entrySpecifier)) return undefined;
 

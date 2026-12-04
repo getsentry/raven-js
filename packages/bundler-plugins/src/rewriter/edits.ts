@@ -66,9 +66,24 @@ export function findOverlap(edits: Edit[], from: number): Edit | undefined {
   return undefined;
 }
 
+/** The MagicString methods that {@link applyEditsTo} calls. */
+export interface EditTarget {
+  overwrite(start: number, end: number, content: string): unknown;
+  remove(start: number, end: number): unknown;
+  appendLeft(index: number, content: string): unknown;
+  prepend(content: string): unknown;
+  append(content: string): unknown;
+}
+
 /** Edits must not overlap. See {@link findOverlap}. */
 export function applyEdits(code: string, edits: Edit[]): MagicString {
   const ms = new MagicString(code);
+  applyEditsTo(ms, edits);
+  return ms;
+}
+
+/** Applies the edits to a MagicString of the unchanged module. */
+export function applyEditsTo(ms: EditTarget, edits: Edit[]): void {
   // Ranges go first. MagicString drops an insert at the end of a range
   // that is replaced after the insert.
   for (const edit of edits) {
@@ -89,7 +104,6 @@ export function applyEdits(code: string, edits: Edit[]): MagicString {
       ms.appendLeft(edit.start, edit.text);
     }
   }
-  return ms;
 }
 
 function isRange(edit: Edit): boolean {
