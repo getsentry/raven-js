@@ -53,7 +53,7 @@ describe('OnUncaughtException integration', () => {
 
     // The heap cap makes a regression fail in ~1s; at the default size it takes a minute
     // and just looks like a hang.
-    const child = childProcess.spawn(process.execPath, ['--max-old-space-size=64', testScriptPath], {
+    const child = childProcess.spawn('node', ['--max-old-space-size=64', testScriptPath], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

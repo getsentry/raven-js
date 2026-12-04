@@ -8,6 +8,9 @@ import { dirname, join } from "node:path";
 const DEBUG = !!process.env["DEBUG"];
 const CURRENT_SHA = execSync("git rev-parse HEAD", { encoding: "utf-8" }).trim();
 
+// CI runs Vitest on a newer Node version than some of the ones it tests, so ask the `node` binary that runs the bundlers.
+export const BUNDLER_NODE_VERSION = execSync("node -p process.version", { encoding: "utf-8" }).trim();
+
 type SourceMap = {
   sources: string[];
   sourcesContent: string[];
@@ -76,7 +79,7 @@ export function readAllFiles(
             )
             .replace(/[a-f0-9]{32}/g, "UUID")
             .replace(/"[a-f0-9]{16}"/g, '"SHORT_UUID"')
-            .replaceAll(process.version, "NODE_VERSION")
+            .replaceAll(BUNDLER_NODE_VERSION, "NODE_VERSION")
             .replace(/"ci":false/g, '"ci":true')
             .replace(/"platform":".+?"/g, '"platform":"PLATFORM"')
             .replace(/"duration":[\d.]+/g, '"duration":DURATION')
