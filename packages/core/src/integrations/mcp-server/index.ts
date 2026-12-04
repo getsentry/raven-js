@@ -37,11 +37,12 @@ function applyMissingMcpOptions(target: McpServerWrapperOptions, source: McpServ
 }
 
 function instrumentTransport(
+  server: MCPServerInstance,
   transport: MCPTransport,
   options: McpServerWrapperOptions,
   hasUpstreamInstrumentation: boolean,
 ): void {
-  wrapTransportOnMessage(transport, options, hasUpstreamInstrumentation);
+  wrapTransportOnMessage(transport, options, hasUpstreamInstrumentation, server);
   wrapTransportSend(transport, options, hasUpstreamInstrumentation);
   wrapTransportOnClose(transport);
   wrapTransportError(transport);
@@ -194,7 +195,7 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
         }
 
         isTransportInstrumented = true;
-        instrumentTransport(transport, wrapperOptions, hasUpstreamInstrumentation);
+        instrumentTransport(serverInstance, transport, wrapperOptions, hasUpstreamInstrumentation);
       };
       const restoreStart = interceptTransportStart(transport, instrumentTransportOnce);
 
