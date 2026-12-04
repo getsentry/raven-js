@@ -9,7 +9,7 @@ import { isObjectLike } from '@sentry/core';
 export function setReturnedRows(span: Span, results: unknown): void {
   const counts = (Array.isArray(results) ? results : [results])
     .map(getRowCount)
-    .filter((count): count is number => count !== undefined);
+    .filter((count): count is number => count != null);
   if (counts.length) {
     span.setAttribute(
       DB_RESPONSE_RETURNED_ROWS,
