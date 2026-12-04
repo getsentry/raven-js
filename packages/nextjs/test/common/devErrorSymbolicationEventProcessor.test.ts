@@ -1,23 +1,24 @@
+import type * as SentryCore from '@sentry/core';
 import type { Event, EventHint, SpanJSON } from '@sentry/core';
+import type * as SentryCoreServer from '@sentry/core/server';
 import { GLOBAL_OBJ } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { devErrorSymbolicationEventProcessor } from '../../src/common/devErrorSymbolicationEventProcessor';
 import { URL_FULL } from '@sentry/conventions/attributes';
 
 vi.mock('@sentry/core', async () => {
-  const actual = await vi.importActual('@sentry/core');
+  const actual = await vi.importActual<typeof SentryCore>('@sentry/core');
+  const { nodeStackLineParser } = await vi.importActual<typeof SentryCoreServer>('@sentry/core/server');
+  const stackParser = actual.createStackParser(nodeStackLineParser());
   return {
     ...actual,
     debug: {
       error: vi.fn(),
     },
+    getClient: () => ({ getOptions: () => ({ stackParser }) }),
     suppressTracing: vi.fn(fn => fn()),
   };
 });
-
-vi.mock('stacktrace-parser', () => ({
-  parse: vi.fn(),
-}));
 
 global.fetch = vi.fn();
 
@@ -285,17 +286,6 @@ describe('devErrorSymbolicationEventProcessor', () => {
 
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '14.1.0';
 
-      const stackTraceParser = await import('stacktrace-parser');
-      vi.mocked(stackTraceParser.parse).mockReturnValue([
-        {
-          file: 'webpack-internal:///./test.js',
-          methodName: 'testMethod',
-          lineNumber: 1,
-          column: 1,
-          arguments: [],
-        },
-      ]);
-
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -337,17 +327,6 @@ describe('devErrorSymbolicationEventProcessor', () => {
 
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '14.1.0';
 
-      const stackTraceParser = await import('stacktrace-parser');
-      vi.mocked(stackTraceParser.parse).mockReturnValue([
-        {
-          file: 'webpack-internal:///./test.js',
-          methodName: 'testMethod',
-          lineNumber: 1,
-          column: 1,
-          arguments: [],
-        },
-      ]);
-
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -386,17 +365,6 @@ describe('devErrorSymbolicationEventProcessor', () => {
       };
 
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '15.2.0';
-
-      const stackTraceParser = await import('stacktrace-parser');
-      vi.mocked(stackTraceParser.parse).mockReturnValue([
-        {
-          file: 'file:///test.js',
-          methodName: 'testMethod',
-          lineNumber: 1,
-          column: 1,
-          arguments: [],
-        },
-      ]);
 
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
@@ -443,17 +411,6 @@ describe('devErrorSymbolicationEventProcessor', () => {
 
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '15.2.0';
 
-      const stackTraceParser = await import('stacktrace-parser');
-      vi.mocked(stackTraceParser.parse).mockReturnValue([
-        {
-          file: 'file:///test.js',
-          methodName: 'testMethod',
-          lineNumber: 1,
-          column: 1,
-          arguments: [],
-        },
-      ]);
-
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -481,11 +438,6 @@ describe('devErrorSymbolicationEventProcessor', () => {
       testError.stack = `Error: test error\n    at onClick (${file}:15:19)`;
 
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
-
-      const stackTraceParser = await import('stacktrace-parser');
-      vi.mocked(stackTraceParser.parse).mockReturnValue([
-        { file, methodName: 'onClick', lineNumber: 15, column: 19, arguments: [] },
-      ]);
 
       vi.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] } as any);
 
@@ -535,6 +487,127 @@ describe('devErrorSymbolicationEventProcessor', () => {
       await symbolicate(file);
 
       expectRequestedFile(file);
+    });
+  });
+
+  describe('frame matching', () => {
+    const resolvedFrame = (methodName: string, lineNumber: number) => ({
+      value: {
+        originalStackFrame: { file: `./app/${methodName}.ts`, lineNumber, column: 1, methodName },
+        originalCodeFrame: `> ${lineNumber} | ${methodName}();`,
+      },
+    });
+
+    function errorWithStack(...frameLines: string[]): Error {
+      const error = new Error('test error');
+      error.stack = ['Error: test error', ...frameLines.map(line => `    at ${line}`)].join('\n');
+      return error;
+    }
+
+    it('applies each resolved frame to the event frame it was parsed from and leaves unresolved frames as they are', async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
+
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          resolvedFrame('outer', 10),
+          { status: 'rejected', reason: 'Failed to create original stack frame' },
+          resolvedFrame('inner', 2),
+        ],
+      } as any);
+
+      const result = await devErrorSymbolicationEventProcessor(
+        {
+          exception: {
+            values: [
+              {
+                stacktrace: {
+                  frames: [{ filename: 'app:///outer.js' }, { filename: 'index 0' }, { filename: 'app:///inner.js' }],
+                },
+              },
+            ],
+          },
+        },
+        {
+          originalException: errorWithStack(
+            'inner (file:///project/app/inner.ts:2:3)',
+            'async Promise.all (index 0)',
+            'outer (file:///project/app/outer.ts:10:5)',
+          ),
+        },
+      );
+
+      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toEqual([
+        expect.objectContaining({ filename: './app/outer.ts', function: 'outer', context_line: ' outer();' }),
+        { filename: 'index 0', in_app: false, platform: undefined },
+        expect.objectContaining({ filename: './app/inner.ts', function: 'inner', context_line: ' inner();' }),
+      ]);
+    });
+
+    it("symbolicates the original exception's frames, not those of its cause", async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
+
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [resolvedFrame('outer', 10), resolvedFrame('inner', 2)],
+      } as any);
+
+      const causeFrames = [{ filename: 'app:///cause.js' }];
+      const result = await devErrorSymbolicationEventProcessor(
+        {
+          exception: {
+            values: [
+              { stacktrace: { frames: causeFrames } },
+              { stacktrace: { frames: [{ filename: 'app:///outer.js' }, { filename: 'app:///inner.js' }] } },
+            ],
+          },
+        },
+        {
+          originalException: errorWithStack(
+            'inner (file:///project/app/inner.ts:2:3)',
+            'outer (file:///project/app/outer.ts:10:5)',
+          ),
+        },
+      );
+
+      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toBe(causeFrames);
+      expect(result?.exception?.values?.[1]?.stacktrace?.frames).toEqual([
+        expect.objectContaining({ filename: './app/outer.ts', function: 'outer' }),
+        expect.objectContaining({ filename: './app/inner.ts', function: 'inner' }),
+      ]);
+    });
+
+    it('sends plain-path server frames as file URLs to the per-frame endpoint (Next.js < 15.2)', async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '14.1.0';
+
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 204 } as any);
+
+      await devErrorSymbolicationEventProcessor(
+        { exception: { values: [{ stacktrace: { frames: [{ filename: '/project/.next/server/app/page.js' }] } }] } },
+        { originalException: errorWithStack('handler (/project/.next/server/app/page.js:1:2)') },
+      );
+
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining(`file=${encodeURIComponent('file:///project/.next/server/app/page.js')}`),
+        expect.any(Object),
+      );
+    });
+
+    it('does not symbolicate when the event has different frames than the parsed stack', async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
+      const event: Event = { exception: { values: [{ stacktrace: { frames: [{ filename: 'app:///inner.js' }] } }] } };
+
+      const result = await devErrorSymbolicationEventProcessor(event, {
+        originalException: errorWithStack(
+          'inner (file:///project/app/inner.ts:2:3)',
+          'outer (file:///project/app/outer.ts:10:5)',
+        ),
+      });
+
+      expect(result).toBe(event);
+      expect(fetch).not.toHaveBeenCalled();
     });
   });
 });

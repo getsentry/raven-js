@@ -23,14 +23,6 @@ module.exports = {
         transforms: [...macros.templateMacros],
       },
     ],
-    [
-      'module:decorator-transforms',
-      {
-        runtime: {
-          import: require.resolve('decorator-transforms/runtime-esm'),
-        },
-      },
-    ],
     ...macros.babelMacros,
   ],
 

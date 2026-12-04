@@ -51,8 +51,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.1",
-    "@sentry/browser-utils": "11.23.0",
     "@sentry/conventions": "^0.37.0",
     "@sentry/core": "11.23.0",
     "@sentry/node": "11.23.0",
@@ -64,7 +62,7 @@
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
     "@types/node": "^20.19.0",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

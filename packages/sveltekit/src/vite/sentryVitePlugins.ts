@@ -1,3 +1,5 @@
+import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { consoleSandbox, warnOnRemovedBuildOptions } from '@sentry/core';
 import { sentryOrchestrionPlugin } from '@sentry/server-utils/orchestrion/vite';
 import * as fs from 'fs';
@@ -107,6 +109,10 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
       getKitConfig,
     });
     sentryPlugins.push(...sentryVitePlugins);
+  } else if (process.env.NODE_ENV !== 'development') {
+    // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
+    // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
+    sentryPlugins.push(...sentryVitePlugin(getDisabledSourcemapsOptions({ debug: mergedOptions.debug })));
   }
 
   return sentryPlugins;
@@ -272,7 +278,6 @@ async function isSvelteKit3(resolve: (id: string) => Promise<{ id: string } | nu
   const svelteMajor = await readPackageMajor(resolve, 'svelte/package.json');
   const useKit3Variant = svelteMajor === undefined || svelteMajor >= 5;
   consoleSandbox(() => {
-    // eslint-disable-next-line no-console
     console.warn(
       "[@sentry/sveltekit] Couldn't read the installed `@sveltejs/kit` version to set up browser " +
         `tracing; falling back to the Svelte ${svelteMajor ?? '?'} based variant ` +

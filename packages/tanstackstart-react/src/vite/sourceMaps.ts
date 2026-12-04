@@ -98,6 +98,7 @@ export function makeAddSentryVitePlugin(
     silent,
     sourcemaps: {
       assets: sourcemaps?.assets,
+      // oxlint-disable-next-line typescript/no-deprecated
       disable: sourcemaps?.disable,
       upload: sourcemaps?.upload,
       injectDebugIds: sourcemaps?.injectDebugIds,
@@ -105,11 +106,13 @@ export function makeAddSentryVitePlugin(
       ignore: sourcemaps?.ignore,
       rewriteSources: sourcemaps?.rewriteSources ?? rewriteTanstackStartSource,
       resolveSourceMap: sourcemaps?.resolveSourceMap,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: sourcemaps?.filesToDeleteAfterUpload,
       // Called when the bundler plugin decides, after the SDK's enable plugins ran.
       // The SDK never read the user's `deleteSourcemapsAfterUpload`. `delete` replaces it.
       // A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
       sdkDeleteSourceMaps:
+        // oxlint-disable-next-line typescript/no-deprecated
         sourcemaps?.delete === undefined && sourcemaps?.filesToDeleteAfterUpload === undefined
           ? environment => hasSdkEnabledSourceMaps(state, environment) || undefined
           : undefined,
@@ -186,19 +189,16 @@ export function getUpdatedSourceMapSettings(
   // Respect user source map setting if it is explicitly set
   if (viteUserSourceMapSetting === false) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.warn(
         `[Sentry] Source map generation is currently disabled in your TanStack Start configuration (\`${settingKey}: false\`). Sentry won't override this setting. Without source maps, code snippets on the Sentry Issues page will remain minified.`,
       );
     } else {
-      // eslint-disable-next-line no-console
       console.warn('[Sentry] Source map generation is disabled in your TanStack Start configuration.');
     }
 
     return viteUserSourceMapSetting;
   } else if (viteUserSourceMapSetting && ['hidden', 'inline', true].includes(viteUserSourceMapSetting)) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We discovered \`${settingKey}\` is set to \`${viteUserSourceMapSetting.toString()}\`. Sentry will keep this source map setting.`,
       );
@@ -207,7 +207,6 @@ export function getUpdatedSourceMapSettings(
     return viteUserSourceMapSetting;
   } else if (hasOutputSourceMapSetting(viteConfig.build)) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.log(
         '[Sentry] We discovered `vite.build.rolldownOptions.output.sourcemap`, which overrides `vite.build.sourcemap`. Sentry will keep this source map setting.',
       );
@@ -221,7 +220,6 @@ export function getUpdatedSourceMapSettings(
   }
 
   if (debug) {
-    // eslint-disable-next-line no-console
     console.log(
       `[Sentry] Enabled source map generation in the build options with \`${settingKey}: 'hidden'\`. The source maps will be ${
         sentryPluginOptions?.sourcemaps?.delete === false ? 'kept in' : 'removed from'

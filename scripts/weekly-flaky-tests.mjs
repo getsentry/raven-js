@@ -65,6 +65,8 @@ export async function collectReport({ github, context, core, now = new Date() })
   const steps = new Map();
   let failedJobsWithoutTests = 0;
   let failedJobs = 0;
+  let unavailableRuns = 0;
+  let unavailableJobs = 0;
   let completedRuns = 0;
   const pendingRuns = runs.filter(run => run.conclusion !== 'success' || run.run_attempt > 1);
   const runsToInspect = pendingRuns.length;
@@ -77,12 +79,19 @@ export async function collectReport({ github, context, core, now = new Date() })
       const run = pendingRuns.shift();
       core.info(`Run ${run.id}: fetching jobs across ${run.run_attempt} attempt(s).`);
 
-      const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-        ...repo,
-        run_id: run.id,
-        filter: 'all',
-        per_page: 100,
-      });
+      let jobs;
+      try {
+        jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+          ...repo,
+          run_id: run.id,
+          filter: 'all',
+          per_page: 100,
+        });
+      } catch (error) {
+        unavailableRuns++;
+        warnings.push(`Jobs unavailable for run ${run.id}: ${error.message}. Report is incomplete.`);
+        continue;
+      }
       // GitHub reports a job that reached `timeout-minutes` as cancelled.
       const jobsToInspect = jobs.filter(
         job =>
@@ -100,10 +109,10 @@ export async function collectReport({ github, context, core, now = new Date() })
             per_page: 100,
           });
         } catch (error) {
-          if (error.status !== 404 && error.status !== 410) {
-            throw error;
-          }
-          warnings.push(`Annotations unavailable for job ${job.id} in run ${run.id}.`);
+          unavailableJobs++;
+          warnings.push(
+            `Annotations unavailable for job ${job.id} in run ${run.id}: ${error.message}. Report is incomplete.`,
+          );
           continue;
         }
 
@@ -166,6 +175,8 @@ export async function collectReport({ github, context, core, now = new Date() })
     runs: runs.length,
     failedJobs,
     failedJobsWithoutTests,
+    unavailableRuns,
+    unavailableJobs,
     warnings,
     tests: [...tests.values()].sort(
       (a, b) =>
@@ -189,6 +200,13 @@ export function renderReport(report, context) {
     `Develop · ${report.since.slice(0, 10)}–${report.until.slice(0, 10)} · ${report.runs} CI runs.`,
     '',
   ];
+
+  if (report.unavailableRuns > 0 || report.unavailableJobs > 0) {
+    lines.push(
+      `Missing data: jobs for ${report.unavailableRuns} CI run${report.unavailableRuns === 1 ? '' : 's'}; annotations for ${report.unavailableJobs} job${report.unavailableJobs === 1 ? '' : 's'}. Failure counts exclude this data.`,
+      '',
+    );
+  }
 
   if (report.tests.length === 0) {
     lines.push('No test failures found.');

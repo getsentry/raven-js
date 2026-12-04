@@ -48,6 +48,7 @@ export function makeAddSentryVitePlugin(
     silent,
     sourcemaps: {
       assets: sourcemaps?.assets,
+      // oxlint-disable-next-line typescript/no-deprecated
       disable: sourcemaps?.disable,
       upload: sourcemaps?.upload,
       injectDebugIds: sourcemaps?.injectDebugIds,
@@ -55,12 +56,14 @@ export function makeAddSentryVitePlugin(
       ignore: sourcemaps?.ignore,
       rewriteSources: sourcemaps?.rewriteSources,
       resolveSourceMap: sourcemaps?.resolveSourceMap,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: sourcemaps?.filesToDeleteAfterUpload,
       // Called when the bundler plugin decides, after `makeEnableSourceMapsPlugin` ran.
       // Without an upload the user uploads the maps by hand, so they stay.
       // The SDK never read the user's `deleteSourcemapsAfterUpload`. `delete` replaces it.
       // A user's own `filesToDeleteAfterUpload` replaces the SDK's deletion.
       sdkDeleteSourceMaps:
+        // oxlint-disable-next-line typescript/no-deprecated
         sourcemaps?.delete === undefined && sourcemaps?.filesToDeleteAfterUpload === undefined
           ? () => (state.sdkEnabledSourceMaps && resolveSourceMapsFeatures(sourcemaps).upload ? true : undefined)
           : undefined,
@@ -123,12 +126,10 @@ export function getUpdatedSourceMapSettings(
 
   if (viteUserSourceMapSetting === false) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.warn(
         `[Sentry] Source map generation is currently disabled in your Vite configuration (\`${settingKey}: false\`). Sentry won't override this setting. Without source maps, code snippets on the Sentry Issues page will remain minified.`,
       );
     } else {
-      // eslint-disable-next-line no-console
       console.warn('[Sentry] Source map generation is disabled in your Vite configuration.');
     }
 
@@ -137,7 +138,6 @@ export function getUpdatedSourceMapSettings(
 
   if (viteUserSourceMapSetting && ['hidden', 'inline', true].includes(viteUserSourceMapSetting)) {
     if (debug) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We discovered \`${settingKey}\` is set to \`${viteUserSourceMapSetting.toString()}\`. Sentry will keep this source map setting.`,
       );
@@ -162,7 +162,6 @@ export function getUpdatedSourceMapSettings(
   }
 
   if (debug) {
-    // eslint-disable-next-line no-console
     console.log(
       `[Sentry] Enabled source map generation in the build options with \`${settingKey}: 'hidden'\`. The source maps will be deleted after they were uploaded to Sentry.`,
     );

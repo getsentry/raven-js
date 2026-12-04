@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "types": ["bun-types"],
+    "strict": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ESNext",
+    "noEmit": true
+  },
+  "include": ["src", "build.ts", "assert-build.ts"]
+}

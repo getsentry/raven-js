@@ -32,7 +32,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@sentry/browser": "11.23.0",
     "@sentry/core": "11.23.0"
   },
   "devDependencies": {

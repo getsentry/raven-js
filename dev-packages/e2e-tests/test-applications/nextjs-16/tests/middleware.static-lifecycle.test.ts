@@ -38,6 +38,10 @@ test('Should create a transaction for middleware', async ({ request }) => {
   const routeTransaction = await routeTransactionPromise;
   expect(routeTransaction.tags?.['my-isolated-tag']).not.toBeDefined();
   expect(routeTransaction.tags?.['my-global-scope-isolated-tag']).not.toBeDefined();
+
+  // Since 16.4.3, Next.js continues the trace of the middleware pass of a request in its render pass.
+  expect(routeTransaction.contexts?.trace?.trace_id).toBe(middlewareTransaction.contexts?.trace?.trace_id);
+  expect(routeTransaction.contexts?.trace?.parent_span_id).toBe(middlewareTransaction.contexts?.trace?.span_id);
 });
 
 test('Faulty middlewares', async ({ request }) => {

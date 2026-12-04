@@ -13,6 +13,7 @@ runs:
     # manifest through the GitHub API in every job, which uses up the repository's `GITHUB_TOKEN` rate limit.
     - name: Restore Node.js install
       id: node-cache
+      if: steps.node.outputs.installed != 'true'
       uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ steps.node.outputs.cache-path }}
@@ -25,7 +26,9 @@ runs:
 
     # Only `develop` saves, so PRs share one entry per architecture instead of each creating their own.
     - name: Save Node.js install
-      if: steps.node-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+      if: >-
+        steps.node.outputs.installed != 'true' && steps.node-cache.outputs.cache-hit != 'true' && github.ref ==
+        'refs/heads/develop'
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ steps.node.outputs.cache-path }}

@@ -1,7 +1,8 @@
+/* oxlint-disable max-lines */
 import type { Nuxt } from '@nuxt/schema';
-import { resolveReleaseName } from '@sentry/bundler-plugins/core';
-import { sentryRollupPlugin, type SentryRollupPluginOptions } from '@sentry/bundler-plugins/rollup';
-import { sentryVitePlugin, type SentryVitePluginOptions } from '@sentry/bundler-plugins/vite';
+import { getDisabledSourcemapsOptions, type InternalOptions, resolveReleaseName } from '@sentry/bundler-plugins/core';
+import { sentryRollupPlugin } from '@sentry/bundler-plugins/rollup';
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
 import type { NitroConfig } from 'nitropack';
 import type { Plugin } from 'vite';
@@ -117,30 +118,52 @@ export function setupSourceMaps(
   }
 
   nuxt.hook('nitro:config', (nitroConfig: NitroConfig) => {
-    if (sourceMapsEnabled && !nitroConfig.dev && !nuxt.options?._prepare) {
-      nitroConfig.rollupConfig ??= {};
-
-      if (nitroConfig.rollupConfig.plugins === null || nitroConfig.rollupConfig.plugins === undefined) {
-        nitroConfig.rollupConfig.plugins = [];
-      } else if (!Array.isArray(nitroConfig.rollupConfig.plugins)) {
-        // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
-        nitroConfig.rollupConfig.plugins = [nitroConfig.rollupConfig.plugins];
-      }
-
-      validateNitroSourceMapSettings(nuxt, nitroConfig, moduleOptions);
-      applyNitroSourceMapSettings(nitroConfig, shouldDeleteFilesFallback, moduleOptions.sourcemaps?.delete);
-
-      if (isDebug) {
-        // eslint-disable-next-line no-console
-        console.log('[Sentry] Adding Sentry Rollup plugin to the server runtime.');
-      }
-
-      // Add Sentry plugin
-      // Runs only on server-side (Nitro)
-      nitroConfig.rollupConfig.plugins.push(
-        sentryRollupPlugin(withoutSourceMapDeletion(getPluginOptions(moduleOptions, shouldDeleteFilesFallback))),
-      );
+    if (nitroConfig.dev || nuxt.options?._prepare) {
+      return;
     }
+
+    nitroConfig.rollupConfig ??= {};
+
+    if (nitroConfig.rollupConfig.plugins === null || nitroConfig.rollupConfig.plugins === undefined) {
+      nitroConfig.rollupConfig.plugins = [];
+    } else if (!Array.isArray(nitroConfig.rollupConfig.plugins)) {
+      // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
+      nitroConfig.rollupConfig.plugins = [nitroConfig.rollupConfig.plugins];
+    }
+
+    if (!sourceMapsEnabled) {
+      // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
+      // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
+      nitroConfig.rollupConfig.plugins.push(
+        sentryRollupPlugin(
+          getDisabledSourcemapsOptions({
+            debug: moduleOptions.debug,
+            injectModuleVersions: true,
+            _metaOptions: { projectRoot: nuxt.options.rootDir },
+          }),
+        ),
+      );
+      return;
+    }
+
+    validateNitroSourceMapSettings(nuxt, nitroConfig, moduleOptions);
+    applyNitroSourceMapSettings(nitroConfig, shouldDeleteFilesFallback, moduleOptions.sourcemaps?.delete);
+
+    if (isDebug) {
+      console.log('[Sentry] Adding Sentry Rollup plugin to the server runtime.');
+    }
+
+    // Add Sentry plugin
+    // Runs only on server-side (Nitro)
+    const serverPluginOptions = withoutSourceMapDeletion(getPluginOptions(moduleOptions, shouldDeleteFilesFallback));
+    // Rollup cannot tell that Nitro's output runs on the server, and it has no root to find the app's `package.json`.
+    nitroConfig.rollupConfig.plugins.push(
+      sentryRollupPlugin({
+        ...serverPluginOptions,
+        injectModuleVersions: true,
+        _metaOptions: { ...serverPluginOptions._metaOptions, projectRoot: nuxt.options.rootDir },
+      }),
+    );
   });
 
   nuxt.hook('nitro:init', nitro => {
@@ -180,8 +203,8 @@ export function setupSourceMaps(
 function moveClientReleaseToRuntimeConfig(
   nuxt: Nuxt,
   moduleOptions: SentryNuxtModuleOptions,
-  pluginOptions: SentryVitePluginOptions,
-): SentryVitePluginOptions {
+  pluginOptions: InternalOptions,
+): InternalOptions {
   if (moduleOptions.release?.inject === false) {
     return pluginOptions;
   }
@@ -210,7 +233,7 @@ function normalizePath(path: string): string {
 export function getPluginOptions(
   moduleOptions: SentryNuxtModuleOptions,
   shouldDeleteFilesFallback?: DeletionFallback,
-): SentryVitePluginOptions | SentryRollupPluginOptions {
+): InternalOptions {
   const sourcemapsOptions = moduleOptions.sourcemaps || {};
   const filesToDeleteAfterUpload = resolveFilesToDeleteAfterUpload(moduleOptions, shouldDeleteFilesFallback);
 
@@ -239,17 +262,18 @@ export function getPluginOptions(
     },
 
     sourcemaps: {
+      // oxlint-disable-next-line typescript/no-deprecated
       disable: moduleOptions.sourcemaps?.disable,
       upload: sourcemapsOptions.upload,
       injectDebugIds: sourcemapsOptions.injectDebugIds,
       // `sourcemaps.delete` does not reach the plugins: `withClientSourceMapDeletion` and
-      // `filesToDeleteAfterUpload` apply it, because Nitro still needs the maps of the SSR build.
+      // `sdkFilesToDeleteAfterUpload` apply it, because Nitro still needs the maps of the SSR build.
       // The server/client files are in different places depending on the nitro preset (e.g. '.output/server' or '.netlify/functions-internal/server')
       // We cannot determine automatically how the build folder looks like (depends on the preset), so each plugin uploads its own build output (the vitePlugin for the Nuxt client and the rollupPlugin for Nitro).
       // If we could know where the server/client assets are located, we could do something like this (based on the Nitro preset): isNitro ? ['./.output/server/**/*'] : ['./.output/public/**/*'],
       assets: sourcemapsOptions.assets ?? undefined,
       ignore: sourcemapsOptions.ignore ?? undefined,
-      filesToDeleteAfterUpload,
+      sdkFilesToDeleteAfterUpload: filesToDeleteAfterUpload,
       rewriteSources: sourcemapsOptions.rewriteSources ?? normalizePath,
       resolveSourceMap: sourcemapsOptions.resolveSourceMap,
     },
@@ -275,6 +299,7 @@ function resolveFilesToDeleteAfterUpload(
   const fallbackFilesToDelete = getFallbackFilesToDelete(shouldDeleteFilesFallback, deleteOption);
   const shouldDeleteFilesAfterUpload = fallbackFilesToDelete.length > 0;
 
+  // oxlint-disable-next-line typescript/no-deprecated
   const filesToDeleteAfterUpload = moduleOptions.sourcemaps?.filesToDeleteAfterUpload;
 
   if (deleteOption === true) {
@@ -283,13 +308,7 @@ function resolveFilesToDeleteAfterUpload(
   }
 
   if (typeof filesToDeleteAfterUpload === 'undefined' && shouldDeleteFilesAfterUpload && moduleOptions.debug) {
-    // eslint-disable-next-line no-console
-    console.log(
-      `[Sentry] Setting \`sentry.sourcemaps.filesToDeleteAfterUpload: [${fallbackFilesToDelete
-        // Logging it as strings in the array
-        .map(path => `"${path}"`)
-        .join(', ')}]\` to delete generated source maps after they were uploaded to Sentry.`,
-    );
+    console.log(`[Sentry] Deleting the generated source maps after the upload: ${fallbackFilesToDelete.join(', ')}`);
   }
 
   return filesToDeleteAfterUpload !== undefined
@@ -309,8 +328,8 @@ function resolveFilesToDeleteAfterUpload(
       - we enable 'hidden' source maps generation when Sentry uploads the maps, or when `sourcemaps.delete: false`
         keeps them for a manual upload. Otherwise we leave it unset
       - client with the Vite builder: pass `sdkDeleteSourceMaps: true`, so the maps never reach the build output
-      - client with another builder: configure `filesToDeleteAfterUpload` for the .map files in Nitro's public dir
-      - server: configure `filesToDeleteAfterUpload` to delete the .map files after the build (we emit a log about this)
+      - client with another builder: delete the .map files in Nitro's public dir
+      - server: delete the .map files after the build (we emit a log about this)
 
     Users only have to explicitly enable client source maps. Sentry only overwrites the base Nuxt source map settings as they propagate.
  */
@@ -430,7 +449,6 @@ export function validateNitroSourceMapSettings(
   // `node_modules` sources, and Nitro 3 also deletes `sourcesContent`, which overrides `sourcemapExcludeSources`.
   nitroConfig.experimental = { ...nitroConfig.experimental, sourcemapMinify: false };
   if (isDebug) {
-    // eslint-disable-next-line no-console
     console.log(
       '[Sentry] Set `sourcemapExcludeSources: false` (`nitro.rollupConfig.output`) and `sourcemapMinify: false` (`nitro.experimental`) in the Nuxt config. Source maps will now include the actual code to be able to un-minify code snippets in Sentry.',
     );

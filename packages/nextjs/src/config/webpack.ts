@@ -10,7 +10,12 @@ import type { VercelCronsConfig } from '../common/types';
 import { getBuildLogger } from './buildLogger';
 import { externalizeOrchestrionRuntimePackages } from './diagnosticsChannelInjection';
 import { getBuildPluginOptions, normalizePathForGlob } from './getBuildPluginOptions';
-import { getDeleteSourceMapsOption, sentryEnablesSourceMaps } from './sourceMapOptions';
+import {
+  getDeleteSourceMapsOption,
+  SDK_DELETES_SOURCE_MAPS_MESSAGE,
+  sentryEnablesSourceMaps,
+  setSdkDeletesSourceMaps,
+} from './sourceMapOptions';
 import type { RouteManifest } from './manifest/types';
 import type {
   BuildContext,
@@ -25,7 +30,7 @@ import type {
   WebpackPluginInstance,
 } from './types';
 import { sentryOrchestrionWebpackPlugin } from '@sentry/server-utils/orchestrion/webpack';
-import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion, getPackageModules } from './util';
+import { DEFAULT_PAGE_EXTENSIONS, getNextjsVersion } from './util';
 import type { VercelCronsConfigResult } from './withSentryConfig/getFinalConfigObjectUtils';
 import { shouldInjectReleaseIntoClient } from './withSentryConfig/release';
 import { getTunnelRouteInjectedValues } from './withSentryConfig/tunnel';
@@ -53,6 +58,7 @@ export function constructWebpackConfigFunction({
   routeManifest,
   nextJsVersion,
   useRunAfterProductionCompileHook,
+  sourceMapUploadStepRuns,
   vercelCronsConfigResult,
 }: {
   userNextConfig: NextConfigObject;
@@ -61,6 +67,8 @@ export function constructWebpackConfigFunction({
   routeManifest: RouteManifest | undefined;
   nextJsVersion: string | undefined;
   useRunAfterProductionCompileHook: boolean | undefined;
+  /** Whether a build step uploads and deletes the source maps. Without one, Sentry turns none on. */
+  sourceMapUploadStepRuns: boolean;
   vercelCronsConfigResult: VercelCronsConfigResult;
 }): WebpackConfigFunction {
   // Will be called by nextjs and passed its default webpack configuration and context data about the build (whether
@@ -362,7 +370,7 @@ export function constructWebpackConfigFunction({
         loadModule<{ sentryWebpackPlugin: any }>('@sentry/bundler-plugins/webpack', module) ?? {};
 
       if (sentryWebpackPlugin) {
-        if (sentryEnablesSourceMaps(userSentryOptions)) {
+        if (sentryEnablesSourceMaps(userSentryOptions, sourceMapUploadStepRuns)) {
           // Source maps can be configured in 3 ways:
           // 1. (next config): productionBrowserSourceMaps
           // 2. (next config): experimental.serverSourceMaps
@@ -385,14 +393,9 @@ export function constructWebpackConfigFunction({
           }
 
           // enable source map deletion if not explicitly disabled
-          if (!isServer && getDeleteSourceMapsOption(userSentryOptions.sourcemaps) === undefined) {
-            debug.warn(
-              '[@sentry/nextjs] Source maps will be automatically deleted after being uploaded to Sentry. If you want to keep the source maps, set the `sourcemaps.deleteSourcemapsAfterUpload` option to false in `withSentryConfig()`. If you do not want to generate and upload sourcemaps at all, set the `sourcemaps.disable` option to true.',
-            );
-            userSentryOptions.sourcemaps = {
-              ...userSentryOptions.sourcemaps,
-              deleteSourcemapsAfterUpload: true,
-            };
+          if (!isServer && getDeleteSourceMapsOption(userSentryOptions) === undefined) {
+            debug.warn(SDK_DELETES_SOURCE_MAPS_MESSAGE);
+            setSdkDeletesSourceMaps(userSentryOptions);
           }
         }
 
@@ -421,16 +424,9 @@ export function constructWebpackConfigFunction({
 
     setupTreeshakingFromConfig(userSentryOptions, newConfig, buildContext);
 
-    // We inject a map of dependencies that the nextjs app has, as we cannot reliably extract them at runtime, sadly
-    newConfig.plugins = newConfig.plugins || [];
-    newConfig.plugins.push(
-      new buildContext.webpack.DefinePlugin({
-        __SENTRY_SERVER_MODULES__: JSON.stringify(getPackageModules(projectDir)),
-      }),
-    );
-
     // Orchestrion code-transform loader — Node server runtime only, never the edge compilation
     if (runtime === 'server' && userSentryOptions.buildTimeInstrumentation !== false) {
+      newConfig.plugins = newConfig.plugins || [];
       newConfig.plugins.push(sentryOrchestrionWebpackPlugin() as unknown as WebpackPluginInstance);
       prependOrchestrionRuntimeExternals(newConfig);
     }

@@ -72,7 +72,6 @@ export function isViteBuilder(nuxt: { options: { builder?: unknown } }): boolean
 export function logSentryEnabledSourceMaps(fallback: DeletionFallback, deleteOption?: boolean): void {
   for (const side of ['client', 'server'] as const) {
     if (fallback[side] && deleteOption !== undefined) {
-      // eslint-disable-next-line no-console
       console.log(
         `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. ${
           deleteOption
@@ -81,15 +80,14 @@ export function logSentryEnabledSourceMaps(fallback: DeletionFallback, deleteOpt
         }`,
       );
     } else if (fallback[side]) {
-      // eslint-disable-next-line no-console
       console.log(
-        `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. Sentry deletes them after the upload, unless you set \`sourcemaps.filesToDeleteAfterUpload\`.`,
+        `[Sentry] We enabled \`'hidden'\` source maps for your ${side}-side build. Sentry deletes them after the upload. Set \`sourcemaps.delete: false\` to keep them.`,
       );
     }
   }
 }
 
-/** `filesToDeleteAfterUpload` is matched from the working directory and needs forward slashes, also on Windows. */
+/** The deletion globs are matched from the working directory and need forward slashes, also on Windows. */
 function toGlobPath(directory: string): string {
   return path.relative(process.cwd(), directory).split(path.sep).join('/') || '.';
 }
@@ -107,7 +105,7 @@ function toGlobPath(directory: string): string {
  * the same rules to the server maps there.
  */
 export function withClientSourceMapDeletion(
-  options: Options,
+  options: InternalOptions,
   userSourcemaps: Pick<NonNullable<Options['sourcemaps']>, 'delete' | 'filesToDeleteAfterUpload'> | undefined,
   fallback: DeletionFallback,
   viteServer = false,
@@ -126,8 +124,11 @@ export function withClientSourceMapDeletion(
     ...options,
     sourcemaps: {
       ...options.sourcemaps,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
+      sdkFilesToDeleteAfterUpload: undefined,
       delete: undefined,
+      // oxlint-disable-next-line typescript/no-deprecated
       deleteSourcemapsAfterUpload: undefined,
       // The Vite plugin reads this in its `config` hook, after `modules:done` set the fallback.
       sdkDeleteSourceMaps: environment => {
@@ -138,6 +139,7 @@ export function withClientSourceMapDeletion(
         if (userSourcemaps?.delete !== undefined) {
           return userSourcemaps.delete;
         }
+        // oxlint-disable-next-line typescript/no-deprecated
         return fallback[side] && userSourcemaps?.filesToDeleteAfterUpload === undefined ? true : undefined;
       },
     },
@@ -152,31 +154,34 @@ function isClientEnvironment(environment: string | undefined): boolean {
   return environment === undefined || environment === 'client';
 }
 
-export function withoutSourceMapDeletion(options: Options): InternalOptions {
+export function withoutSourceMapDeletion(options: InternalOptions): InternalOptions {
   return {
     ...options,
     sourcemaps: {
       ...options.sourcemaps,
+      // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
+      sdkFilesToDeleteAfterUpload: undefined,
       delete: undefined,
+      // oxlint-disable-next-line typescript/no-deprecated
       deleteSourcemapsAfterUpload: undefined,
       sdkDeleteSourceMaps: false,
     },
   };
 }
 
-export async function deleteSourceMapsAfterBuild(options: Options): Promise<void> {
-  const filesToDeleteAfterUpload = await options.sourcemaps?.filesToDeleteAfterUpload;
+export async function deleteSourceMapsAfterBuild(options: InternalOptions): Promise<void> {
+  const sdkFilesToDeleteAfterUpload = await options.sourcemaps?.sdkFilesToDeleteAfterUpload;
 
-  if (filesToDeleteAfterUpload === undefined) {
+  if (sdkFilesToDeleteAfterUpload === undefined) {
     return;
   }
 
-  const deletionOptions: Options = {
+  const deletionOptions: InternalOptions = {
     ...options,
     sourcemaps: {
       ...options.sourcemaps,
-      filesToDeleteAfterUpload,
+      sdkFilesToDeleteAfterUpload,
     },
   };
 
@@ -189,17 +194,17 @@ export async function deleteSourceMapsAfterBuild(options: Options): Promise<void
 }
 
 /**
- * Deletes the files in `publicDir` that match `filesToDeleteAfterUpload`. Nitro answers a request for a file it
- * listed at build time but cannot read with a 500. Files outside `publicDir` are deleted in `close`.
+ * Deletes the files in `publicDir` that match `sdkFilesToDeleteAfterUpload`. Nitro answers a request for a file
+ * it listed at build time but cannot read with a 500. Files outside `publicDir` are deleted in `close`.
  */
-export async function deletePublicSourceMaps(options: Options, publicDir: string): Promise<void> {
-  const filesToDeleteAfterUpload = await options.sourcemaps?.filesToDeleteAfterUpload;
+export async function deletePublicSourceMaps(options: InternalOptions, publicDir: string): Promise<void> {
+  const sdkFilesToDeleteAfterUpload = await options.sourcemaps?.sdkFilesToDeleteAfterUpload;
 
-  if (filesToDeleteAfterUpload === undefined) {
+  if (sdkFilesToDeleteAfterUpload === undefined) {
     return;
   }
 
-  const files = await globFiles(filesToDeleteAfterUpload);
+  const files = await globFiles(sdkFilesToDeleteAfterUpload);
   const publicFiles = files.filter(file => isInDirectory(file, publicDir));
 
   await Promise.all(
@@ -213,7 +218,6 @@ export async function deletePublicSourceMaps(options: Options, publicDir: string
 
 function logDebug(options: Options, ...messages: unknown[]): void {
   if (options.debug) {
-    // eslint-disable-next-line no-console
     console.log('[Sentry]', ...messages);
   }
 }

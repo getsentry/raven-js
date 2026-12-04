@@ -87,12 +87,10 @@
     "@sentry/core": "11.23.0",
     "@sentry/nitro": "11.23.0",
     "@sentry/node": "11.23.0",
-    "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
     "@sentry/solid": "11.23.0",
     "@sentry/bundler-plugins": "11.23.0",
-    "@sentry/conventions": "0.37.0",
-    "h3": "^1.15.10"
+    "@sentry/conventions": "0.37.0"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
@@ -106,7 +104,7 @@
     "nitropack": "^2.13.4",
     "solid-js": "^1.9.18",
     "vinxi": "^0.5.11",
-    "vite": "^8.3.6",
+    "vite": "^8.4.1",
     "vite-plugin-solid": "^2.11.6"
   },
   "scripts": {

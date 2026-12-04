@@ -55,13 +55,11 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.1",
     "@sentry/browser": "11.23.0",
     "@sentry/conventions": "^0.37.0",
     "@sentry/core": "11.23.0",
     "@sentry/node": "11.23.0",
     "@sentry/react": "11.23.0",
-    "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
     "@sentry/bundler-plugins": "11.23.0",
     "sentry": "^0.50.0"
@@ -75,7 +73,7 @@
     "@types/react": "17.0.3",
     "react": "^18.3.1",
     "react-router": "^7.18.7",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "peerDependencies": {
     "@react-router/node": ">=7.15.0 || ^8.x",

@@ -75,7 +75,6 @@
     "@sentry/core": "11.23.0",
     "@sentry/conventions": "^0.37.0",
     "@sentry/node": "11.23.0",
-    "@sentry/server-runtime-injection": "11.23.0",
     "@sentry/server-utils": "11.23.0",
     "@sentry/svelte": "11.23.0",
     "@sentry/bundler-plugins": "11.23.0",
@@ -89,7 +88,7 @@
     "@sveltejs/vite-plugin-svelte": "^3.0.0",
     "@types/node": "^20.19.0",
     "svelte": "^4.2.8",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

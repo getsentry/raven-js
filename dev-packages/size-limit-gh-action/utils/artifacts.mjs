@@ -49,13 +49,14 @@ export async function waitForSizeCheck(octokit, { workflow, sha, timeoutMs }) {
   while (Date.now() < deadline) {
     const jobs = [];
     for (const { id } of await listRunsForCommit(octokit, { workflow, sha })) {
-      const { data } = await octokit.rest.actions.listJobsForWorkflowRun({
+      // Large job-list responses can return 502; smaller pages succeeded for the same run.
+      const runJobs = await octokit.paginate(octokit.rest.actions.listJobsForWorkflowRun, {
         ...context.repo,
         run_id: id,
         filter: 'latest',
-        per_page: 100,
+        per_page: 25,
       });
-      jobs.push(...data.jobs.filter(({ name }) => name === SIZE_CHECK_JOB_NAME));
+      jobs.push(...runJobs.filter(({ name }) => name === SIZE_CHECK_JOB_NAME));
     }
 
     if (jobs.length > 0 && jobs.every(({ status }) => status === 'completed')) {

@@ -87,7 +87,10 @@ function launchChrome(userDataDir) {
     });
     chrome.on('exit', code => reject(new Error(`Chromium exited with ${code}:\n${stderr}`)));
   });
-  return { chrome, port };
+  // Chromium's helper processes write to the profile while they shut down, and can outlive the browser process.
+  // They share its stdio, so 'close' fires only once all of them have exited.
+  const closed = new Promise(resolve => chrome.on('close', resolve));
+  return { chrome, port, closed };
 }
 
 async function connect(port) {
@@ -150,7 +153,7 @@ async function runBundle(bundle) {
   const [sentryPort, closeSentryServer] = await createBasicSentryServer(collectItems(spans, events));
   const server = await startPageServer(path.join(BUNDLES_DIR, bundle), sentryPort);
   const userDataDir = mkdtempSync(path.join(tmpdir(), 'chromium-profile-'));
-  const { chrome, port } = launchChrome(userDataDir);
+  const { chrome, port, closed } = launchChrome(userDataDir);
   let cdp;
 
   try {
@@ -228,6 +231,7 @@ async function runBundle(bundle) {
     chrome.kill();
     server.close();
     closeSentryServer();
+    await closed;
     rmSync(userDataDir, { recursive: true, force: true });
   }
 
