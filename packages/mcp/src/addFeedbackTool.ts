@@ -1,4 +1,4 @@
-import { debug } from '@sentry/core';
+import { debug, isObjectLike } from '@sentry/core';
 import type { CreateFeedbackToolOptions, FeedbackToolDefinition } from './createFeedbackTool';
 import { createFeedbackTool } from './createFeedbackTool';
 import { DEBUG_BUILD } from './debug-build';
@@ -10,6 +10,8 @@ interface McpServerLike {
     config: FeedbackToolDefinition['config'],
     handler: FeedbackToolDefinition['handler'],
   ) => unknown;
+  // Set in the constructor of every MCP SDK `McpServer`, so it tells one apart from another server's `registerTool`.
+  _registeredTools?: unknown;
 }
 
 /**
@@ -36,8 +38,8 @@ export type AddFeedbackToolOptions = Omit<CreateFeedbackToolOptions, 'server'>;
  */
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
   const server: McpServerLike = mcpServer;
-  if (typeof server.registerTool !== 'function') {
-    DEBUG_BUILD && debug.warn('[MCP] Could not register the feedback tool: the server has no `registerTool` method.');
+  if (typeof server.registerTool !== 'function' || !isObjectLike(server._registeredTools)) {
+    DEBUG_BUILD && debug.warn('[MCP] Could not register the feedback tool: the server is not an MCP SDK `McpServer`.');
     return;
   }
 

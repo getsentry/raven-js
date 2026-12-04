@@ -15,6 +15,32 @@ const report = {
   description: 'No p95 tool.',
 } as const;
 
+type Handler = (...args: never[]) => unknown;
+
+// Like the MCP SDKs: the `tools/call` handler is set with the first tool and passes the request context on.
+function createServer() {
+  const tools: Record<string, { handler: Handler; enabled?: boolean }> = {};
+  const _requestHandlers = new Map<string, (request: { params: { name: string } }, context: unknown) => unknown>();
+  const server = {
+    _registeredTools: tools,
+    server: { _requestHandlers },
+    registerTool: (name: string, _config: unknown, handler: Handler) => {
+      tools[name] = { handler };
+      if (!_requestHandlers.has('tools/call')) {
+        _requestHandlers.set('tools/call', (request, context) =>
+          tools[request.params.name]!.handler(undefined as never, context as never),
+        );
+      }
+
+      return tools[name];
+    },
+    call: (name: string) =>
+      _requestHandlers.get('tools/call')!({ params: { name } }, { signal: new AbortController().signal }),
+  };
+
+  return { server, tools };
+}
+
 describe('createFeedbackTool', () => {
   beforeEach(() => {
     vi.mocked(getClient).mockReturnValue({
@@ -79,12 +105,7 @@ describe('createFeedbackTool', () => {
   ])(
     "adds error hints to the server's other tools when given the server (errorHints: %s)",
     async (errorHints, hinted) => {
-      type Handler = (...args: never[]) => unknown;
-      const tools: Record<string, { handler: Handler }> = {};
-      const server = {
-        _registeredTools: tools,
-        registerTool: (name: string, _config: unknown, handler: Handler) => (tools[name] = { handler }),
-      };
+      const { server } = createServer();
       const failed = { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
 
       const tool = createFeedbackTool({ serverName: 'Orders', server, errorHints });
@@ -100,17 +121,12 @@ describe('createFeedbackTool', () => {
             },
           ]
         : failed.content;
-      expect(await tools['search']!.handler()).toEqual({ ...failed, content });
+      expect(await server.call('search')).toEqual({ ...failed, content });
     },
   );
 
   it('adds no hints while the tool is not registered or is disabled on the server', async () => {
-    type Handler = (...args: never[]) => unknown;
-    const tools: Record<string, { handler: Handler; enabled?: boolean }> = {};
-    const server = {
-      _registeredTools: tools,
-      registerTool: (name: string, _config: unknown, handler: Handler) => (tools[name] = { handler }),
-    };
+    const { server, tools } = createServer();
     const failed = { isError: true, content: [{ type: 'text', text: 'Upstream returned 500.' }] };
     const hint =
       "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.";
@@ -118,13 +134,13 @@ describe('createFeedbackTool', () => {
     const tool = createFeedbackTool({ server });
     server.registerTool('search', {}, () => failed);
 
-    expect(await tools['search']!.handler()).toEqual(failed);
+    expect(await server.call('search')).toEqual(failed);
     expect(feedbackHint()).toBe('');
     expect(withFeedbackHint({ content: [] })).toEqual({ content: [] });
 
     server.registerTool(tool.name, tool.config, tool.handler);
 
-    expect(await tools['search']!.handler()).toEqual({
+    expect(await server.call('search')).toEqual({
       ...failed,
       content: [...failed.content, { type: 'text', text: hint }],
     });
@@ -132,7 +148,7 @@ describe('createFeedbackTool', () => {
 
     tools[tool.name]!.enabled = false;
 
-    expect(await tools['search']!.handler()).toEqual(failed);
+    expect(await server.call('search')).toEqual(failed);
     expect(feedbackHint()).toBe('');
     expect(withFeedbackHint({ content: [] })).toEqual({ content: [] });
   });

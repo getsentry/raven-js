@@ -30,19 +30,27 @@ test('sends a server root span on pageload', async ({ page }) => {
   });
 });
 
-// Routes that look like build output. They also show that the helper sees sent segments, so the tests above cannot
-// pass by accident.
 ['/test-param/jane.doe', '/api/test-param/data.json', '/test-param/_nuxt/'].forEach(path => {
-  test(`sends a server span for the route ${path}`, async ({ baseURL }) => {
-    const segmentPaths = await getServerSegmentPathsUntilPage(`${baseURL}`, path);
+  test(`sends a server span for the route ${path}`, async ({ request }) => {
+    const serverSpanPromise = waitForStreamedSpan('nuxt-3', span => {
+      return span.is_segment && span.attributes['url.path']?.value === path;
+    });
 
-    expect(segmentPaths).toContain(path);
+    await request.get(path);
+
+    const serverSpan = await serverSpanPromise;
+
+    expect(getSpanOp(serverSpan)).toBe('http.server');
   });
 });
 
 test('extracts HTTP request headers as span attributes', async ({ baseURL }) => {
   const serverSpanPromise = waitForStreamedSpan('nuxt-3', span => {
-    return span.is_segment && span.name.includes('GET /api/test-param/');
+    return (
+      span.is_segment &&
+      getSpanOp(span) === 'http.server' &&
+      span.attributes['url.path']?.value === '/api/test-param/headers-test'
+    );
   });
 
   await fetch(`${baseURL}/api/test-param/headers-test`, {

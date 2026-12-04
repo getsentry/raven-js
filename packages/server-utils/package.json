@@ -70,6 +70,10 @@
       "types": "./build/types/orchestrion/bundler/bun.d.ts",
       "import": "./build/esm/orchestrion/bundler/bun.js",
       "require": "./build/cjs/orchestrion/bundler/bun.js"
+    },
+    "./nitro": {
+      "types": "./build/types/nitro/module.d.ts",
+      "import": "./build/esm/nitro/module.js"
     }
   },
   "typesVersions": {
@@ -94,6 +98,9 @@
       ],
       "orchestrion/load-hook": [
         "build/types/orchestrion/bundler/load-hook.d.ts"
+      ],
+      "nitro": [
+        "build/types/nitro/module.d.ts"
       ]
     }
   },
@@ -111,7 +118,7 @@
     "@sentry-internal/rollup-utils": "11.23.0",
     "@types/node": "^20.19.0",
     "meriyah": "^6.1.4",
-    "vite": "^8.3.6",
+    "vite": "^8.4.1",
     "webpack": "^5.112.2"
   },
   "scripts": {
