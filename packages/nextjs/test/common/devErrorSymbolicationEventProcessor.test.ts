@@ -498,7 +498,7 @@ describe('devErrorSymbolicationEventProcessor', () => {
       return error;
     }
 
-    it('applies each resolved frame to the event frame it was parsed from', async () => {
+    it('applies each resolved frame to the event frame it was parsed from and leaves unresolved frames as they are', async () => {
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
 
       vi.mocked(fetch).mockResolvedValueOnce({
@@ -511,12 +511,7 @@ describe('devErrorSymbolicationEventProcessor', () => {
               originalCodeFrame: '> 10 | outer();',
             },
           },
-          {
-            value: {
-              originalStackFrame: { file: './app/inner.ts', lineNumber: 2, column: 3, methodName: 'inner' },
-              originalCodeFrame: '> 2 | inner();',
-            },
-          },
+          { status: 'rejected', reason: 'Failed to create original stack frame' },
         ],
       } as any);
 
@@ -542,12 +537,7 @@ describe('devErrorSymbolicationEventProcessor', () => {
           lineno: 10,
           context_line: ' outer();',
         }),
-        expect.objectContaining({
-          filename: './app/inner.ts',
-          function: 'inner',
-          lineno: 2,
-          context_line: ' inner();',
-        }),
+        { filename: 'app:///inner.js', in_app: false, platform: undefined },
       ]);
     });
 
