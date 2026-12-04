@@ -11,7 +11,7 @@ import { getScopesFromContext } from '@sentry/opentelemetry';
 import { ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
 // The two `runHandler` types are the root spans of edge route handlers and edge API routes, which do not run inside
-// a `BaseServer.handleRequest` span. Without a build-time wrapper (Turbopack) this is the only place to isolate them.
+// a `BaseServer.handleRequest` span and have no build-time wrapper to isolate them in a Turbopack build.
 export const REQUEST_ROOT_SPAN_TYPES = new Set([
   'BaseServer.handleRequest',
   'Middleware.execute',
