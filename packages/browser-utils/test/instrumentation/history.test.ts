@@ -19,7 +19,8 @@ describe('instrumentHistory', () => {
   });
 
   it('adds an event listener for popstate', () => {
-    // adds an event listener for popstate
+    instrumentHistory();
+
     expect(WINDOW.addEventListener).toHaveBeenCalledTimes(1);
     expect(WINDOW.addEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
   });

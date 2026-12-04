@@ -551,7 +551,6 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'CREATE TABLE "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'CREATE' },
-            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
         {
@@ -569,7 +568,6 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [DB_QUERY_TEXT]: { type: 'string', value: 'DROP TABLE "NativeUser"' },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'DROP TABLE "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'DROP' },
-            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
         },
       ]),

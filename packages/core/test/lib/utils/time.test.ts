@@ -49,11 +49,12 @@ describe('timestampInSeconds', () => {
   it('falls back to `Date.now()` if the performance API is unavailable', async () => {
     const currentTimeMs = 1767778040866;
 
+    // Import before removing `performance`: Vitest's module runner calls `performance.now()` while it imports.
+    const timestampInSeconds = await getFreshTimestampInSeconds();
+
     vi.useFakeTimers();
     vi.setSystemTime(new Date(currentTimeMs));
     vi.stubGlobal('performance', undefined);
-
-    const timestampInSeconds = await getFreshTimestampInSeconds();
 
     expect(timestampInSeconds()).toBe(currentTimeMs / 1000);
   });
@@ -465,9 +466,9 @@ describe('performanceTimeToSeconds', () => {
   });
 
   it('returns `undefined` if the performance API is unavailable', async () => {
-    vi.stubGlobal('performance', undefined);
-
     const { performanceTimeToSeconds } = await getFreshTimeModule();
+
+    vi.stubGlobal('performance', undefined);
 
     expect(performanceTimeToSeconds(500)).toBeUndefined();
   });
@@ -483,10 +484,11 @@ describe('browserPerformanceTimeOrigin', () => {
   });
 
   it('returns `undefined` if `performance.now` is not available', async () => {
+    const timeModule = await import(`../../../src/utils/time?update=${Date.now()}`);
+
     vi.stubGlobal('performance', undefined);
 
-    const timeOrigin = await getFreshPerformanceTimeOrigin();
-    expect(timeOrigin).toBeUndefined();
+    expect(timeModule.browserPerformanceTimeOrigin()).toBeUndefined();
 
     vi.unstubAllGlobals();
   });
@@ -534,9 +536,9 @@ describe('browserPerformanceTimeOrigin', () => {
 
   describe('caching', () => {
     it('caches `undefined` result', async () => {
-      vi.stubGlobal('performance', undefined);
-
       const timeModule = await import(`../../../src/utils/time?update=${Date.now()}`);
+
+      vi.stubGlobal('performance', undefined);
 
       const result1 = timeModule.browserPerformanceTimeOrigin();
 

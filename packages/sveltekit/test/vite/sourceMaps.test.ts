@@ -21,7 +21,7 @@ vi.mock('@sentry/bundler-plugins/vite', async () => {
 
   return {
     ...original,
-    sentryVitePlugin: vi.fn(),
+    sentryVitePlugin: vi.fn(original.sentryVitePlugin),
   };
 });
 
@@ -589,15 +589,6 @@ describe('deleteFilesAfterUpload', () => {
   it('works with defauts', async () => {
     const viteConfig: ViteUserConfig = {};
 
-    vi.mock('@sentry/bundler-plugins/vite', async () => {
-      const original = (await vi.importActual('@sentry/bundler-plugins/vite')) as any;
-
-      return {
-        ...original,
-        sentryVitePlugin: vi.fn(original.sentryVitePlugin),
-      };
-    });
-
     const plugins = await makeCustomSentryVitePlugins(
       {
         authToken: 'token',
@@ -665,15 +656,6 @@ describe('deleteFilesAfterUpload', () => {
           sourcemap,
         },
       };
-
-      vi.mock('@sentry/bundler-plugins/vite', async () => {
-        const original = (await vi.importActual('@sentry/bundler-plugins/vite')) as any;
-
-        return {
-          ...original,
-          sentryVitePlugin: vi.fn(original.sentryVitePlugin),
-        };
-      });
 
       const plugins = await makeCustomSentryVitePlugins(
         {
