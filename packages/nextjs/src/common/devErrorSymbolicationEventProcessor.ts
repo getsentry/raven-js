@@ -98,6 +98,9 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
       // The event's own frames can't be sent as they are, because integrations like `RewriteFrames` already changed
       // their filenames. Parsing the stack again with the same parser yields the same frames, in the same order.
       const frames = stackParser(hint.originalException.stack).map(toNextStackFrame);
+      // Resolved frames are applied to event frames by index. If the counts differ, the event's frames no longer come
+      // from this stack (e.g. another processor dropped frames, or the stack changed after capture), and every frame
+      // could get another frame's source, so we leave the event as it is.
       if (frames.length !== eventFrames.length) {
         return event;
       }
