@@ -491,10 +491,16 @@ describe('devErrorSymbolicationEventProcessor', () => {
   });
 
   describe('frame matching', () => {
-    function errorWithStack(): Error {
+    const resolvedFrame = (methodName: string, lineNumber: number) => ({
+      value: {
+        originalStackFrame: { file: `./app/${methodName}.ts`, lineNumber, column: 1, methodName },
+        originalCodeFrame: `> ${lineNumber} | ${methodName}();`,
+      },
+    });
+
+    function errorWithStack(...frameLines: string[]): Error {
       const error = new Error('test error');
-      error.stack =
-        'Error: test error\n    at inner (file:///project/app/inner.ts:2:3)\n    at outer (file:///project/app/outer.ts:10:5)';
+      error.stack = ['Error: test error', ...frameLines.map(line => `    at ${line}`)].join('\n');
       return error;
     }
 
@@ -505,47 +511,100 @@ describe('devErrorSymbolicationEventProcessor', () => {
         ok: true,
         status: 200,
         json: async () => [
-          {
-            value: {
-              originalStackFrame: { file: './app/outer.ts', lineNumber: 10, column: 5, methodName: 'outer' },
-              originalCodeFrame: '> 10 | outer();',
-            },
-          },
+          resolvedFrame('outer', 10),
           { status: 'rejected', reason: 'Failed to create original stack frame' },
+          resolvedFrame('inner', 2),
         ],
       } as any);
 
       const result = await devErrorSymbolicationEventProcessor(
         {
           exception: {
-            values: [{ stacktrace: { frames: [{ filename: 'app:///outer.js' }, { filename: 'app:///inner.js' }] } }],
+            values: [
+              {
+                stacktrace: {
+                  frames: [{ filename: 'app:///outer.js' }, { filename: 'index 0' }, { filename: 'app:///inner.js' }],
+                },
+              },
+            ],
           },
         },
-        { originalException: errorWithStack() },
+        {
+          originalException: errorWithStack(
+            'inner (file:///project/app/inner.ts:2:3)',
+            'async Promise.all (index 0)',
+            'outer (file:///project/app/outer.ts:10:5)',
+          ),
+        },
+      );
+
+      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toEqual([
+        expect.objectContaining({ filename: './app/outer.ts', function: 'outer', context_line: ' outer();' }),
+        { filename: 'index 0', in_app: false, platform: undefined },
+        expect.objectContaining({ filename: './app/inner.ts', function: 'inner', context_line: ' inner();' }),
+      ]);
+    });
+
+    it("symbolicates the original exception's frames, not those of its cause", async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
+
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [resolvedFrame('outer', 10), resolvedFrame('inner', 2)],
+      } as any);
+
+      const causeFrames = [{ filename: 'app:///cause.js' }];
+      const result = await devErrorSymbolicationEventProcessor(
+        {
+          exception: {
+            values: [
+              { stacktrace: { frames: causeFrames } },
+              { stacktrace: { frames: [{ filename: 'app:///outer.js' }, { filename: 'app:///inner.js' }] } },
+            ],
+          },
+        },
+        {
+          originalException: errorWithStack(
+            'inner (file:///project/app/inner.ts:2:3)',
+            'outer (file:///project/app/outer.ts:10:5)',
+          ),
+        },
+      );
+
+      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toBe(causeFrames);
+      expect(result?.exception?.values?.[1]?.stacktrace?.frames).toEqual([
+        expect.objectContaining({ filename: './app/outer.ts', function: 'outer' }),
+        expect.objectContaining({ filename: './app/inner.ts', function: 'inner' }),
+      ]);
+    });
+
+    it('sends plain-path server frames as file URLs to the per-frame endpoint (Next.js < 15.2)', async () => {
+      (GLOBAL_OBJ as any)._sentryNextJsVersion = '14.1.0';
+
+      vi.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 204 } as any);
+
+      await devErrorSymbolicationEventProcessor(
+        { exception: { values: [{ stacktrace: { frames: [{ filename: '/project/.next/server/app/page.js' }] } }] } },
+        { originalException: errorWithStack('handler (/project/.next/server/app/page.js:1:2)') },
       );
 
       expect(fetch).toHaveBeenCalledWith(
-        'http://localhost:3000/__nextjs_original-stack-frames',
-        expect.objectContaining({
-          body: expect.stringContaining('"file":"file:///project/app/outer.ts","methodName":"outer"'),
-        }),
+        expect.stringContaining(`file=${encodeURIComponent('file:///project/.next/server/app/page.js')}`),
+        expect.any(Object),
       );
-      expect(result?.exception?.values?.[0]?.stacktrace?.frames).toEqual([
-        expect.objectContaining({
-          filename: './app/outer.ts',
-          function: 'outer',
-          lineno: 10,
-          context_line: ' outer();',
-        }),
-        { filename: 'app:///inner.js', in_app: false, platform: undefined },
-      ]);
     });
 
     it('does not symbolicate when the event has different frames than the parsed stack', async () => {
       (GLOBAL_OBJ as any)._sentryNextJsVersion = '16.0.0';
       const event: Event = { exception: { values: [{ stacktrace: { frames: [{ filename: 'app:///inner.js' }] } }] } };
 
-      const result = await devErrorSymbolicationEventProcessor(event, { originalException: errorWithStack() });
+      const result = await devErrorSymbolicationEventProcessor(event, {
+        originalException: errorWithStack(
+          'inner (file:///project/app/inner.ts:2:3)',
+          'outer (file:///project/app/outer.ts:10:5)',
+        ),
+      });
 
       expect(result).toBe(event);
       expect(fetch).not.toHaveBeenCalled();

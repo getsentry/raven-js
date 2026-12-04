@@ -90,7 +90,9 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
     // oxlint-disable-next-line typescript/prefer-optional-chain
     if (hint.originalException && hint.originalException instanceof Error && hint.originalException.stack) {
       const stackParser = getClient()?.getOptions().stackParser;
-      const stacktrace = event.exception?.values?.[0]?.stacktrace;
+      // `linkedErrorsIntegration` puts the exceptions of an error's causes first, so the error's own exception is last.
+      const exceptions = event.exception?.values;
+      const stacktrace = exceptions?.[exceptions.length - 1]?.stacktrace;
       if (!stackParser || !stacktrace?.frames) {
         return event;
       }
