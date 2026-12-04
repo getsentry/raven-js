@@ -12,7 +12,7 @@ import { getOrchestrionLoaderPath, resolveOrchestrionRuntimeRequest, SNIPPET_IMP
 
 import { serializeInstrumentations as serializeInstrumentationsImpl } from '@apm-js-collab/code-transformer-bundler-plugins/core';
 import type { AnyInstrumentationConfig, SerializableInstrumentationConfig } from '../apmTypes';
-import { externalEntryMatchesModule, externalizedModulesWarning, orchestrionTransformOptions } from './options';
+import { externalEntryMatchesModule, externalizedModulesWarning, orchestrionTransformOptions, ORCHESTRION_BUNDLER_MARKER_BANNER } from './options';
 
 // Explicitly annotated with the vendored types so the emitted declaration doesn't reference
 // `@apm-js-collab/code-transformer-bundler-plugins` — a bundled devDependency consumers don't have.
@@ -94,7 +94,7 @@ export function sentryOrchestrionWebpackPlugin(options: PluginOptions = {}): { a
   }
 
   const plugin = codeTransformerWebpack({
-    ...orchestrionTransformOptions(options),
+    ...orchestrionTransformOptions(options, { injectDiagnostics: false }),
     // The upstream plugin's own loader path points next to its bundled code, at
     // a file rollup never emitted; use our bundled loader entrypoint instead
     // (which also bakes in the module-injected transform for Turbopack).
@@ -114,6 +114,35 @@ export function sentryOrchestrionWebpackPlugin(options: PluginOptions = {}): { a
     if (externalizedModules.length > 0) {
       compiler.hooks.thisCompilation.tap('SentryOrchestrionExternalsCheck', compilation => {
         compilation.warnings.push(new compiler.webpack.WebpackError(externalizedModulesWarning(externalizedModules)));
+      });
+    }
+    // Prepend the orchestrion banner at PROCESS_ASSETS_STAGE_ADDITIONS (before
+    // SourceMapDevToolPlugin runs at PROCESS_ASSETS_STAGE_DEV_TOOLING) so
+    // webpack shifts source map mappings to account for the banner.
+    const ConcatSource = compiler.webpack?.sources?.ConcatSource;
+    const additionsStage = compiler.webpack?.Compilation?.PROCESS_ASSETS_STAGE_ADDITIONS;
+    if (ConcatSource && additionsStage !== undefined) {
+      compiler.hooks.thisCompilation.tap('SentryOrchestrionBanner', compilation => {
+        compilation.hooks.processAssets.tap(
+          {
+            name: 'SentryOrchestrionBanner',
+            stage: additionsStage,
+          },
+          () => {
+            for (const entrypoint of compilation.entrypoints.values()) {
+              const chunk = entrypoint.getEntrypointChunk?.();
+              for (const assetName of chunk?.files ?? []) {
+                if (!/\.(js|ts|jsx|tsx|mjs|cjs)(\?[^?]*)?(#[^#]*)?$/.test(assetName)) {
+                  continue;
+                }
+                compilation.updateAsset(
+                  assetName,
+                  source => new ConcatSource(ORCHESTRION_BUNDLER_MARKER_BANNER, source),
+                );
+              }
+            }
+          },
+        );
       });
     }
     addOrchestrionResolveAlias(compiler);

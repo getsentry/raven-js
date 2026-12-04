@@ -216,6 +216,87 @@ describe('sentryOrchestrionWebpackPlugin', () => {
       expect(arrayAlias).toEqual([userEntry]);
     });
   });
+
+  it('prepends the orchestrion banner before webpack generates source maps (#27134)', async () => {
+    const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const webpack = (await import('webpack')).default;
+
+    const dir = mkdtempSync(join(tmpdir(), 'sentry-orchestrion-sm-'));
+    try {
+      const entry = join(dir, 'index.js');
+      writeFileSync(
+        entry,
+        [
+          'export function run(x) {',
+          '  if (!x) {',
+          '    throw new Error("sentry_repro_marker");',
+          '  }',
+          '  return x;',
+          '}',
+          'globalThis.__test_run = run;',
+        ].join('\n'),
+      );
+
+      const compile = (withPlugin: boolean) =>
+        new Promise<{ code: string; map: { mappings: string } }>((resolve, reject) => {
+          const outDir = join(dir, withPlugin ? 'out-with' : 'out-without');
+          webpack(
+            {
+              mode: 'production',
+              devtool: 'source-map',
+              entry,
+              output: { path: outDir, filename: 'bundle.js' },
+              plugins: withPlugin ? [sentryOrchestrionWebpackPlugin() as never] : [],
+            },
+            (err, stats) => {
+              if (err || stats?.hasErrors()) {
+                reject(err ?? new Error(stats?.toString()));
+                return;
+              }
+              resolve({
+                code: readFileSync(join(outDir, 'bundle.js'), 'utf8'),
+                map: JSON.parse(readFileSync(join(outDir, 'bundle.js.map'), 'utf8')) as { mappings: string },
+              });
+            },
+          );
+        });
+
+      const decodeFirstVlq = (s: string): number => {
+        const b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        let res = 0;
+        let shift = 0;
+        for (const ch of s) {
+          const digit = b64.indexOf(ch);
+          const cont = digit & 32;
+          res += (digit & 31) << shift;
+          if (!cont) break;
+          shift += 5;
+        }
+        return res & 1 ? -(res >> 1) : res >> 1;
+      };
+
+      const withoutPlugin = await compile(false);
+      const withPlugin = await compile(true);
+
+      const bannerIdx = withPlugin.code.indexOf('__SENTRY_ORCHESTRION__');
+      expect(bannerIdx).toBeGreaterThanOrEqual(0);
+      expect(bannerIdx).toBeLessThan(100);
+
+      const markerColWithout = withoutPlugin.code.indexOf('sentry_repro_marker');
+      const markerColWith = withPlugin.code.indexOf('sentry_repro_marker');
+      expect(markerColWithout).toBeGreaterThan(0);
+      const bannerLen = markerColWith - markerColWithout;
+      expect(bannerLen).toBeGreaterThan(50);
+
+      const firstColWithout = decodeFirstVlq(withoutPlugin.map.mappings);
+      const firstColWith = decodeFirstVlq(withPlugin.map.mappings);
+      expect(firstColWith - firstColWithout).toBe(bannerLen);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('sentryOrchestrionPlugin (vite)', () => {
