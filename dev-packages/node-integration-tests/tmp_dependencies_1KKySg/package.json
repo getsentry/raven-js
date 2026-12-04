@@ -1,0 +1,9 @@
+{
+  "name": "tmp-integration-test",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "pg-native": "3.7.0",
+    "pg": "8.20.0"
+  }
+}

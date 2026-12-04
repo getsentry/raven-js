@@ -413,7 +413,7 @@ export function _wrapQuerySettlement(
         span.setAttribute(DB_OPERATION_NAME, command || operationName);
         // A cursor resolves with only its last batch, so its count would be wrong.
         if (!query.cursorFn) {
-          _setPostgresJsReturnedRows(span, resolveArgs[0]);
+          setPostgresJsReturnedRows(span, resolveArgs[0]);
         }
         span.end();
       } catch (e) {
@@ -445,10 +445,8 @@ export function _wrapQuerySettlement(
  * Sets `db.response.returned_rows` from what a postgres.js query resolves with: a `Result`, or one per
  * statement for a multi-statement `simple()` query. A `Result`'s `count` is the server's count, which also
  * covers the rows `forEach()` streamed, but for a write without `RETURNING` it's the affected rows.
- *
- * @internal
  */
-export function _setPostgresJsReturnedRows(span: Span, result: unknown): void {
+function setPostgresJsReturnedRows(span: Span, result: unknown): void {
   const results = isPostgresJsResult(result)
     ? [result]
     : Array.isArray(result) && result.length && result.every(isPostgresJsResult)
