@@ -1,7 +1,7 @@
 import { defineIntegration } from '../integration';
 import { addMetadataToStackFrames, stripMetadataFromStackFrames } from '../metadata';
 import type { EventItem } from '../types/envelope';
-import type { Event } from '../types/event';
+import type { Event, EventHint } from '../types/event';
 import type { StackFrame } from '../types/stackframe';
 import { forEachEnvelopeItem } from '../utils/envelope';
 import { getFramesFromEvent } from '../utils/stacktrace';
@@ -92,11 +92,17 @@ export const thirdPartyErrorFilterIntegration = defineIntegration((options: Opti
       }
     },
 
-    processEvent(event) {
+    processEvent(event, hint) {
       const insideSentryWrapped = ignoreSentryInternalFrames
         ? event.sdkProcessingMetadata?.insideSentryWrapped === true && event.exception?.values?.length === 1
         : false;
-      const frameKeys = getBundleKeysForAllFramesWithFilenames(event, ignoreSentryInternalFrames, insideSentryWrapped);
+      const fetchFrame = ignoreSentryInternalFrames ? getFetchInstrumentationFrame(event, hint) : undefined;
+      const frameKeys = getBundleKeysForAllFramesWithFilenames(
+        event,
+        ignoreSentryInternalFrames,
+        insideSentryWrapped,
+        fetchFrame,
+      );
 
       if (frameKeys) {
         const arrayMethod =
@@ -173,10 +179,23 @@ function isSentryInternalFrame(frame: StackFrame, frameIndex: number, insideSent
   return false;
 }
 
+/** Returns the frame of the SDK fetch instrumentation, which is the innermost frame of the original exception. */
+function getFetchInstrumentationFrame(event: Event, hint: EventHint): StackFrame | undefined {
+  const originalException = hint.originalException as { __sentry_fetch_frame__?: boolean } | undefined;
+  if (!originalException?.__sentry_fetch_frame__) {
+    return undefined;
+  }
+
+  const values = event.exception?.values;
+  const frames = values?.[values.length - 1]?.stacktrace?.frames;
+  return frames?.[frames.length - 1];
+}
+
 function getBundleKeysForAllFramesWithFilenames(
   event: Event,
   ignoreSentryInternalFrames?: boolean,
   insideSentryWrapped?: boolean,
+  fetchFrame?: StackFrame,
 ): string[][] | undefined {
   const frames = getFramesFromEvent(event);
 
@@ -193,6 +212,9 @@ function getBundleKeysForAllFramesWithFilenames(
       // Exclude frames without location info, since these are likely native code or built-ins.
       // JS frames have lineno/colno, WASM frames have instruction_addr instead.
       if (frame.lineno == null && frame.colno == null && frame.instruction_addr == null) {
+        return false;
+      }
+      if (frame === fetchFrame) {
         return false;
       }
       // Optionally ignore Sentry internal frames

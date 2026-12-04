@@ -439,6 +439,49 @@ describe('ThirdPartyErrorFilter', () => {
       });
     });
 
+    it('ignores the innermost frame only for errors marked by the fetch instrumentation', async () => {
+      const integration = thirdPartyErrorFilterIntegration({
+        behaviour: 'apply-tag-if-exclusively-contains-third-party-frames',
+        filterKeys: ['some-key'],
+        ignoreSentryInternalFrames: true,
+      });
+
+      const event: Event = {
+        exception: {
+          values: [
+            {
+              stacktrace: {
+                frames: [
+                  { colno: 1, filename: 'other-file.js', function: 'function', lineno: 1 },
+                  { colno: 2, filename: __filename, function: 'Object.apply', lineno: 2 },
+                ],
+              },
+              type: 'TypeError',
+              value: 'Failed to fetch',
+            },
+          ],
+        },
+      };
+      addMetadataToStackFrames(stackParser, event);
+
+      const fetchError = new TypeError('Failed to fetch');
+      Object.defineProperty(fetchError, '__sentry_fetch_frame__', { value: true });
+
+      const markedResult = await integration.processEvent?.(
+        clone(event),
+        { originalException: fetchError },
+        MOCK_CLIENT,
+      );
+      expect(markedResult?.tags?.third_party_code).toBe(true);
+
+      const unmarkedResult = await integration.processEvent?.(
+        clone(event),
+        { originalException: new TypeError('Failed to fetch') },
+        MOCK_CLIENT,
+      );
+      expect(unmarkedResult?.tags?.third_party_code).toBeUndefined();
+    });
+
     describe('comment pattern detection', () => {
       it('detects Sentry internal frame by context_line with both patterns', async () => {
         const eventWithContextLine: Event = {

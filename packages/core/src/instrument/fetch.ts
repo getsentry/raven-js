@@ -117,6 +117,10 @@ function instrumentFetch(onFetchResolved?: (response: Response) => void): void {
               //       you can see which fetch call failed.
               error.stack = virtualError.stack;
               addNonEnumerableProperty(error, 'framesToPop', 1);
+            } else if (isBrowser() && isError(error) && error.name === 'TypeError') {
+              // Chromium records the stack of a native fetch error at the call site,
+              // so the innermost frame of this error is this proxy trap.
+              addNonEnumerableProperty(error, '__sentry_fetch_frame__', true);
             }
 
             // We enhance fetch error messages with hostname information based on the configuration.
