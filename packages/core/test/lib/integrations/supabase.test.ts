@@ -1,3 +1,4 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as breadcrumbModule from '../../../src/breadcrumbs';
 import * as exportsModule from '../../../src/exports';
@@ -335,7 +336,7 @@ describe('Supabase Integration', () => {
 
       await (client as any).from('todos').select('*');
 
-      expect(tracingMocks.startedSpans[0]!.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', expected);
+      expect(tracingMocks.startedSpans[0]!.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expected);
     });
 
     it.each([
@@ -343,6 +344,18 @@ describe('Supabase Integration', () => {
       ['an error', { status: 400, data: [], error: { message: 'Bad request' } }],
     ])('records no returned rows for %s', async (_, response) => {
       const client = createMockSupabaseClient(response);
+      instrumentSupabaseClient(client);
+
+      await (client as any).from('todos').select('*');
+
+      expect(tracingMocks.startedSpans[0]!.setAttribute).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an rpc call', { url: 'https://example.supabase.co/rest/v1/rpc/tags' }],
+      ['a geojson() query', { headers: { Accept: 'application/geo+json' } }],
+    ])('records no returned rows for %s', async (_, options) => {
+      const client = createMockSupabaseClient({ status: 200, data: ['a', 'b', 'c'] }, options);
       instrumentSupabaseClient(client);
 
       await (client as any).from('todos').select('*');

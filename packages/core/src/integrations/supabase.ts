@@ -500,7 +500,11 @@ function instrumentPostgRESTFilterBuilder(
                     }
                     // `data` is the rows, or the one row of `single()`/`maybeSingle()`. `count` would be the total
                     // match count. `null` is no row from `maybeSingle()`, but also a write without `select()`.
-                    if (!res?.error && (Array.isArray(res?.data) || isPlainObject(res?.data))) {
+                    // An rpc call can return any JSON, and `geojson()` returns one FeatureCollection.
+                    const isRowsResponse =
+                      !typedThis.url.pathname.includes('/rpc/') &&
+                      !getHeader(typedThis.headers, 'Accept')?.includes('geo+json');
+                    if (isRowsResponse && !res?.error && (Array.isArray(res?.data) || isPlainObject(res?.data))) {
                       span.setAttribute(DB_RESPONSE_RETURNED_ROWS, Array.isArray(res.data) ? res.data.length : 1);
                     }
                     span.end();
