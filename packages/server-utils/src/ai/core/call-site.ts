@@ -110,7 +110,8 @@ function findCallSite(frames: Iterable<StackFrame>, calledFromLibrary: boolean):
   // or bundled. Either way, the library's frames come after them.
   let pastLibrary = !calledFromLibrary;
   for (const frame of frames) {
-    if (!frame.in_app || !frame.filename) {
+    // `filenameIsInApp` only recognizes `node_modules/`, not Windows' `node_modules\`.
+    if (!frame.in_app || !frame.filename || frame.filename.includes('node_modules\\')) {
       pastLibrary = true;
     } else if (pastLibrary) {
       return frame;
