@@ -2044,9 +2044,6 @@ importers:
       sentry:
         specifier: ^0.50.0
         version: 0.50.0
-      yargs:
-        specifier: ^18.2.0
-        version: 18.2.0
     devDependencies:
       '@remix-run/node':
         specifier: ^2.17.5

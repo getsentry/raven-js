@@ -67,7 +67,6 @@ const ALLOWED_DEPENDENCIES = {
     'react',
     'remix',
     'sentry',
-    'yargs',
   ],
   '@sentry/rollup-plugin': ['rollup'],
   '@sentry/server-utils': ['@opentelemetry/api', '@sentry/conventions'],
