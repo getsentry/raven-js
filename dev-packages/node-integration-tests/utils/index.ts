@@ -3,13 +3,19 @@ import { parseSemver } from '@sentry/core';
 import { execFileSync } from 'child_process';
 import type * as http from 'http';
 
-const NODE_VERSION = parseSemver(process.versions.node).major || 0;
-
 /**
  * The runtime that runs the scenarios (`node`, `bun` or `deno`), from the `RUNTIME` env var.
  */
 export type Runtime = 'cloudflare' | 'node' | 'bun' | 'deno';
 const RUNTIME = (process.env.RUNTIME || 'node') as Runtime;
+
+/**
+ * The version of the `node` binary that runs the scenarios. CI runs Vitest on a newer Node version than the oldest
+ * ones it tests, so this can differ from the Node version of the test process.
+ */
+export const SCENARIO_NODE_VERSION =
+  RUNTIME === 'node' ? execFileSync('node', ['-p', 'process.versions.node'], { encoding: 'utf8' }).trim() : undefined;
+const NODE_VERSION = SCENARIO_NODE_VERSION ? parseSemver(SCENARIO_NODE_VERSION).major || 0 : 0;
 
 // Vitest runs on Node, so it cannot read `Bun.version` of the `bun` binary that runs the scenarios.
 const BUN_VERSION = RUNTIME === 'bun' ? execFileSync('bun', ['--version'], { encoding: 'utf8' }).trim() : undefined;

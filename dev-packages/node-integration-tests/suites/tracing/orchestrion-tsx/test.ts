@@ -32,7 +32,7 @@ test.each([
   { name: 'plain Node after queried imports', flags: [], scenario: 'scenario-reload.mjs', operations: 1 },
   { name: 'tsx after queried imports', flags: ['--import', 'tsx'], scenario: 'scenario-reload.mjs', operations: 1 },
 ])('instruments each operation exactly once with $name', ({ flags, scenario, operations, suffix, injections }) => {
-  const result = spawnSync(process.execPath, [...flags, join(__dirname, scenario), suffix ?? '?instrumentation-test'], {
+  const result = spawnSync('node', [...flags, join(__dirname, scenario), suffix ?? '?instrumentation-test'], {
     encoding: 'utf8',
     timeout: 30_000,
   });

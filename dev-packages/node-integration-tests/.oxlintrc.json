@@ -37,6 +37,11 @@
             "message": "Gate the test with `test.runIf(supports({ ... }))` from `utils/index.ts` instead."
           },
           {
+            "object": "process",
+            "property": "execPath",
+            "message": "Spawn `node` instead. CI runs Vitest on a pinned Node, so `process.execPath` skips the matrix Node."
+          },
+          {
             "object": "ctx",
             "property": "skip",
             "message": "Gate the test with `test.runIf(supports({ ... }))` from `utils/index.ts` instead."

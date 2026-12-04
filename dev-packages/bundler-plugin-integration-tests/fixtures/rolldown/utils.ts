@@ -1,5 +1,5 @@
 import { basename, dirname, join } from "node:path";
-import { createTempDir, readAllFiles, runBundler } from "../utils";
+import { BUNDLER_NODE_VERSION, createTempDir, readAllFiles, runBundler } from "../utils";
 import { fileURLToPath } from "node:url";
 import { rmSync } from "node:fs";
 import type { TestContext } from "vitest";
@@ -7,7 +7,7 @@ import { test as vitestTest } from "vitest";
 import { execSync } from "node:child_process";
 
 const cwd = dirname(fileURLToPath(import.meta.url));
-const NODE_MAJOR_VERSION = parseInt(process.versions.node.split(".")[0] || "0", 10);
+const NODE_MAJOR_VERSION = parseInt(BUNDLER_NODE_VERSION.slice(1).split(".")[0] || "0", 10);
 
 type TestCallback = (props: {
   outDir: string;
