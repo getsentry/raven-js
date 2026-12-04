@@ -3,6 +3,7 @@ import { captureStorageEvents } from '../../../src/integrations/nitro/captureSto
 import { captureTracingEvents } from '../../../src/integrations/nitro/captureTracingEvents';
 import { captureServerTimingHeaders } from '../../../src/integrations/nitro/setServerTimingHeaders';
 import { nitroIntegration } from '../../../src/integrations/nitro';
+import type { NitroIntegration } from '../../../src/integrations/nitro/captureErrors';
 
 vi.mock('../../../src/integrations/nitro/captureStorageEvents', () => ({ captureStorageEvents: vi.fn() }));
 vi.mock('../../../src/integrations/nitro/captureTracingEvents', () => ({ captureTracingEvents: vi.fn() }));
@@ -45,5 +46,15 @@ describe('nitroIntegration', () => {
     expect(captureTracingEvents).toHaveBeenCalledTimes(1);
     expect(captureStorageEvents).not.toHaveBeenCalled();
     expect(captureServerTimingHeaders).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes `shouldHandleError` to the error capture', () => {
+    const shouldHandleError = (): boolean => false;
+
+    const withCallback = nitroIntegration({ shouldHandleError }) as NitroIntegration;
+    const withoutCallback = nitroIntegration() as NitroIntegration;
+
+    expect(withCallback.getShouldHandleError?.()).toBe(shouldHandleError);
+    expect(withoutCallback.getShouldHandleError?.()).toBeUndefined();
   });
 });
