@@ -38,7 +38,7 @@ async function run() {
     throw new Error('No PR found. Only pull_request workflows are supported.');
   }
 
-  const { stdout } = await getExecOutput('pnpm', ['exec', 'size-limit', '--json']);
+  const { stdout } = await getExecOutput('pnpm', ['run', '--silent', 'test:size-limit']);
   const current = parseResults(stdout);
 
   // PRs store their results too, so PRs stacked on top of them can use them as their baseline

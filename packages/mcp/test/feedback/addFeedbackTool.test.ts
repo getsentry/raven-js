@@ -1,8 +1,8 @@
 import { captureFeedback, getClient } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool } from '../src/addFeedbackTool';
-import type { FeedbackToolDefinition } from '../src/createFeedbackTool';
-import { feedbackHint, feedbackInputSchema, withFeedbackHint } from '../src/feedback';
+import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
+import type { FeedbackToolDefinition } from '../../src/feedback/createFeedbackTool';
+import { feedbackHint, feedbackInputSchema, withFeedbackHint } from '../../src/feedback/captureFeedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -81,7 +81,10 @@ describe('addFeedbackTool', () => {
   it('withFeedbackHint returns the result unchanged before a tool is registered or while Sentry has no client', async () => {
     const result = { content: [{ type: 'text', text: '[]' }] };
     vi.resetModules();
-    const fresh = { ...(await import('../src/addFeedbackTool')), ...(await import('../src/feedback')) };
+    const fresh = {
+      ...(await import('../../src/feedback/addFeedbackTool')),
+      ...(await import('../../src/feedback/captureFeedback')),
+    };
 
     expect(fresh.withFeedbackHint(result)).toBe(result);
 

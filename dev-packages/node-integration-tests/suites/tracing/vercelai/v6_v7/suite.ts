@@ -28,7 +28,7 @@ import {
   SENTRY_OP,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
+import { GEN_AI_EXECUTE_TOOL, GEN_AI_GENERATE_CONTENT, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { GEN_AI_TOOL_CALL_ID_ATTRIBUTE } from '../../../../../../packages/server-utils/src/ai/core/gen-ai-attributes';
 import { SUPPORTS_REQUIRE_OF_ESM } from '../../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests, createEsmTests } from '../../../../utils/runner';
@@ -755,6 +755,80 @@ export function registerVercelAiGenerationTests(version: '6' | '7', vercelAiVers
               expect(generateContent.status).toBe('error');
             },
           })
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+  createEsmTests(
+    __dirname,
+    'scenario-v2-model.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      // ai 7 has no `resolveLanguageModel` hook.
+      test.skipIf(version === '7')('spans model calls on a spec-v2 model without mutating it', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const segment = container.items.find(span => span.is_segment && span.name === 'main')!;
+              expect(segment.attributes['test.model_mutated']).toEqual({ type: 'boolean', value: false });
+
+              const modelCalls = container.items.filter(
+                span =>
+                  span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.vercelai' &&
+                  span.attributes[SENTRY_OP]?.value === GEN_AI_GENERATE_CONTENT,
+              );
+              expect(modelCalls).toHaveLength(2);
+              for (const span of modelCalls) {
+                expect(span.name).toBe('generate_content mock-model-v2');
+                expect(span.status).toBe('ok');
+                expect(span.attributes[GEN_AI_USAGE_INPUT_TOKENS]).toEqual({ type: 'integer', value: 10 });
+                expect(span.attributes[GEN_AI_USAGE_OUTPUT_TOKENS]).toEqual({ type: 'integer', value: 20 });
+              }
+            },
+          })
+          .unordered()
+          .start()
+          .completed();
+      });
+    },
+    {
+      additionalDependencies: {
+        ai: vercelAiVersion,
+      },
+    },
+  );
+  createEsmTests(
+    __dirname,
+    'scenario-v2-model-tools.mjs',
+    'instrument.mjs',
+    (createRunner, test) => {
+      test.skipIf(version === '7')('does not wrap a spec-v2 model twice across tool-call steps', async () => {
+        await createRunner()
+          .expect({
+            span: container => {
+              const segment = container.items.find(span => span.is_segment && span.name === 'main')!;
+              expect(segment.attributes['test.model_mutated']).toEqual({ type: 'boolean', value: false });
+
+              const spans = container.items.filter(
+                span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.vercelai',
+              );
+              const invokeAgent = spans.find(span => span.attributes[SENTRY_OP]?.value === GEN_AI_INVOKE_AGENT)!;
+              const modelCalls = spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_GENERATE_CONTENT);
+              expect(modelCalls).toHaveLength(2);
+              for (const span of modelCalls) {
+                expect(span.name).toBe('generate_content mock-model-v2');
+                expect(span.parent_span_id).toBe(invokeAgent.span_id);
+              }
+              expect(spans.filter(span => span.attributes[SENTRY_OP]?.value === GEN_AI_EXECUTE_TOOL)).toHaveLength(1);
+            },
+          })
+          .unordered()
           .start()
           .completed();
       });

@@ -1,5 +1,5 @@
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
-import { warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
+import { resolveSourceMapsFeatures, warnOnConflictingSourceMapOptions, warnOnRemovedBuildOptions } from '@sentry/core';
 import { type Plugin } from 'vite';
 import type { SentryReactRouterBuildOptions } from './types';
 
@@ -53,13 +53,14 @@ export async function makeCustomSentryVitePlugins(options: SentryReactRouterBuil
       },
     },
     sourcemaps: {
-      // Debug ID injection and upload are handled by the `sentryOnBuildEnd` hook, so the Vite plugin
-      // must never do it as well - that would inject a second debug ID per chunk and break source
-      // map resolution.
+      // React Router hashes the client files for Subresource Integrity before `sentryOnBuildEnd`
+      // runs, so the debug IDs must be in the files by then. `sentryOnBuildEnd` uploads, and its
+      // CLI inject step leaves files that already carry a debug ID unchanged.
       upload: false,
-      injectDebugIds: false,
-      // The plugin deletes these in a `finally` block that runs regardless of the options above, which
-      // would remove the maps before `sentryOnBuildEnd` gets to upload them. Deletion happens there instead.
+      injectDebugIds: resolveSourceMapsFeatures(options.sourcemaps).injectDebugIds,
+      // `makeEnableSourceMapsPlugin` decides whether there are source maps, and `sentryOnBuildEnd`
+      // deletes them after the upload, so the plugin must neither turn them on nor remove them.
+      sdkDeleteSourceMaps: false,
       // oxlint-disable-next-line typescript/no-deprecated
       filesToDeleteAfterUpload: undefined,
     },

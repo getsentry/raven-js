@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { addFeedbackTool } from '@sentry/mcp';
 import { z } from 'zod';
 
 const mcpRouter = express.Router();
@@ -69,8 +68,6 @@ server.registerTool('bad-output', { outputSchema: { count: z.number() } }, async
   content: [{ type: 'text', text: 'not a count' }],
   structuredContent: { count: 'not a count' } as unknown as { count: number },
 }));
-
-addFeedbackTool(server, { serverName: 'Echo-V1' });
 
 const transports: Record<string, StreamableHTTPServerTransport> = {};
 
