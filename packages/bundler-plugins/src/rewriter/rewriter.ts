@@ -11,6 +11,7 @@ import {
   type ParserContext,
 } from './parse';
 import { createReport, formatReport, type RewriteReport } from './report';
+import { generateMap } from './source-map';
 
 /** The edits a rewrite makes to one module, shared by every rule that runs on it. */
 export interface RewriteState extends EditList {
@@ -98,6 +99,11 @@ export interface RewriterOptions {
    * for a dropped rule. Without a logger, the second goes to the console.
    */
   logger?: { warn(message: string): void };
+  /**
+   * Adds identifier names to the map of a module that was parsed. SWC takes
+   * names only from the map it gets, so a loader for Next.js needs them.
+   */
+  mapNames?: boolean;
 }
 
 export interface RewriteOutput {
@@ -169,7 +175,8 @@ export function createCallSiteRewriter(rules: RewriteRule[], options: RewriterOp
         return { code: meta.magicString as unknown as string };
       }
       const ms = applyEdits(code, state.edits);
-      return ms.hasChanged() ? { code: ms.toString(), map: ms.generateMap({ hires: true }) } : null;
+      if (!ms.hasChanged()) return null;
+      return { code: ms.toString(), map: generateMap(ms, code, id, options.mapNames ? ast : undefined) };
     };
 
     const pending = applyRules(matching, ctx, 0, warnDropped);
