@@ -380,8 +380,9 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
       [SENTRY_ORIGIN]: ORIGIN,
     };
 
-    // With span streaming, `startSpan` drops a span that matches `ignoreSpans` as soon as it starts.
-    // Hooks run on every request, so call the hook directly and record the same client outcome.
+    // With span streaming, `startSpan` drops a span that matches `ignoreSpans` as soon as it starts
+    // and runs the callback with the parent span active. Hooks run on every request, so do the same
+    // without starting the span, and record the same client outcome.
     const ignoreSpans = client?.getOptions().ignoreSpans;
     if (
       isSpanStreamingEnabled &&
@@ -391,7 +392,7 @@ function handlerWrapper(handler: AnyFn, hookName: string, spanAttributes: Record
       if (!isTracingSuppressed()) {
         client.recordDroppedEvent('ignored', 'span');
       }
-      return handler.call(this, ...args);
+      return parentSpan ? withActiveSpan(parentSpan, () => handler.call(this, ...args)) : handler.call(this, ...args);
     }
 
     return startSpan({ name, attributes, parentSpan }, () => handler.call(this, ...args));

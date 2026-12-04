@@ -1,8 +1,8 @@
 import { channel } from 'node:diagnostics_channel';
 import { SENTRY_OP } from '@sentry/conventions/attributes';
 import { HANDLER, MIDDLEWARE } from '@sentry/conventions/op';
-import type { Scope, Span } from '@sentry/core';
-import { getClient, getCurrentScope, setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
+import type { Span } from '@sentry/core';
+import { getActiveSpan, getClient, setCurrentClient, spanToJSON, startSpan } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instrumentFastify } from '../../../src/integrations/fastify/instrumentation';
 import type { TestClientOptions } from '../../mocks/client';
@@ -161,27 +161,29 @@ describe('Fastify instrumentation', () => {
   });
 
   describe('on sampled requests with span streaming', () => {
-    it('calls hooks directly when `ignoreSpans` drops their spans', () => {
+    it('runs hooks under the request span without starting spans that `ignoreSpans` drops', () => {
       const startedSpans = setUpClient(1, { traceLifecycle: 'stream', ignoreSpans: [{ op: MIDDLEWARE }] });
       const recordDroppedEvent = vi.spyOn(getClient()!, 'recordDroppedEvent');
       const { instance, registeredHooks } = createFastifyInstance();
-      let hookScope: Scope | undefined;
+      let hookSpan: Span | undefined;
       instance.addHook('preHandler', function instanceHook() {
-        hookScope = getCurrentScope();
+        hookSpan = getActiveSpan();
       });
       const request = createRequest();
-      let requestScope: Scope | undefined;
+      let requestSpan: Span | undefined;
 
+      // A hook can run while another span is active, e.g. `onSend` hooks during a `reply.send()` call
+      // in the request handler.
       withServerSpan(() =>
         registeredHooks.onRequest![0]!.call(instance, request, {}, () => {
-          requestScope = getCurrentScope();
-          registeredHooks.preHandler![0]!.call(instance, request, {}, () => {});
+          requestSpan = getActiveSpan();
+          startSpan({ name: 'handler' }, () => registeredHooks.preHandler![0]!.call(instance, request, {}, () => {}));
         }),
       );
 
-      // The server span and the request span.
-      expect(startedSpans).toHaveLength(2);
-      expect(hookScope).toBe(requestScope);
+      // The server span, the request span and the handler span.
+      expect(startedSpans).toHaveLength(3);
+      expect(hookSpan).toBe(requestSpan);
       expect(recordDroppedEvent).toHaveBeenCalledExactlyOnceWith('ignored', 'span');
     });
   });
