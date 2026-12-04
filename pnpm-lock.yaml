@@ -1368,9 +1368,6 @@ importers:
       '@sentry/core':
         specifier: 11.23.0
         version: link:../core
-      decorator-transforms:
-        specifier: ^2.3.2
-        version: 2.4.0(@babel/core@8.1.0)
     devDependencies:
       '@babel/core':
         specifier: ^8.1.0
@@ -10612,11 +10609,6 @@ packages:
   decode-uri-component@0.2.2:
     resolution: {integrity: sha512-FqUYQ+8o158GyGTrMFJms9qh3CqTKvAqgqsTnkLI8sKu0028orqBhxNMFkFen0zGyg6epACD32pjVk58ngIErQ==}
     engines: {node: '>=0.10'}
-
-  decorator-transforms@2.4.0:
-    resolution: {integrity: sha512-IB+0RqnJpuS7ndH4dVY5dfWTZsrCzN3avWFdjSiET0uT2U24jKywjpVEK97TflnZkZgiSRfmeqc1WfS+1CI23w==}
-    peerDependencies:
-      '@babel/core': ^7.23.0 || ^8.0.0
 
   dedent@1.5.3:
     resolution: {integrity: sha512-NHQtfOOW68WD8lgypbLA5oT+Bt0xXJhiYvoR6SmmNXZfpzOGXwdKWmcwG8N7PwVVWV3eF/68nmD9BaJSsTBhyQ==}
@@ -29255,11 +29247,6 @@ snapshots:
       character-entities: 2.0.2
 
   decode-uri-component@0.2.2: {}
-
-  decorator-transforms@2.4.0(@babel/core@8.1.0):
-    dependencies:
-      '@babel/core': 8.1.0
-      babel-import-util: 3.0.1
 
   dedent@1.5.3: {}
 

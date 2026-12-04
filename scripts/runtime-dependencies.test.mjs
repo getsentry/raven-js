@@ -26,7 +26,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/deno': ['@opentelemetry/api', '@sentry/conventions'],
   '@sentry/effect': ['@sentry/conventions', 'effect'],
   '@sentry/elysia': ['@sentry/conventions', 'elysia'],
-  '@sentry/ember': ['@embroider/addon-shim', '@embroider/macros', '@sentry/conventions', 'decorator-transforms'],
+  '@sentry/ember': ['@embroider/addon-shim', '@embroider/macros', '@sentry/conventions'],
   '@sentry/eslint-config-sdk': [
     '@typescript-eslint/eslint-plugin',
     '@typescript-eslint/parser',
