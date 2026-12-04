@@ -328,6 +328,7 @@ describe('Supabase Integration', () => {
     it.each([
       ['the rows', { status: 200, data: [{ id: 1 }, { id: 2 }] }, 2],
       ['an empty result', { status: 200, data: [] }, 0],
+      ['the row of single()', { status: 200, data: { id: 1 } }, 1],
     ])('records %s as the returned rows', async (_, response, expected) => {
       const client = createMockSupabaseClient(response);
       instrumentSupabaseClient(client);
@@ -338,8 +339,7 @@ describe('Supabase Integration', () => {
     });
 
     it.each([
-      ['a single row', { status: 200, data: { id: 1 } }],
-      ['a write without select()', { status: 201, data: null }],
+      ['no row from maybeSingle() or a write without select()', { status: 201, data: null }],
       ['an error', { status: 400, data: [], error: { message: 'Bad request' } }],
     ])('records no returned rows for %s', async (_, response) => {
       const client = createMockSupabaseClient(response);

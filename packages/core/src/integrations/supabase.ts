@@ -498,9 +498,10 @@ function instrumentPostgRESTFilterBuilder(
                     if (res && typeof res === 'object' && 'status' in res) {
                       setHttpStatus(span, res.status || 500);
                     }
-                    // `data` is the rows, or a single row with `single()`. `count` would be the total match count.
-                    if (!res?.error && Array.isArray(res?.data)) {
-                      span.setAttribute(DB_RESPONSE_RETURNED_ROWS, res.data.length);
+                    // `data` is the rows, or the one row of `single()`/`maybeSingle()`. `count` would be the total
+                    // match count. `null` is no row from `maybeSingle()`, but also a write without `select()`.
+                    if (!res?.error && (Array.isArray(res?.data) || isPlainObject(res?.data))) {
+                      span.setAttribute(DB_RESPONSE_RETURNED_ROWS, Array.isArray(res.data) ? res.data.length : 1);
                     }
                     span.end();
                   }
