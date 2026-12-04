@@ -1,6 +1,7 @@
 /* eslint-disable no-unused-vars */
 const Sentry = require('@sentry/node');
 const { loggingTransport } = require('@sentry-internal/node-integration-tests');
+const { waitForLocalVariables } = require('./wait-for-local-variables');
 
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
@@ -20,6 +21,9 @@ function one(name) {
   throw new Error('Enough!');
 }
 
-setTimeout(() => {
-  one('some name');
-}, 1000);
+void waitForLocalVariables().then(() => {
+  // Thrown from a timer so it stays an uncaught exception instead of an unhandled rejection
+  setTimeout(() => {
+    one('some name');
+  });
+});

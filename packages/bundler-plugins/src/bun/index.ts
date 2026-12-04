@@ -7,6 +7,7 @@ import {
   createDebugIdUploadFunction,
   CodeInjection,
   getSourceMapFeatures,
+  getServerModulesDefinition,
   isJsFile,
 } from '../core';
 import * as fs from 'node:fs';
@@ -23,6 +24,8 @@ interface BunBuildConfig {
   sourcemap?: BunSourceMapSetting;
   outdir?: string;
   define?: Record<string, string>;
+  target?: 'browser' | 'bun' | 'node';
+  format?: 'esm' | 'cjs' | 'iife';
 }
 
 interface BunPluginBuilder {
@@ -171,6 +174,15 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
         });
 
         config.define = { ...config.define, ...replacementStringValues };
+      }
+
+      const serverModules = sentryBuildPluginManager.getModuleVersions({
+        // Without a `target`, Bun builds `format: 'cjs'` for Node.
+        isServerBuild:
+          config.target === 'bun' || config.target === 'node' || (!config.target && config.format === 'cjs'),
+      });
+      if (serverModules) {
+        config.define = { ...config.define, ...getServerModulesDefinition(serverModules) };
       }
 
       const freeGlobalDependencyOnBuildArtifacts = createDependencyOnBuildArtifacts();

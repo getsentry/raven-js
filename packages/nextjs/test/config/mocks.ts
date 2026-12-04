@@ -30,6 +30,15 @@ export const mockExistsSync = (path: fs.PathLike): ReturnType<typeof realExistsS
 };
 export const exitsSync = vi.spyOn(fs, 'existsSync').mockImplementation(mockExistsSync);
 
+// The automocked `readFileSync` returns `undefined`, which `util.parseEnv` rejects when the bundler plugins read
+// `.env.sentry-build-plugin`. Treat that file as missing, the way the real `readFileSync` would.
+vi.spyOn(fs, 'readFileSync').mockImplementation((filePath: fs.PathOrFileDescriptor) => {
+  if (typeof filePath === 'string' && filePath.endsWith('.env.sentry-build-plugin')) {
+    throw Object.assign(new Error(`ENOENT: no such file or directory, open '${filePath}'`), { code: 'ENOENT' });
+  }
+  return undefined as unknown as string;
+});
+
 /** Mocking of temporary directory creation (so that we have a place to stick files (like `sentry.client.config.js`) in
  * order to test that we can find them) */
 

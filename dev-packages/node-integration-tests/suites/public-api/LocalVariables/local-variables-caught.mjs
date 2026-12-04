@@ -1,6 +1,7 @@
 /* eslint-disable no-unused-vars */
 import * as Sentry from '@sentry/node';
 import { loggingTransport } from '@sentry-internal/node-integration-tests';
+import { waitForLocalVariables } from './wait-for-local-variables.js';
 
 Sentry.init({
   dsn: 'https://public@dsn.ingest.sentry.io/1337',
@@ -35,10 +36,10 @@ async function one(name) {
   await ty.two(name);
 }
 
-setTimeout(async () => {
-  try {
-    await one('some name');
-  } catch (e) {
-    Sentry.captureException(e);
-  }
-}, 1000);
+await waitForLocalVariables();
+
+try {
+  await one('some name');
+} catch (e) {
+  Sentry.captureException(e);
+}

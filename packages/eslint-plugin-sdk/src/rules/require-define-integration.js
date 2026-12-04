@@ -36,6 +36,7 @@ const PLUGIN_PATHS = [
   /^nitro\/src\/(?:module|orchestrion)\.ts$/,
   /^node\/src\/bundler-plugin\//,
   /^nuxt\/src\/runtime\/plugins\//,
+  /^server-utils\/src\/nitro\/module\.ts$/,
   /^server-utils\/src\/orchestrion\/bundler\//,
   /^tanstackstart-react\/src\/vite\//,
 ];

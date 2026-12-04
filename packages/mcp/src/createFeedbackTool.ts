@@ -50,16 +50,20 @@ interface McpServerWithClient {
   server?: { getClientVersion?: () => { name?: string } | undefined };
 }
 
-/**
- * What the feedback tool's handler returns.
- */
-export interface FeedbackToolResult {
+interface FeedbackToolResultBase {
   content: Array<{ type: 'text'; text: string }>;
-  structuredContent?: { feedbackId: string };
-  isError?: boolean;
   // MCP SDKs type tool results with an index signature, so a handler without one is not assignable.
   [key: string]: unknown;
 }
+
+/**
+ * What the feedback tool's handler returns: an error, or the sent report's ID as `structuredContent`.
+ * Two shapes, because MCP SDK v2 only accepts a handler for a tool with an `outputSchema` if every success carries
+ * `structuredContent` and every error sets `isError: true`.
+ */
+export type FeedbackToolResult =
+  | (FeedbackToolResultBase & { isError: true })
+  | (FeedbackToolResultBase & { isError?: false; structuredContent: { feedbackId: string } });
 
 /**
  * A feedback tool to register on an MCP server: `server.registerTool(tool.name, tool.config, tool.handler)`.

@@ -346,6 +346,22 @@ export interface Options {
      *
      * The modern version of doing source maps upload is more robust and way easier to get working but has to inject a very small snippet of JavaScript into your output bundles.
      * In situations where this leads to problems (e.g subresource integrity) you can use this option as a fallback.
+     *
+     * @deprecated This option will be removed in v12.
+     *
+     * Most builds no longer need it. The default debug ID upload (see the
+     * `sourcemaps` options) now works with subresource integrity, which
+     * was the main reason to use this option. Remove the option first and
+     * check your build.
+     *
+     * If you need an upload that does not change your build output, run
+     * the Sentry CLI after the build:
+     * `sentry sourcemap upload <directory> --release <name> --url-prefix <prefix> --no-rewrite`
+     *
+     * If you need this option for a reason that the other plugin options
+     * do not cover, please open an issue so that we can consider adding
+     * support for it:
+     * https://github.com/getsentry/sentry-javascript/issues
      */
     uploadLegacySourcemaps?: string | IncludeEntry | Array<string | IncludeEntry>;
   };
@@ -484,6 +500,15 @@ export interface Options {
   applicationKey?: string;
 
   /**
+   * Injects the installed versions of the app's dependencies for the Node SDK's `modulesIntegration`, which
+   * otherwise reads them from `node_modules` at runtime. Only takes effect when the SDK is bundled.
+   *
+   * Defaults to server builds only (Vite SSR, webpack `node` targets, esbuild `platform: 'node'`, Bun); plain Rollup
+   * needs `true`, and `false` disables it. Avoid `true` for browser builds, as it ships the list to users.
+   */
+  injectModuleVersions?: boolean;
+
+  /**
    * Options that are considered experimental and subject to change.
    *
    * @experimental API that does not follow semantic versioning and may change in any release
@@ -509,6 +534,12 @@ export interface Options {
      * Example value: `[sentry-webpack-plugin (client)]`
      */
     loggerPrefixOverride?: string;
+
+    /**
+     * The directory of the app's `package.json`, which `injectModuleVersions` reads the dependencies from. Defaults to
+     * the bundler's root, or the current working directory where the bundler has none, such as Rollup.
+     */
+    projectRoot?: string;
 
     /**
      * Arbitrary telemetry items.

@@ -8,6 +8,7 @@
     "test": "playwright test",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
+    "test:build-canary": "pnpm install && pnpm add https://pkg.pr.new/@modelcontextprotocol/server@main https://pkg.pr.new/@modelcontextprotocol/node@main https://pkg.pr.new/@modelcontextprotocol/client@main && pnpm build",
     "test:build-mcp-sdk-otel": "pnpm install && pnpm add https://pkg.pr.new/@modelcontextprotocol/server@5ee54ee https://pkg.pr.new/@modelcontextprotocol/node@5ee54ee https://pkg.pr.new/@modelcontextprotocol/client@5ee54ee && pnpm build",
     "test:assert": "pnpm test",
     "test:assert-mcp-sdk-otel": "MCP_SDK_OTEL=1 pnpm test"
@@ -38,6 +39,12 @@
         "build-command": "pnpm test:build-mcp-sdk-otel",
         "assert-command": "pnpm test:assert-mcp-sdk-otel",
         "label": "node-express-mcp-v2 (MCP SDK OpenTelemetry)"
+      }
+    ],
+    "canaryVariants": [
+      {
+        "build-command": "pnpm test:build-canary",
+        "label": "node-express-mcp-v2 (MCP SDK main)"
       }
     ]
   }
