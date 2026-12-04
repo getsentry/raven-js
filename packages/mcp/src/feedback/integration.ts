@@ -1,5 +1,5 @@
 import type { IntegrationFn } from '@sentry/core';
-import { consoleSandbox, defineIntegration, getClient, isObjectLike } from '@sentry/core';
+import { consoleSandbox, defineIntegration, getClient } from '@sentry/core';
 import { addFeedbackTool } from './addFeedbackTool';
 import type { FeedbackToolOptions } from './createFeedbackTool';
 import type { ErrorHintFilter } from './errorHints';
@@ -33,7 +33,7 @@ const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) =
       }
 
       client.on('afterWrapMcpServer', server => {
-        addFeedbackTool(server, { ...options, serverName: options.serverName ?? getServerName(server) });
+        addFeedbackTool(server, options);
       });
     },
   };
@@ -61,16 +61,3 @@ const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) =
  * ```
  */
 export const mcpFeedbackIntegration = defineIntegration(_mcpFeedbackIntegration);
-
-// Private in both MCP SDKs: the `serverInfo` passed to the `McpServer` constructor.
-function getServerName(server: object): string | undefined {
-  const protocol = (server as Record<string, unknown>)['server'];
-  const serverInfo = isObjectLike(protocol) ? protocol['_serverInfo'] : undefined;
-  if (!isObjectLike(serverInfo)) {
-    return undefined;
-  }
-
-  const name = serverInfo['title'] ?? serverInfo['name'];
-
-  return typeof name === 'string' && name ? name : undefined;
-}
