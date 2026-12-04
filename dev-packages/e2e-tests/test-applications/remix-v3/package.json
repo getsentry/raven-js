@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@sentry/remix": "file:../../packed/sentry-remix-packed.tgz",
-    "remix": "3.4.0"
+    "remix": "latest"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
