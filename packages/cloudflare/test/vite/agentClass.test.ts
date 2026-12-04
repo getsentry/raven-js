@@ -20,7 +20,6 @@ function createResolver(modules: Record<string, string>): ModuleResolver & { loa
   const loaded: string[] = [];
   return {
     loaded,
-    parse: (code: string) => parseJS(code),
     async resolve(source: string, _importer: string) {
       if (source.startsWith('.')) {
         const id = `/app/src/${source.replace(/^\.\//, '')}.js`;
@@ -278,7 +277,7 @@ describe('detectAgentClasses', () => {
   });
 
   it('works without resolve/readFile (entry-local chains only)', async () => {
-    const resolver: ModuleResolver = { parse: (c: string) => parseJS(c) };
+    const resolver: ModuleResolver = {};
     const local = ["import { Agent } from 'agents';", 'export class MyAgent extends Agent {}'].join('\n');
     expect(await detect(local, {}, resolver)).toEqual(new Set(['MyAgent']));
 
