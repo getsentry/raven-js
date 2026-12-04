@@ -4,6 +4,7 @@ import type { Span } from '@sentry/core';
 import { isObjectLike } from '@sentry/core';
 import { getEvaluationInputMessages, getEvaluationOutputMessages, getTokenUsageAttributes } from '../core/utils';
 import type { GenAiMessage, GenAiMessagePart } from '../types';
+import { interactionContentToPart } from './interactions';
 
 /**
  * Serialize a decisions request. Its evidence is `input` where Jev's is `state`; it is recorded as `state`
@@ -23,15 +24,10 @@ function toStateMessages(input: unknown): unknown {
     return input;
   }
 
-  const parts = (Array.isArray(input) ? input : [input]).filter(isObjectLike).map((part): GenAiMessagePart => {
-    if (part.type === 'text') {
-      return { type: 'text', content: part.text };
-    }
-    if (typeof part.uri === 'string') {
-      return { type: 'uri', modality: part.type, mime_type: part.mime_type, uri: part.uri };
-    }
-    return { type: 'blob', modality: part.type, mime_type: part.mime_type };
-  });
+  const parts = (Array.isArray(input) ? input : [input])
+    .filter(isObjectLike)
+    .map(interactionContentToPart)
+    .filter((part): part is GenAiMessagePart => !!part);
   return [{ role: 'user', parts } satisfies GenAiMessage];
 }
 

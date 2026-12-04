@@ -18,6 +18,7 @@ import {
 import { GEN_AI_CHAT, GEN_AI_DECIDE, GEN_AI_EMBEDDINGS, GEN_AI_GENERATE_CONTENT } from '@sentry/conventions/op';
 import { supports } from '../../../utils';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+import { expectInteractionSpans } from '../google-genai/interactions-assertions';
 
 const EXPECTED_ORIGIN = 'auto.ai.google_genai';
 
@@ -212,6 +213,23 @@ describe.runIf(supports({ min: 22 }))('Google GenAI integration (v3)', () => {
         const errorSpan = spans.find(span => span.name === 'decide models/error-model');
         expect(errorSpan!.status).toBe('error');
         expect(errorSpan!.attributes[GEN_AI_OPERATION_NAME].value).toBe('decide');
+      });
+    },
+    { additionalDependencies: { '@google/genai': '^3' } },
+  );
+
+  createEsmAndCjsTests(
+    __dirname,
+    '../google-genai/scenario-interactions.mjs',
+    '../google-genai/instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('instruments interactions.create on @google/genai v3', async () => {
+        const runner = createRunner().ignore('event');
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        expectInteractionSpans(await spansPromise);
       });
     },
     { additionalDependencies: { '@google/genai': '^3' } },

@@ -41,6 +41,14 @@ import {
 } from '../core/utils';
 import { GOOGLE_GENAI_METHOD_REGISTRY, GOOGLE_GENAI_SYSTEM_NAME } from './constants';
 import { addDecisionResponseAttributes, getDecisionInputMessages } from './decisions';
+import {
+  addInteractionInputAttributes,
+  addInteractionResponseAttributes,
+  extractInteractionRequestAttributes,
+  getInteractionOperation,
+  getInteractionSpanName,
+  instrumentInteractionStream,
+} from './interactions';
 import { instrumentStream } from './streaming';
 import type { Candidate, ContentPart, GoogleGenAICallInfo, GoogleGenAIOptions, GoogleGenAIResponse } from './types';
 import type { ContentListUnion, Message, PartListUnion } from './utils';
@@ -421,6 +429,58 @@ function instrumentMethod<T extends unknown[], R>(
 }
 
 /**
+ * `interactions.create` picks its operation from the request (`agent` or `model`) and streams only when
+ * `stream: true` is passed, so it does not fit the method registry.
+ */
+function instrumentInteractionsCreate(
+  originalMethod: (...args: unknown[]) => unknown,
+  context: unknown,
+  options: GoogleGenAIOptions,
+): (...args: unknown[]) => unknown {
+  return new Proxy(originalMethod, {
+    apply(target, _, args: unknown[]): Promise<unknown> {
+      const params = args[0] as Record<string, unknown> | undefined;
+      const call: GoogleGenAICallInfo = { operation: getInteractionOperation(params), request: params };
+      const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
+      const abortSignal = getRequestSignal(args[1]);
+      const attributes = extractInteractionRequestAttributes(params, recordInputs);
+      attributes[SENTRY_ORIGIN] = 'auto.ai.google_genai';
+
+      return startSpanManual(
+        { name: getInteractionSpanName(attributes), op: getGenAiSpanOp(call.operation), attributes },
+        async (span: Span) => {
+          try {
+            if (recordInputs && params) {
+              addInteractionInputAttributes(span, params);
+            }
+            runGenAiSpanStart(options, span, call);
+            const result = await target.apply(context, args);
+            if (params?.stream === true) {
+              return instrumentInteractionStream(
+                result as AsyncIterable<unknown>,
+                span,
+                recordOutputs,
+                abortSignal,
+                r => runGenAiSpanEnd(options, span, call, r),
+              );
+            }
+            addInteractionResponseAttributes(span, result, recordOutputs);
+            runGenAiSpanEnd(options, span, call, { response: result });
+            span.end();
+            return result;
+          } catch (error) {
+            span.setStatus(getErrorStatus(abortSignal));
+            runGenAiSpanEnd(options, span, call, { error });
+            span.end();
+            throw error;
+          }
+        },
+      );
+    },
+  });
+}
+
+/**
  * Create a deep proxy for Google GenAI client instrumentation
  * Recursively instruments methods and handles special cases like chats.create
  */
@@ -439,6 +499,12 @@ function createDeepProxy<T extends object>(target: T, currentPath = '', options:
       }
 
       const methodPath = buildMethodPath(currentPath, String(prop));
+
+      if (typeof value === 'function' && methodPath === 'interactions.create') {
+        const wrapped = instrumentInteractionsCreate(value as (...args: unknown[]) => unknown, t, options);
+        propertyCache.set(prop, { original: value, wrapped });
+        return wrapped;
+      }
 
       const instrumentedMethod: InstrumentedMethodEntry | undefined =
         GOOGLE_GENAI_METHOD_REGISTRY[methodPath as keyof typeof GOOGLE_GENAI_METHOD_REGISTRY];

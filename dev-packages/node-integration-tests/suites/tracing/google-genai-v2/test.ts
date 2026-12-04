@@ -13,6 +13,7 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { cleanupChildProcesses, createEsmAndCjsTests } from '../../../utils/runner';
+import { expectInteractionSpans } from '../google-genai/interactions-assertions';
 
 const EXPECTED_ORIGIN = 'auto.ai.google_genai';
 
@@ -124,5 +125,23 @@ describe('Google GenAI integration (v2)', () => {
       });
     },
     { additionalDependencies: { '@google/genai': '^2' } },
+  );
+
+  createEsmAndCjsTests(
+    __dirname,
+    '../google-genai/scenario-interactions.mjs',
+    '../google-genai/instrument-with-pii.mjs',
+    (createRunner, test) => {
+      test('instruments interactions.create on @google/genai v2', async () => {
+        const runner = createRunner().ignore('event');
+        const spansPromise = runner.collectStreamedSpansUntilSegment('main');
+
+        await runner.start().completed();
+
+        expectInteractionSpans(await spansPromise);
+      });
+    },
+    // Unlike later versions, 2.21 returns each stream wrapped in a Proxy.
+    { additionalDependencies: { '@google/genai': '2.21.0' } },
   );
 });
