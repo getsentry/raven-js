@@ -13,7 +13,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/browser': ['@sentry/conventions'],
   '@sentry/browser-utils': ['@sentry/conventions', 'web-vitals'],
   '@sentry/bun': ['@sentry/conventions'],
-  '@sentry/bundler-plugins': ['dotenv', 'glob', 'magic-string', 'oxc-parser', 'rollup', 'sentry', 'webpack'],
+  '@sentry/bundler-plugins': ['glob', 'magic-string', 'oxc-parser', 'rollup', 'sentry', 'webpack'],
   '@sentry/cloudflare': [
     '@cloudflare/workers-types',
     '@opentelemetry/api',
