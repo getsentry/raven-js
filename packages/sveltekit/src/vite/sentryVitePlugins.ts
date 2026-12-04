@@ -69,13 +69,14 @@ export async function sentrySvelteKit(options: SentrySvelteKitPluginOptions = {}
       ...(typeof mergedOptions.autoInstrument === 'object' ? mergedOptions.autoInstrument : {}),
     };
 
-    sentryPlugins.push(
-      makeAutoInstrumentationPlugin({
-        ...pluginOptions,
-        debug: options.debug || false,
-        getKitConfig,
-      }),
-    );
+    const autoInstrumentationPlugin = makeAutoInstrumentationPlugin({
+      ...pluginOptions,
+      debug: options.debug || false,
+      getKitConfig,
+    });
+    if (autoInstrumentationPlugin) {
+      sentryPlugins.push(autoInstrumentationPlugin);
+    }
   }
 
   sentryPlugins.push(
