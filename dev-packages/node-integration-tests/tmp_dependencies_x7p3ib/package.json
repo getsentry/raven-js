@@ -1,8 +1,0 @@
-{
-  "name": "tmp-integration-test",
-  "private": true,
-  "version": "0.0.0",
-  "dependencies": {
-    "postgres": "^4.0.0"
-  }
-}
