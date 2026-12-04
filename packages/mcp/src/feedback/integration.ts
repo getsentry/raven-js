@@ -33,7 +33,6 @@ const _mcpFeedbackIntegration = ((options: McpFeedbackIntegrationOptions = {}) =
       }
 
       client.on('afterWrapMcpServer', server => {
-        // oxlint-disable-next-line typescript/no-deprecated
         addFeedbackTool(server, { ...options, serverName: options.serverName ?? getServerName(server) });
       });
     },

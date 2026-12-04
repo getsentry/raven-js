@@ -18,8 +18,6 @@ interface McpServerLike {
 
 /**
  * Options for `addFeedbackTool`.
- *
- * @deprecated Use `mcpFeedbackIntegration`, which takes the same options.
  */
 export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
 
@@ -32,8 +30,6 @@ export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  * Does nothing when the server already has a tool with that name, such as one `mcpFeedbackIntegration` registered.
  *
- * @deprecated Use `mcpFeedbackIntegration`, which registers the tool on every MCP server that Sentry wraps.
- *
  * @example
  * ```ts
  * const server = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'acme', version: '1.0.0' }));
@@ -43,7 +39,6 @@ export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
  * return withFeedbackHint({ content }, 'If this stays empty after you broaden the query');
  * ```
  */
-// oxlint-disable-next-line typescript/no-deprecated
 export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptions = {}): void {
   const server: McpServerLike = mcpServer;
   if (typeof server.registerTool !== 'function' || !isObjectLike(server._registeredTools)) {

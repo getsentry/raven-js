@@ -1,6 +1,4 @@
-// oxlint-disable-next-line typescript/no-deprecated
 export { addFeedbackTool } from './addFeedbackTool';
-// oxlint-disable-next-line typescript/no-deprecated
 export type { AddFeedbackToolOptions } from './addFeedbackTool';
 export { createFeedbackTool } from './createFeedbackTool';
 export type { CreateFeedbackToolOptions, FeedbackToolDefinition, FeedbackToolResult } from './createFeedbackTool';
