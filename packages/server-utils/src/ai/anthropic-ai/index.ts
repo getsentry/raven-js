@@ -13,6 +13,7 @@ import {
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
 import { GEN_AI_REQUEST_STREAM_ATTRIBUTE } from '../core/gen-ai-attributes';
+import { captureGenAiCallSite, type GenAiCallSiteBoundary } from '../core/call-site';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { GenAiOptions, InstrumentedMethodEntry } from '../core/utils';
 import {
@@ -112,6 +113,7 @@ function handleStreamingRequest<T extends unknown[], R>(
   isStreamingMethod: boolean,
   options: AnthropicAiOptions,
   call: AnthropicAiCallInfo,
+  callSiteBoundary: GenAiCallSiteBoundary,
 ): R | Promise<R> {
   const abortSignal = getRequestSignal(args[1]);
   // messages.stream() always returns a sync MessageStream, even with stream: true param
@@ -125,6 +127,7 @@ function handleStreamingRequest<T extends unknown[], R>(
         addPrivateRequestAttributes(span, params);
       }
       runGenAiSpanStart(options, span, call);
+      captureGenAiCallSite(span, callSiteBoundary);
       const onSpanEnd = (result: GenAiSpanResult<unknown>): void => runGenAiSpanEnd(options, span, call, result);
 
       return (async () => {
@@ -151,6 +154,7 @@ function handleStreamingRequest<T extends unknown[], R>(
           addPrivateRequestAttributes(span, params);
         }
         runGenAiSpanStart(options, span, call);
+        captureGenAiCallSite(span, callSiteBoundary);
         // The helper synchronously delegates to `create`; suppress that one internal call so it
         // does not produce a duplicate child span (see the dedup gate in `instrumentMethod`).
         suppressDelegatedCreate = true;
@@ -178,7 +182,7 @@ function instrumentMethod<T extends unknown[], R>(
   options: AnthropicAiOptions,
 ): (...args: T) => R | Promise<R> {
   return new Proxy(originalMethod, {
-    apply(target, thisArg, args: T): R | Promise<R> {
+    apply: function instrumentedApply(target, thisArg, args: T): R | Promise<R> {
       // Preserve the caller's `this` so instrumentation stays transparent: the SDK's methods
       // rely on private fields bound to the real instance, and internal delegation (e.g.
       // `messages.stream()` calling `this.create()`) must resolve against the same object it
@@ -230,6 +234,7 @@ function instrumentMethod<T extends unknown[], R>(
           isStreamingMethod,
           options,
           call,
+          instrumentedApply,
         );
       }
 
@@ -243,6 +248,7 @@ function instrumentMethod<T extends unknown[], R>(
           addPrivateRequestAttributes(span, params);
         }
         runGenAiSpanStart(options, span, call);
+        captureGenAiCallSite(span, instrumentedApply);
 
         return originalResult.then(
           result => {

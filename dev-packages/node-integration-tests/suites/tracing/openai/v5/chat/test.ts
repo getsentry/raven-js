@@ -1173,6 +1173,42 @@ describe('OpenAI integration', () => {
     },
   );
 
+  createEsmAndCjsTests(join(__dirname, '../..'), 'scenario-call-site.mjs', 'instrument.mjs', (createRunner, test) => {
+    test('records where in the app each request was made', async () => {
+      await createRunner()
+        .expect({
+          span: container => {
+            const spans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === 'auto.ai.openai');
+            const callSitesById = Object.fromEntries(
+              spans.map(span => [
+                span.attributes[GEN_AI_RESPONSE_ID]?.value,
+                {
+                  function: span.attributes['code.function.name']?.value,
+                  file: span.attributes['code.file.path']?.value,
+                  line: span.attributes['code.line.number']?.value,
+                },
+              ]),
+            );
+            expect(callSitesById).toEqual({
+              'chatcmpl-request': {
+                function: 'askForCapital',
+                file: expect.stringMatching(/scenario-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+              // The stream is consumed in `consumeStream`, but the request was made here.
+              'chatcmpl-stream': {
+                function: 'startCapitalStream',
+                file: expect.stringMatching(/scenario-call-site\.[cm]js$/),
+                line: expect.any(Number),
+              },
+            });
+          },
+        })
+        .start()
+        .completed();
+    });
+  });
+
   createEsmAndCjsTests(
     join(__dirname, '../..'),
     'scenario-recording-functions.mjs',

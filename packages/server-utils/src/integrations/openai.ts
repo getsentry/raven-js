@@ -5,6 +5,7 @@ import { defineIntegration, getClient, hasSpanStreamingEnabled, startInactiveSpa
 import { getGenAiSpanOp, getRequestSignal, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { addRequestAttributes, extractRequestAttributes } from '../ai/openai';
 import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
+import { captureGenAiCallSite } from '../ai/core/call-site';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { instrumentStream } from '../ai/openai/streaming';
 import type { OpenAiCallInfo, OpenAiOptions } from '../ai/openai/types';
@@ -107,6 +108,7 @@ function createGenAiSpan(data: OpenAiChannelContext, operation: string, options:
   }
 
   runGenAiSpanStart(options, span, call);
+  captureGenAiCallSite(span);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 
   return span;

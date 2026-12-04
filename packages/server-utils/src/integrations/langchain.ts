@@ -6,6 +6,7 @@ import { GOOGLE_GENAI_INTEGRATION_NAME } from '../ai/google-genai/constants';
 import { createLangChainCallbackHandler } from '../ai/langchain';
 import { LANGCHAIN_INTEGRATION_NAME } from '../ai/langchain/constants';
 import { _INTERNAL_getLangChainEmbeddingsSpanOptions } from '../ai/langchain/embeddings';
+import { captureGenAiCallSite } from '../ai/core/call-site';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import { recordTypeSafeClassifierState } from '../ai/langchain/typesafe-classifier';
 import type { LangChainEmbeddingsCallInfo, LangChainOptions } from '../ai/langchain/types';
@@ -143,6 +144,7 @@ function createEmbeddingsSpan(data: EmbeddingsChannelContext, options: LangChain
   const call: LangChainEmbeddingsCallInfo = { operation: 'embeddings', input: (data.arguments ?? [])[0] };
   const span = startInactiveSpan(_INTERNAL_getLangChainEmbeddingsSpanOptions(data.self, call, options));
   runGenAiSpanStart(options, span, call);
+  captureGenAiCallSite(span);
   data._sentryOnSpanEnd = result => runGenAiSpanEnd(options, span, call, result);
 
   return span;

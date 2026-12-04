@@ -29,6 +29,7 @@ import {
   GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   SENTRY_ORIGIN,
 } from '@sentry/conventions/attributes';
+import { captureGenAiCallSite } from '../core/call-site';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import type { InstrumentedMethodEntry } from '../core/utils';
 import {
@@ -341,7 +342,7 @@ function instrumentMethod<T extends unknown[], R>(
   const isEmbeddings = instrumentedMethod.operation === 'embeddings';
 
   return new Proxy(originalMethod, {
-    apply(target, _, args: T): R | Promise<R> {
+    apply: function instrumentedApply(target, _, args: T): R | Promise<R> {
       const operationName = instrumentedMethod.operation || 'unknown';
       const params = args[0] as Record<string, unknown> | undefined;
       const call: GoogleGenAICallInfo = { operation: operationName, request: params };
@@ -372,6 +373,7 @@ function instrumentMethod<T extends unknown[], R>(
                 addPrivateRequestAttributes(span, attributeParams, operationName);
               }
               runGenAiSpanStart(options, span, call);
+              captureGenAiCallSite(span, instrumentedApply);
               const stream = await target.apply(context, args);
               return instrumentStream(stream, span, recordOutputs, abortSignal, result =>
                 runGenAiSpanEnd(options, span, call, result),
@@ -397,6 +399,7 @@ function instrumentMethod<T extends unknown[], R>(
             addPrivateRequestAttributes(span, attributeParams, operationName);
           }
           runGenAiSpanStart(options, span, call);
+          captureGenAiCallSite(span, instrumentedApply);
 
           // The rejection is rethrown to the caller. `startSpan` keeps the status set here.
           return handleCallbackErrors(

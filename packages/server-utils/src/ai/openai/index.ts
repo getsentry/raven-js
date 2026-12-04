@@ -22,6 +22,7 @@ import {
   resolveGenAiCallRecording,
   wrapPromiseWithMethods,
 } from '../core/utils';
+import { captureGenAiCallSite } from '../core/call-site';
 import { runGenAiSpanEnd, runGenAiSpanStart } from '../core/span-hooks';
 import { OPENAI_METHOD_REGISTRY } from './constants';
 import { instrumentStream } from './streaming';
@@ -178,6 +179,7 @@ function instrumentMethod<T extends unknown[], R>(
           addRequestAttributes(span, params, operationName);
         }
         runGenAiSpanStart(options, span, call);
+        captureGenAiCallSite(span, instrumentedCall);
 
         // Return async processing
         return (async () => {
@@ -212,6 +214,7 @@ function instrumentMethod<T extends unknown[], R>(
         addRequestAttributes(span, params, operationName);
       }
       runGenAiSpanStart(options, span, call);
+      captureGenAiCallSite(span, instrumentedCall);
 
       return originalResult.then(
         result => {
