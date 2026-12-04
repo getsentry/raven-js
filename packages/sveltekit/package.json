@@ -88,7 +88,7 @@
     "@sveltejs/vite-plugin-svelte": "^3.0.0",
     "@types/node": "^20.19.0",
     "svelte": "^4.2.8",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

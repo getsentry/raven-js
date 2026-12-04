@@ -1,0 +1,6 @@
+node_modules
+dist
+
+# Mock Sentry server artifacts
+.tmp_mock_uploads.json
+.tmp_chunks

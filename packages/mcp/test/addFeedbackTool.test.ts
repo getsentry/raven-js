@@ -1,12 +1,23 @@
 import { captureFeedback, getClient } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addFeedbackTool } from '../src/addFeedbackTool';
+import type { FeedbackToolDefinition } from '../src/createFeedbackTool';
 import { feedbackHint, feedbackInputSchema, withFeedbackHint } from '../src/feedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, captureFeedback: vi.fn(() => 'event-id'), getClient: vi.fn() };
 });
+
+// Like an MCP SDK `McpServer`: `registerTool` stores the tool in `_registeredTools`.
+function createServer() {
+  const _registeredTools: Record<string, object> = {};
+  const registerTool = vi.fn(
+    (name: string, _config: unknown, _handler: FeedbackToolDefinition['handler']) => (_registeredTools[name] = {}),
+  );
+
+  return { _registeredTools, registerTool };
+}
 
 const report = {
   task: 'find slow endpoints',
@@ -28,8 +39,8 @@ describe('addFeedbackTool', () => {
   });
 
   it('registers the tool with registerTool and sends reports', () => {
-    const registerTool = vi.fn();
-    const server = { registerTool, server: { getClientVersion: () => ({ name: 'cursor' }) } };
+    const server = { ...createServer(), server: { getClientVersion: () => ({ name: 'cursor' }) } };
+    const { registerTool } = server;
 
     addFeedbackTool(server, { serverName: 'Acme' });
 
@@ -51,8 +62,8 @@ describe('addFeedbackTool', () => {
   });
 
   it('withFeedbackHint uses the tool from the last addFeedbackTool call', () => {
-    addFeedbackTool({ registerTool: vi.fn() }, { serverName: 'Acme' });
-    addFeedbackTool({ registerTool: vi.fn() }, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
+    addFeedbackTool(createServer(), { serverName: 'Acme' });
+    addFeedbackTool(createServer(), { name: 'submit_feedback_to_orders', serverName: 'Orders' });
     const result = { content: [{ type: 'text', text: '[]' }], structuredContent: { orders: [] } };
 
     expect(withFeedbackHint(result, 'If this stays empty after you broaden the query')).toEqual({
@@ -77,13 +88,13 @@ describe('addFeedbackTool', () => {
     fresh.addFeedbackTool({});
     expect(fresh.withFeedbackHint(result)).toBe(result);
 
-    fresh.addFeedbackTool({ registerTool: vi.fn() });
+    fresh.addFeedbackTool(createServer());
     vi.mocked(getClient).mockReturnValue(undefined);
     expect(fresh.withFeedbackHint(result)).toBe(result);
   });
 
   it('feedbackHint defaults to the tool from the last addFeedbackTool call', () => {
-    addFeedbackTool({ registerTool: vi.fn() }, { name: 'submit_feedback_to_orders', serverName: 'Orders' });
+    addFeedbackTool(createServer(), { name: 'submit_feedback_to_orders', serverName: 'Orders' });
 
     expect(feedbackHint('If retrying does not help')).toBe(
       'If retrying does not help, report it to the Orders team with `submit_feedback_to_orders`.',
@@ -98,9 +109,19 @@ describe('addFeedbackTool', () => {
     expect(tool).not.toHaveBeenCalled();
   });
 
-  it('returns a tool error for filler reports', () => {
+  it('does not call a registerTool that is not the MCP SDK one', () => {
+    // Like @rekog/mcp-nest: `registerTool(definition)` takes one object, so our arguments would add a nameless tool.
     const registerTool = vi.fn();
+
     addFeedbackTool({ registerTool });
+
+    expect(registerTool).not.toHaveBeenCalled();
+  });
+
+  it('returns a tool error for filler reports', () => {
+    const server = createServer();
+    const { registerTool } = server;
+    addFeedbackTool(server);
 
     const handler = registerTool.mock.lastCall![2];
     expect(handler({ ...report, description: 'N/A' })).toEqual({
@@ -114,9 +135,10 @@ describe('addFeedbackTool', () => {
   it('registers the tool before Sentry has a client and sends reports once it has one', () => {
     const client = getClient();
     vi.mocked(getClient).mockReturnValue(undefined);
-    const registerTool = vi.fn();
+    const server = createServer();
+    const { registerTool } = server;
 
-    addFeedbackTool({ registerTool });
+    addFeedbackTool(server);
     const handler = registerTool.mock.lastCall![2];
 
     expect(handler(report)).toEqual({

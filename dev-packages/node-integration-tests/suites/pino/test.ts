@@ -312,6 +312,7 @@ describe('Pino integration', () => {
     test('attaches log message and fields to captured error events', async () => {
       await createRunner()
         .withMockSentryServer()
+        .unordered()
         .ignore('span')
         .ignore('log')
         .expect({
@@ -342,11 +343,54 @@ describe('Pino integration', () => {
           event: {
             message: 'Something went wrong',
             level: 'error',
+            exception: {
+              values: [
+                {
+                  stacktrace: {
+                    frames: expect.arrayContaining([
+                      expect.objectContaining({
+                        function: 'firstProblem',
+                        module: 'scenario-error-context',
+                        in_app: true,
+                      }),
+                    ]),
+                  },
+                },
+              ],
+            },
             contexts: {
               pino: {
                 name: 'myapp',
                 requestId: 'def-456',
                 msg: 'Something went wrong',
+              },
+            },
+          },
+        })
+        .expect({
+          event: {
+            message: 'Something else went wrong',
+            level: 'error',
+            exception: {
+              values: [
+                {
+                  stacktrace: {
+                    frames: expect.arrayContaining([
+                      expect.objectContaining({
+                        function: 'secondProblem',
+                        module: 'scenario-error-context',
+                        in_app: true,
+                      }),
+                    ]),
+                  },
+                },
+              ],
+            },
+            contexts: {
+              pino: {
+                name: 'myapp',
+                requestId: 'ghi-789',
+                msg: 'Something else went wrong',
               },
             },
           },
