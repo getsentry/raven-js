@@ -46,6 +46,7 @@ export default defineConfig({
       org: 'test-org',
       project: 'test-project',
       release: { name: 'test-release' },
+      reactComponentAnnotation: { enabled: true },
       debug: true,
     }),
     recordChunksWithoutSourceMap(),

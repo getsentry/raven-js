@@ -12,7 +12,7 @@
     "test:build": "pnpm install && pnpm build",
     "test:build:hoisted": "pnpm install --config.node-linker=hoisted && pnpm build",
     "test:build-latest": "pnpm add @tanstack/react-start@latest @tanstack/react-router@latest nitro@latest vite@latest @vitejs/plugin-react-swc@latest vite-tsconfig-paths@latest && pnpm install && pnpm build",
-    "test:assert:proxy": "pnpm test && TEST_ENV=development pnpm playwright test db-drivers",
+    "test:assert:proxy": "pnpm test && TEST_ENV=development pnpm playwright test db-drivers middleware component-annotation",
     "test:assert": "node assert-build.ts && pnpm test:assert:proxy"
   },
   "//": "Need to use ioredis 5.10.1 because that's the last version before they support tracing channels",
