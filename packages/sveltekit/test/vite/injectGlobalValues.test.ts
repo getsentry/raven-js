@@ -1,6 +1,8 @@
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { Plugin } from 'vite';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGlobalValueInjectionCode, VIRTUAL_GLOBAL_VALUES_FILE } from '../../src/vite/injectGlobalValues';
 import { sentrySvelteKit } from '../../src/vite/sentryVitePlugins';
 
@@ -116,6 +118,56 @@ describe('global values injection plugin', () => {
     const result = await getGlobalValuesPlugin(plugins).load(VIRTUAL_GLOBAL_VALUES_FILE);
 
     expect(result.code).toContain('globalThis["__sentry_sveltekit_output_dir"]');
+  });
+});
+
+describe('Vercel cron jobs injection', () => {
+  let rootDir: string;
+
+  beforeEach(() => {
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentry-sveltekit-vercel-'));
+    fs.writeFileSync(
+      path.join(rootDir, 'vercel.json'),
+      JSON.stringify({ crons: [{ path: '/api/cron/cleanup', schedule: '0 5 * * *' }] }),
+    );
+    vi.stubEnv('VERCEL', '1');
+    vi.spyOn(process, 'cwd').mockReturnValue(rootDir);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  async function getResolvedPlugins(options: Parameters<typeof sentrySvelteKit>[0]): Promise<Plugin[]> {
+    const plugins = await sentrySvelteKit({ autoInstrument: false, ...options });
+
+    const resolver = plugins.find(plugin => plugin.name === 'sentry-sveltekit-kit-config-resolver')!;
+    // @ts-expect-error this hook exists and is callable
+    resolver.config({ plugins: [{ name: 'vite-plugin-sveltekit-setup', api: { options: {} } }] });
+
+    return plugins;
+  }
+
+  it('injects only the cron jobs of vercel.json when source maps upload is off', async () => {
+    const plugins = await getResolvedPlugins({
+      autoUploadSourceMaps: false,
+      _experimental: { vercelCronsMonitoring: true },
+    });
+
+    // @ts-expect-error this hook exists and is callable
+    const result = await getGlobalValuesPlugin(plugins).load(VIRTUAL_GLOBAL_VALUES_FILE);
+
+    expect(result.code).toBe(
+      'globalThis["_sentryVercelCronsConfig"] = "[{\\"path\\":\\"/api/cron/cleanup\\",\\"schedule\\":\\"0 5 * * *\\"}]";\n',
+    );
+  });
+
+  it('does not inject the cron jobs without `vercelCronsMonitoring`', async () => {
+    const plugins = await getResolvedPlugins({ autoUploadSourceMaps: false });
+
+    expect(getGlobalValuesPlugin(plugins)).toBeUndefined();
   });
 });
 

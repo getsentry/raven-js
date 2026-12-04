@@ -9,6 +9,8 @@ export type GlobalSentryValues = {
   /** The release `sentryHandle` adds to the pages it renders */
   __sentry_sveltekit_release?: string;
   SENTRY_RELEASE?: { id?: string };
+  /** The JSON of the cron jobs in `vercel.json`, read by `vercelCronsIntegration` */
+  _sentryVercelCronsConfig?: string;
 };
 
 /**
@@ -37,7 +39,8 @@ export function getGlobalValueInjectionCode(globalSentryValues: GlobalSentryValu
 
 type GlobalValuesInjectionOptions = {
   getKitConfig: () => Promise<ResolvedKitConfig>;
-  getAdapterOutputDir: () => Promise<string>;
+  getAdapterOutputDir?: () => Promise<string>;
+  vercelCronsJson?: string;
   debug?: boolean;
 };
 
@@ -46,7 +49,7 @@ type GlobalValuesInjectionOptions = {
  * so that the SDK can pick up the information at runtime.
  */
 export function makeGlobalValuesInjectionPlugin(options: GlobalValuesInjectionOptions): Plugin {
-  const { getKitConfig, getAdapterOutputDir, debug = false } = options;
+  const { getKitConfig, getAdapterOutputDir, vercelCronsJson, debug = false } = options;
 
   // The SvelteKit config is only available once Vite has resolved its plugins, so we compute
   // the injected values lazily (but only once) instead of at plugin creation time.
@@ -62,10 +65,10 @@ export function makeGlobalValuesInjectionPlugin(options: GlobalValuesInjectionOp
       const kitConfig = await getKitConfig();
 
       const serverHooksFile = getHooksFileName(kitConfig, 'server');
-      const adapterOutputDir = await getAdapterOutputDir();
 
       const globalSentryValues: GlobalSentryValues = {
-        __sentry_sveltekit_output_dir: adapterOutputDir,
+        ...(getAdapterOutputDir && { __sentry_sveltekit_output_dir: await getAdapterOutputDir() }),
+        ...(vercelCronsJson && { _sentryVercelCronsConfig: vercelCronsJson }),
       };
 
       if (debug) {

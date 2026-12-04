@@ -1,5 +1,5 @@
 import type { EventEnvelopeHeaders, Span } from '@sentry/core';
-import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_ROUTE } from '@sentry/conventions/attributes';
+import { SENTRY_SEGMENT_NAME_SOURCE, HTTP_RESPONSE_STATUS_CODE, HTTP_ROUTE } from '@sentry/conventions/attributes';
 import { getCapturedScopesOnSpan, getRootSpan, getSpanDescendants, spanIsSampled, spanToJSON } from '@sentry/core';
 import * as SentryCore from '@sentry/core';
 import { NodeClient, serveTunnelIntegration, setCurrentClient } from '@sentry/node';
@@ -281,6 +281,19 @@ describe('sentryHandle', () => {
       expect(spanToJSON(kitRootSpan).attributes?.[SENTRY_SEGMENT_NAME_SOURCE]).toEqual('route');
       expect(spanToJSON(kitRootSpan).attributes?.[HTTP_ROUTE]).toEqual('/users/[id]');
       kitRootSpan.end();
+    });
+
+    it('sets the response status on the sveltekit root span', async () => {
+      const kitRootSpan = SentryCore.startInactiveSpan({ name: 'sveltekit.handle.root' });
+
+      await sentryHandle()({
+        event: mockEvent({ tracing: { enabled: true, root: kitRootSpan } }),
+        resolve: () => Promise.resolve(new Response('error', { status: 500 })),
+      });
+      kitRootSpan.end();
+
+      expect(spanToJSON(kitRootSpan).status).toEqual('error');
+      expect(spanToJSON(kitRootSpan).attributes?.[HTTP_RESPONSE_STATUS_CODE]).toEqual(500);
     });
 
     it('starts a child span for nested server calls (i.e. if there is an active span)', async () => {

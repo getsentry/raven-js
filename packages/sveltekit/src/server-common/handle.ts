@@ -281,8 +281,10 @@ async function instrumentHandle(
         }),
       });
 
-      if (sentrySpan) {
-        setHttpStatus(sentrySpan, res.status);
+      // SvelteKit sets the response status only on its `resolve` span, not on its root span.
+      const requestSpan = sentrySpan ?? kitRootSpan;
+      if (requestSpan) {
+        setHttpStatus(requestSpan, res.status);
       }
 
       return res;
