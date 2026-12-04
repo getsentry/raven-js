@@ -1,6 +1,6 @@
-import * as dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as path from 'path';
+import { parseEnv } from 'util';
 import { getProjects } from './utils';
 
 export type UploadCredentials = {
@@ -13,8 +13,7 @@ export type UploadCredentials = {
 export function readSentryBuildPluginEnvFile(): Record<string, string> | undefined {
   try {
     const dotenvFile = fs.readFileSync(path.join(process.cwd(), '.env.sentry-build-plugin'), 'utf-8');
-    // NOTE: Do not use the dotenv.config API directly to read the dotenv file! For some ungodly reason, it falls back to reading `${process.cwd()}/.env` which is absolutely not what we want.
-    return dotenv.parse(dotenvFile);
+    return parseEnv(dotenvFile) as Record<string, string>;
   } catch (e: unknown) {
     // Ignore "file not found" errors but throw all others
     if (typeof e === 'object' && e && 'code' in e && e.code !== 'ENOENT') {

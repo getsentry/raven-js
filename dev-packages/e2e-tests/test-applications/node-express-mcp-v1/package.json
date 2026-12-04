@@ -8,6 +8,7 @@
     "test": "playwright test",
     "clean": "npx rimraf node_modules pnpm-lock.yaml",
     "test:build": "pnpm install && pnpm build",
+    "test:build-canary": "pnpm install && pnpm add @modelcontextprotocol/sdk@latest && pnpm build",
     "test:assert": "pnpm test"
   },
   "dependencies": {
@@ -26,6 +27,12 @@
   },
   "type": "module",
   "sentryTest": {
-    "optional": true
+    "optional": true,
+    "canaryVariants": [
+      {
+        "build-command": "pnpm test:build-canary",
+        "label": "node-express-mcp-v1 (latest MCP SDK)"
+      }
+    ]
   }
 }

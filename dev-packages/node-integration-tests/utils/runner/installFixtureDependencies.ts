@@ -101,7 +101,7 @@ const NPM_INSTALL_TIMEOUT_MS = 60_000;
 async function npmInstallWithRetry(cwd: string, deps: string[]): Promise<void> {
   for (let attempt = 1; attempt <= NPM_INSTALL_MAX_RETRIES; attempt++) {
     try {
-      // Run npm without a shell, so the timeout kills npm itself rather than leaving it running next to the retry
+      // Use SIGKILL because npm can catch SIGTERM and keep waiting on a stalled download, preventing retries.
       const { stdout, stderr } = await execFilePromise(
         'npm',
         // We only use --prefer-offline on the first attempt to try to read from cache
@@ -111,6 +111,7 @@ async function npmInstallWithRetry(cwd: string, deps: string[]): Promise<void> {
           cwd,
           encoding: 'utf8',
           timeout: NPM_INSTALL_TIMEOUT_MS,
+          killSignal: 'SIGKILL',
         },
       );
 
