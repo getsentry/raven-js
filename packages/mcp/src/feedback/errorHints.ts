@@ -1,6 +1,6 @@
 import { fill, isError, isObjectLike } from '@sentry/core';
-import type { RegisteredFeedbackTool } from './feedback';
-import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible, withFeedbackTool } from './feedback';
+import type { RegisteredFeedbackTool } from './captureFeedback';
+import { formatFeedbackHint, isFeedbackAvailable, isFeedbackToolVisible } from './captureFeedback';
 
 /**
  * A tool result with `isError: true`.
@@ -56,16 +56,16 @@ export function shouldHintFeedback(failure: unknown): boolean {
 }
 
 /**
- * Wraps every other tool on the server, registered before or after, so `feedbackHint` inside their calls uses this
- * feedback tool, and adds the feedback hint to their errors unless `errorHints` is `false`.
- * The hint goes into the error result the client gets; thrown errors are not modified. Does nothing without a server.
+ * Adds the feedback hint to the errors of every other tool on the server, registered before or after.
+ * The hint goes into the error result the client gets; thrown errors are not modified.
+ * Does nothing without a server, or when `errorHints` is `false`.
  */
 export function addErrorHints(
   feedbackTool: RegisteredFeedbackTool,
   errorHints: boolean | ErrorHintFilter | undefined,
 ): void {
   const server = feedbackTool.server as Record<string, unknown> | undefined;
-  if (!server) {
+  if (!server || errorHints === false) {
     return;
   }
 
@@ -77,7 +77,6 @@ export function addErrorHints(
   // Checked per failure, since on Cloudflare the client only exists inside a request, and the feedback tool can be
   // registered or disabled after this runs.
   const shouldHint: ErrorHintFilter = (toolName, failure) =>
-    errorHints !== false &&
     isFeedbackAvailable() &&
     isFeedbackToolVisible(server, feedbackToolName) &&
     !mentions(failure, hintMarker) &&
@@ -85,7 +84,7 @@ export function addErrorHints(
   const hint = formatFeedbackHint(feedbackToolName, feedbackTool.recipient);
   const wrap = (name: unknown, tool: unknown): void => {
     if (typeof name === 'string' && name !== feedbackToolName) {
-      wrapRegisteredTool(name, tool, feedbackTool);
+      wrapRegisteredTool(name, tool);
     }
   };
 
@@ -120,7 +119,7 @@ export function addErrorHints(
 // MCP SDK v2 calls a registered tool's `executor`, v1 calls its `handler` (`callback` before 1.24.0).
 const TOOL_CALLBACK_KEYS = ['executor', 'handler', 'callback'] as const;
 
-function wrapRegisteredTool(name: string, tool: unknown, feedbackTool: RegisteredFeedbackTool): void {
+function wrapRegisteredTool(name: string, tool: unknown): void {
   if (!isObjectLike(tool) || wrappedTools.has(tool)) {
     return;
   }
@@ -142,7 +141,7 @@ function wrapRegisteredTool(name: string, tool: unknown, feedbackTool: Registere
       // The SDK passes the request context last, after the arguments when the tool has an input schema.
       const signal = getRequestSignal(args[args.length - 1]);
 
-      return withFeedbackTool(feedbackTool, () => callAndRecord(() => original.apply(this, args), toolName, signal));
+      return callAndRecord(() => original.apply(this, args), toolName, signal);
     };
     hintCallbacks.add(wrapped);
     tool[key] = wrapped;
