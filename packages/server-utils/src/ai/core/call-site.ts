@@ -1,6 +1,6 @@
-import { debug } from '@sentry/core';
-import type { Span } from '@sentry/core';
-import { filenameIsInApp } from '@sentry/core/server';
+import { debug, getClient, UNKNOWN_FUNCTION } from '@sentry/core';
+import type { Span, StackFrame } from '@sentry/core';
+import { filenameIsInApp, normalizeStackTracePath } from '@sentry/core/server';
 import { CODE_FILE_PATH, CODE_FUNCTION, CODE_LINE_NUMBER } from '@sentry/conventions/attributes';
 import { DEBUG_BUILD } from '../../debug-build';
 
@@ -54,11 +54,11 @@ export function setGenAiCallSiteAttributes(span: Span): void {
   pendingCallSites.delete(span);
 
   try {
-    const callSite = findCallSite(readCallSites(pending.holder), pending.calledFromLibrary);
+    const callSite = findCallSite(readFrames(pending.holder), pending.calledFromLibrary);
     if (callSite) {
       span.setAttributes({
         [CODE_FILE_PATH]: callSite.filename,
-        [CODE_FUNCTION]: callSite.function,
+        [CODE_FUNCTION]: callSite.function === UNKNOWN_FUNCTION ? undefined : callSite.function,
         [CODE_LINE_NUMBER]: callSite.lineno,
       });
     }
@@ -68,37 +68,52 @@ export function setGenAiCallSiteAttributes(span: Span): void {
 }
 
 // Formatting the frames into a string and parsing it back costs more than the rest of the span, so read V8's
-// structured call sites instead.
-function readCallSites(holder: StackHolder): NodeJS.CallSite[] | undefined {
+// structured call sites instead. Bun formats the stack when it's captured, so there it is parsed lazily.
+function* readFrames(holder: StackHolder): Generator<StackFrame> {
   // oxlint-disable-next-line typescript/unbound-method -- it's put back on `Error` unchanged
   const prepareStackTrace = Error.prepareStackTrace;
   Error.prepareStackTrace = (_error, callSites) => callSites;
+  let stack: unknown;
   try {
-    const callSites = holder.stack;
-    return Array.isArray(callSites) ? callSites : undefined;
+    stack = holder.stack;
   } finally {
     Error.prepareStackTrace = prepareStackTrace;
   }
-}
 
-function findCallSite(
-  callSites: NodeJS.CallSite[] | undefined,
-  calledFromLibrary: boolean,
-): { filename: string; function: string | undefined; lineno: number | undefined } | undefined {
-  // SDK frames are not in-app when the SDK is installed in `node_modules`, but they are when it's linked
-  // or bundled. Either way, the library's frames come after them.
-  let pastLibrary = !calledFromLibrary;
-  for (const callSite of callSites || []) {
-    const fileName = callSite.getFileName();
-    const filename = fileName?.startsWith('file://') ? decodeURI(fileName.slice('file://'.length)) : fileName;
-    if (!filename || !filenameIsInApp(filename, callSite.isNative())) {
-      pastLibrary = true;
-    } else if (pastLibrary) {
-      return {
+  if (Array.isArray(stack)) {
+    for (const callSite of stack as NodeJS.CallSite[]) {
+      const fileName = callSite.getFileName() ?? undefined;
+      const filename = normalizeStackTracePath(fileName?.startsWith('file://') ? decodeURI(fileName) : fileName);
+      yield {
         filename,
         function: callSite.getFunctionName() || undefined,
         lineno: callSite.getLineNumber() ?? undefined,
+        in_app: !!filename && filenameIsInApp(filename, callSite.isNative()),
       };
+    }
+  } else if (typeof stack === 'string') {
+    const stackParser = getClient()?.getOptions().stackParser;
+    if (!stackParser) {
+      return;
+    }
+    for (const line of stack.split('\n')) {
+      const frame = stackParser(line)[0];
+      if (frame) {
+        yield frame;
+      }
+    }
+  }
+}
+
+function findCallSite(frames: Iterable<StackFrame>, calledFromLibrary: boolean): StackFrame | undefined {
+  // SDK frames are not in-app when the SDK is installed in `node_modules`, but they are when it's linked
+  // or bundled. Either way, the library's frames come after them.
+  let pastLibrary = !calledFromLibrary;
+  for (const frame of frames) {
+    if (!frame.in_app || !frame.filename) {
+      pastLibrary = true;
+    } else if (pastLibrary) {
+      return frame;
     }
   }
   return undefined;
