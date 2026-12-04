@@ -3,6 +3,7 @@ import { createCheckInEnvelope } from './checkin';
 import { Client } from './client';
 import { getIsolationScope } from './currentScopes';
 import { DEBUG_BUILD } from './debug-build';
+import { emitMcpServersWrappedBeforeInit } from './integrations/mcp-server/wrappedServers';
 import {
   spanStreamingIntegration,
   INTEGRATION_NAME as SPAN_STREAMING_INTEGRATION_NAME,
@@ -62,6 +63,15 @@ export class ServerRuntimeClient<
 
     applyServerTunnelDefaults(this);
     this._setUpMetricsProcessing();
+  }
+
+  /**
+   * @inheritDoc
+   */
+  public init(): void {
+    super.init();
+
+    emitMcpServersWrappedBeforeInit(this);
   }
 
   /**

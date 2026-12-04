@@ -1,9 +1,9 @@
 import { getClient, withScope } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addFeedbackTool } from '../src/addFeedbackTool';
-import type { ToolErrorResult } from '../src/errorHints';
-import { shouldHintFeedback } from '../src/errorHints';
-import { feedbackHint, withFeedbackHint } from '../src/feedback';
+import { addFeedbackTool } from '../../src/feedback/addFeedbackTool';
+import type { ToolErrorResult } from '../../src/feedback/errorHints';
+import { shouldHintFeedback } from '../../src/feedback/errorHints';
+import { feedbackHint, withFeedbackHint } from '../../src/feedback/captureFeedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();

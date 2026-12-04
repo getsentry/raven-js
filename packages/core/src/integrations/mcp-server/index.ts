@@ -4,6 +4,7 @@ import { wrapTransportError, wrapTransportOnClose, wrapTransportOnMessage, wrapT
 import type { MCPServerInstance, McpServerWrapperOptions, MCPTransport } from './types';
 import { hookUpstreamInstrumentation } from './upstreamInstrumentation';
 import { validateMcpServerInstance } from './validation';
+import { notifyMcpServerWrapped } from './wrappedServers';
 
 /**
  * Maps each wrapped MCP server instance to the mutable instrumentation options that the transport
@@ -216,6 +217,8 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
   wrapAllMCPHandlers(serverInstance);
 
   wrapExistingHandlers(serverInstance);
+
+  notifyMcpServerWrapped(mcpServerInstance);
 
   return mcpServerInstance;
 }

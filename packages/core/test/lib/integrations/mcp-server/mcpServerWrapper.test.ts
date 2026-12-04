@@ -217,4 +217,24 @@ describe('wrapMcpServerWithSentry', () => {
       }).not.toThrow();
     });
   });
+  it('emits afterWrapMcpServer once per server', () => {
+    const client = createMockClient(true);
+    getClientSpy.mockReturnValue(client);
+    const mockMcpServer = createMockMcpServer();
+
+    wrapMcpServerWithSentry(mockMcpServer);
+    wrapMcpServerWithSentry(mockMcpServer);
+
+    expect(client.emit).toHaveBeenCalledTimes(1);
+    expect(client.emit).toHaveBeenCalledWith('afterWrapMcpServer', mockMcpServer);
+  });
+
+  it('does not emit afterWrapMcpServer for an invalid server', () => {
+    const client = createMockClient(true);
+    getClientSpy.mockReturnValue(client);
+
+    wrapMcpServerWithSentry({ connect: vi.fn() });
+
+    expect(client.emit).not.toHaveBeenCalled();
+  });
 });

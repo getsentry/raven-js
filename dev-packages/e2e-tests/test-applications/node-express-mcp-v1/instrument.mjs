@@ -1,3 +1,4 @@
+import { mcpFeedbackIntegration } from '@sentry/mcp';
 import * as Sentry from '@sentry/node';
 
 Sentry.init({
@@ -6,4 +7,5 @@ Sentry.init({
   debug: !!process.env.DEBUG,
   tunnel: `http://localhost:3031/`, // proxy server
   tracesSampleRate: 1,
+  integrations: [mcpFeedbackIntegration({ serverName: 'Echo-V1' })],
 });

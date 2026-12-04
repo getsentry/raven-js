@@ -6,7 +6,7 @@ import {
   formatFeedbackHint,
   getFeedbackToolDescription,
   setRegisteredFeedbackTool,
-} from '../src/feedback';
+} from '../../src/feedback/captureFeedback';
 
 vi.mock('@sentry/core', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>();
