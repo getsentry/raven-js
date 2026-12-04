@@ -1,3 +1,4 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
 import { afterAll, expect } from 'vitest';
 import { cleanupChildProcesses, createEsmAndCjsTests, describeWithDockerCompose } from '../../../utils/runner';
@@ -21,7 +22,7 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
         data: expect.objectContaining({
           'db.system.name': 'mysql',
           'db.query.text': 'SELECT ? + ? AS solution',
-          'db.response.returned_rows': 1,
+          [DB_RESPONSE_RETURNED_ROWS]: 1,
           'server.address': 'localhost',
           'server.port': 3306,
           'db.user': 'root',
@@ -35,7 +36,7 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
         data: expect.objectContaining({
           'db.system.name': 'mysql',
           'db.query.text': 'SELECT ? as a, ? as b, NOW() as c',
-          'db.response.returned_rows': 1,
+          [DB_RESPONSE_RETURNED_ROWS]: 1,
           'server.address': 'localhost',
           'server.port': 3306,
           'db.user': 'root',
@@ -49,7 +50,7 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
         data: expect.objectContaining({
           'db.system.name': 'mysql',
           'db.query.text': 'SELECT ? AS scalar_value',
-          'db.response.returned_rows': 1,
+          [DB_RESPONSE_RETURNED_ROWS]: 1,
         }),
       }),
       // `execute` is instrumented the same way as `query`
@@ -60,7 +61,7 @@ describeWithDockerCompose('mysql2 auto instrumentation', { workingDirectory: [__
         data: expect.objectContaining({
           'db.system.name': 'mysql',
           'db.query.text': 'SELECT ? AS answer',
-          'db.response.returned_rows': 1,
+          [DB_RESPONSE_RETURNED_ROWS]: 1,
         }),
       }),
       // a failing query produces a span with an error status

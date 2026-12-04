@@ -1,3 +1,4 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import type { D1Database, D1DatabaseSession, D1PreparedStatement } from '@cloudflare/workers-types';
 import * as SentryCore from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -508,7 +509,7 @@ describe('instrumentD1', () => {
     });
   });
 
-  describe('db.response.returned_rows', () => {
+  describe('returned rows', () => {
     const MOCK_D1_RESULT = { ...MOCK_D1_RESPONSE, results: [{ id: 1 }, { id: 2 }] };
 
     function spyOnSpan(): SentryCore.Span {
@@ -528,7 +529,7 @@ describe('instrumentD1', () => {
 
       await instrumentD1(db).prepare('SELECT * FROM users')[method]();
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
     });
 
     test('records nothing for a response without results', async () => {
@@ -544,7 +545,7 @@ describe('instrumentD1', () => {
 
       await instrumentD1(createMockD1Database()).prepare('SELECT * FROM users').raw();
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 2);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
     });
 
     test('does not count the column names of statement.raw({ columnNames: true })', async () => {
@@ -552,7 +553,7 @@ describe('instrumentD1', () => {
 
       await instrumentD1(createMockD1Database()).prepare('SELECT * FROM users').raw({ columnNames: true });
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 1);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 1);
     });
 
     test('sums the results of db.batch()', async () => {
@@ -563,7 +564,7 @@ describe('instrumentD1', () => {
 
       await instrumentedDb.batch([instrumentedDb.prepare('SELECT 1')]);
 
-      expect(span.setAttribute).toHaveBeenCalledWith('db.response.returned_rows', 4);
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 4);
     });
   });
 

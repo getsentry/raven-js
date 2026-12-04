@@ -1,3 +1,4 @@
+import { DB_RESPONSE_RETURNED_ROWS } from '@sentry/conventions/attributes';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
 import type { Scope, Span } from '@sentry/core';
@@ -316,13 +317,13 @@ describe('subscribeMysql2DiagnosticChannels', () => {
     ])('records %s as the returned rows', async (_, result, expected) => {
       const { span } = await traceOperation(MYSQL2_DC_CHANNEL_QUERY, { query: 'SELECT 1' }, { result });
 
-      expect(spanToJSON(span!).attributes['db.response.returned_rows']).toBe(expected);
+      expect(spanToJSON(span!).attributes[DB_RESPONSE_RETURNED_ROWS]).toBe(expected);
     });
 
     it('records no returned rows for the streamed form, which settles without a result', async () => {
       const { span } = await traceOperation(MYSQL2_DC_CHANNEL_QUERY, { query: 'SELECT 1' }, { result: undefined });
 
-      expect(spanToJSON(span!).attributes).not.toHaveProperty('db.response.returned_rows');
+      expect(spanToJSON(span!).attributes).not.toHaveProperty(DB_RESPONSE_RETURNED_ROWS);
     });
 
     it('sets error status and does NOT capture an exception on failure', async () => {

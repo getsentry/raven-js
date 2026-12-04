@@ -73,7 +73,7 @@ function isMultiStatementResult(result: unknown, sql: string | undefined): resul
     result.length > 0 &&
     result.every(
       statement =>
-        (isMysqlWriteResult(statement) && !Array.isArray(statement)) ||
+        isMysqlWriteResult(statement) ||
         (Array.isArray(statement) && statement.every(row => isPlainObject(row) || Array.isArray(row))),
     ) &&
     (sql === undefined || HAS_SEVERAL_STATEMENTS.test(sql) || result.some(isMysqlWriteResult))
