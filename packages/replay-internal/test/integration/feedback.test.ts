@@ -95,6 +95,29 @@ describe('Integration | feedback', () => {
     expect(replay.recordingMode).toBe('session');
   });
 
+  it('adds a breadcrumb to the buffered replay when the widget is opened', async () => {
+    getClient()!.emit('openFeedbackWidget');
+    await new Promise(process.nextTick);
+
+    expect(replay).toHaveLastSentReplay({
+      recordingPayloadHeader: { segment_id: 0 },
+      recordingData: expect.stringContaining(
+        JSON.stringify({
+          type: 5,
+          timestamp: BASE_TIMESTAMP + 10_000,
+          data: {
+            tag: 'breadcrumb',
+            payload: {
+              timestamp: (BASE_TIMESTAMP + 10_000) / 1000,
+              type: 'default',
+              category: 'sentry.feedback.open',
+            },
+          },
+        }),
+      ),
+    });
+  });
+
   it('attaches the replay ID from when the widget was opened when the session is refreshed before submission', async () => {
     await openFeedbackWidget();
     const replayIdOnOpen = replay.getSessionId();

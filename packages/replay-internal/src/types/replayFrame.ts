@@ -143,6 +143,10 @@ interface ReplayFeedbackFrame extends ReplayBaseBreadcrumbFrame {
   data: ReplayFeedbackFrameData;
 }
 
+interface ReplayFeedbackOpenFrame extends ReplayBaseBreadcrumbFrame {
+  category: 'sentry.feedback.open';
+}
+
 export type ReplayBreadcrumbFrame =
   | ReplayConsoleFrame
   | ReplayClickFrame
@@ -155,6 +159,7 @@ export type ReplayBreadcrumbFrame =
   | ReplayMutationFrame
   | ReplayHydrationErrorFrame
   | ReplayFeedbackFrame
+  | ReplayFeedbackOpenFrame
   | ReplayBaseBreadcrumbFrame;
 
 interface ReplayBaseSpanFrame {

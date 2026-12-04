@@ -9,7 +9,9 @@ import { handleDomListener } from '../coreHandlers/handleDom';
 import { handleGlobalEventListener } from '../coreHandlers/handleGlobalEvent';
 import { handleHistorySpanListener } from '../coreHandlers/handleHistory';
 import { handleNetworkBreadcrumbs } from '../coreHandlers/handleNetworkBreadcrumbs';
+import { addBreadcrumbEvent } from '../coreHandlers/util/addBreadcrumbEvent';
 import type { ReplayContainer } from '../types';
+import { createBreadcrumb } from './createBreadcrumb';
 
 /**
  * Add global listeners that cannot be removed.
@@ -83,6 +85,9 @@ export function addGlobalListeners(replay: ReplayContainer): void {
 
     client.on('openFeedbackWidget', async () => {
       replayIdOnFeedbackOpen = undefined;
+      // Lets the replay UI tell what happened before the user started writing feedback.
+      // Added before flushing so it's part of the buffered replay.
+      addBreadcrumbEvent(replay, createBreadcrumb({ category: 'sentry.feedback.open' }));
       await replay.sendBufferedReplayOrFlush();
       replayIdOnFeedbackOpen = replay.isEnabled() ? replay.getSessionId() : undefined;
     });
