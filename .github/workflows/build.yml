@@ -858,8 +858,7 @@ jobs:
         working-directory: dev-packages/node-integration-tests
         env:
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
-        run:
-          '"$PINNED_NODE" ../../node_modules/vitest/vitest.mjs run --shard="$SHARD" --exclude "**/tracing/tedious/**"'
+        run: '"$PINNED_NODE" node_modules/vitest/vitest.mjs run --shard="$SHARD" --exclude "**/tracing/tedious/**"'
 
   job_optional_node_integration_tests:
     name: Node (${{ matrix.node }}) Integration Tests (${{ matrix.shard }}/${{ matrix.shards }}) (optional)
