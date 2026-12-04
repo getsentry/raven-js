@@ -73,7 +73,7 @@
     "@types/react": "17.0.3",
     "react": "^18.3.1",
     "react-router": "^7.18.7",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "peerDependencies": {
     "@react-router/node": ">=7.15.0 || ^8.x",

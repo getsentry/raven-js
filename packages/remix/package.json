@@ -98,7 +98,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "semver": "^7.8.5",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "peerDependencies": {
     "@remix-run/node": "2.x",
