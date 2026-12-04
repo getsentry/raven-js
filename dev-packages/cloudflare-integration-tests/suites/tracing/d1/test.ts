@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import type { Envelope, SerializedStreamedSpan } from '@sentry/core';
 import { SDK_VERSION } from '@sentry/core';
 import {
+  DB_RESPONSE_RETURNED_ROWS,
   SENTRY_SDK_NAME,
   SENTRY_SDK_VERSION,
   SENTRY_SEGMENT_ID,
@@ -94,6 +95,7 @@ it('names D1 query spans after their query summary', async ({ signal }) => {
             'cloudflare.d1.duration': NUMBER_ATTRIBUTE,
             'cloudflare.d1.rows_read': NUMBER_ATTRIBUTE,
             'cloudflare.d1.rows_written': NUMBER_ATTRIBUTE,
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
           ...commonSpanProps(segmentSpan),
         },
