@@ -195,8 +195,6 @@ function subscribeQuery(): void {
           }
           return;
         }
-        // knex resolves a `select`/`pluck` with one entry per row. Other methods resolve with ids, a
-        // single row, a count of affected rows, or the driver's raw response.
         const method = data.arguments[0]?.method;
         if ((method === 'select' || method === 'pluck') && Array.isArray(data.result)) {
           span.setAttribute(DB_RESPONSE_RETURNED_ROWS, data.result.length);
