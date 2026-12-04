@@ -126,4 +126,5 @@ export {
 } from './sourcemap-settings';
 export type { SourceMapDecision, SourceMapKind } from './sourcemap-settings';
 export { hasSourceMapUploadCredentials } from './upload-credentials';
+export { readVercelCronsJson } from './vercel-crons';
 export type { UploadFilter } from './upload-filter';
