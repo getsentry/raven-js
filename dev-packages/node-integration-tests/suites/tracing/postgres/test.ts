@@ -90,7 +90,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
-            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           },
           name: 'INSERT "User"',
           status: 'ok',
@@ -231,7 +231,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                       [SENTRY_OP]: { type: 'string', value: DB },
                       [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
                       [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
-                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
+                      [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
                     },
                     name: 'INSERT "User"',
                     status: 'ok',
@@ -448,7 +448,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
 
     createEsmAndCjsTests(__dirname, 'scenario-returned-rows.mjs', 'instrument.mjs', (createTestRunner, test) => {
       test(
-        'records `db.response.returned_rows` for promise, multi-statement, callback, and streamed queries',
+        'records `db.response.returned_rows` for promise, multi-statement, callback, streamed, and write queries',
         { timeout: 90_000 },
         async () => {
           await createTestRunner()
@@ -459,6 +459,9 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
                   querySpanWithRows('multi', 3),
                   querySpanWithRows('callback', 4),
                   querySpanWithRows('streamed', 5),
+                  querySpanWithRows('row_listener', 6),
+                  querySpanWithRows('write_no_returning', 0),
+                  querySpanWithRows('write_returning', 2),
                 ]),
               },
             })
@@ -501,7 +504,7 @@ describeWithDockerCompose('postgres auto instrumentation', { workingDirectory: [
             [SENTRY_OP]: { type: 'string', value: DB },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "NativeUser"' },
             [DB_OPERATION_NAME]: { type: 'string', value: 'INSERT' },
-            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
             [SERVER_ADDRESS]: { type: 'string', value: '127.0.0.1' },
             [DB_CONNECTION_STRING]: {
               type: 'string',
