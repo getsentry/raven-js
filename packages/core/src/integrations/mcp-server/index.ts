@@ -4,6 +4,7 @@ import { wrapTransportError, wrapTransportOnClose, wrapTransportOnMessage, wrapT
 import type { MCPServerInstance, McpServerWrapperOptions, MCPTransport } from './types';
 import { hookUpstreamInstrumentation } from './upstreamInstrumentation';
 import { validateMcpServerInstance } from './validation';
+import { notifyMcpServerWrapped } from './wrappedServers';
 
 /**
  * Maps each wrapped MCP server instance to the mutable instrumentation options that the transport
@@ -36,11 +37,12 @@ function applyMissingMcpOptions(target: McpServerWrapperOptions, source: McpServ
 }
 
 function instrumentTransport(
+  server: MCPServerInstance,
   transport: MCPTransport,
   options: McpServerWrapperOptions,
   hasUpstreamInstrumentation: boolean,
 ): void {
-  wrapTransportOnMessage(transport, options, hasUpstreamInstrumentation);
+  wrapTransportOnMessage(transport, options, hasUpstreamInstrumentation, server);
   wrapTransportSend(transport, options, hasUpstreamInstrumentation);
   wrapTransportOnClose(transport);
   wrapTransportError(transport);
@@ -193,7 +195,7 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
         }
 
         isTransportInstrumented = true;
-        instrumentTransport(transport, wrapperOptions, hasUpstreamInstrumentation);
+        instrumentTransport(serverInstance, transport, wrapperOptions, hasUpstreamInstrumentation);
       };
       const restoreStart = interceptTransportStart(transport, instrumentTransportOnce);
 
@@ -216,6 +218,8 @@ export function wrapMcpServerWithSentry<S extends object>(mcpServerInstance: S, 
   wrapAllMCPHandlers(serverInstance);
 
   wrapExistingHandlers(serverInstance);
+
+  notifyMcpServerWrapped(mcpServerInstance);
 
   return mcpServerInstance;
 }

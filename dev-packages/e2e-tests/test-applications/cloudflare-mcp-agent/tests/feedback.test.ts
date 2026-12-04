@@ -22,7 +22,9 @@ async function result(response: Response): Promise<any> {
   return JSON.parse(data ? data.slice(6) : text).result;
 }
 
-test('McpAgent registers the feedback tool in init() and sends reports', async ({ baseURL }) => {
+test('mcpFeedbackIntegration registers the feedback tool on the McpAgent server and sends reports', async ({
+  baseURL,
+}) => {
   const init = await rpc(baseURL!, undefined, {
     jsonrpc: '2.0',
     id: 0,
@@ -89,7 +91,7 @@ test('McpAgent adds the feedback hint to every kind of tool failure', async ({ b
 
   const hint = {
     type: 'text',
-    text: "If this keeps failing after you adjust your request, report it to this server's team with `submit_feedback`.",
+    text: 'If this keeps failing after you adjust your request, report it to the cloudflare-mcp-agent team with `submit_feedback`.',
   };
   const failures = [
     // A thrown error whose `message` has only a getter

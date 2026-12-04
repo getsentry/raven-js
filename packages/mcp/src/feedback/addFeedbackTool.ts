@@ -1,7 +1,9 @@
 import { debug, isObjectLike } from '@sentry/core';
-import type { CreateFeedbackToolOptions, FeedbackToolDefinition } from './createFeedbackTool';
+import type { FeedbackToolDefinition } from './createFeedbackTool';
 import { createFeedbackTool } from './createFeedbackTool';
-import { DEBUG_BUILD } from './debug-build';
+import { DEBUG_BUILD } from '../debug-build';
+import { DEFAULT_FEEDBACK_TOOL_NAME } from './captureFeedback';
+import type { McpFeedbackIntegrationOptions } from './integration';
 
 // The public parameter is `object`, like `wrapMcpServerWithSentry`, so any MCP SDK version's server is accepted.
 interface McpServerLike {
@@ -17,7 +19,7 @@ interface McpServerLike {
 /**
  * Options for `addFeedbackTool`.
  */
-export type AddFeedbackToolOptions = Omit<CreateFeedbackToolOptions, 'server'>;
+export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
 
 /**
  * Registers a tool on an MCP server that lets agents report friction with the server's tools.
@@ -26,6 +28,7 @@ export type AddFeedbackToolOptions = Omit<CreateFeedbackToolOptions, 'server'>;
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
  * Successful results are never modified; use `withFeedbackHint` to add the hint to those yourself.
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
+ * Does nothing when the server already has a tool with that name, such as one `mcpFeedbackIntegration` registered.
  *
  * @example
  * ```ts
@@ -43,6 +46,13 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     return;
   }
 
+  const name = options.name ?? DEFAULT_FEEDBACK_TOOL_NAME;
+  if (name in server._registeredTools) {
+    DEBUG_BUILD && debug.log(`[MCP] Skipped the feedback tool: the server already has a tool named \`${name}\`.`);
+    return;
+  }
+
+  // oxlint-disable-next-line typescript/no-deprecated
   const tool = createFeedbackTool({ ...options, server: mcpServer });
   server.registerTool(tool.name, tool.config, tool.handler);
 }
