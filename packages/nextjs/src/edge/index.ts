@@ -14,7 +14,7 @@ import {
   registerSpanErrorInstrumentation,
   spanToJSON,
 } from '@sentry/core';
-import type { VercelEdgeOptions } from '@sentry/vercel-edge';
+import type { VercelEdgeClient, VercelEdgeOptions } from '@sentry/vercel-edge';
 import { getDefaultIntegrations, init as vercelEdgeInit } from '@sentry/vercel-edge';
 import { forwardTunnelRequest, setTunnelDefaults } from '@sentry/core/server';
 import { DEBUG_BUILD } from '../common/debug-build';
@@ -44,6 +44,7 @@ import { setUrlProcessingMetadata } from '../common/utils/setUrlProcessingMetada
 import { distDirRewriteFramesIntegration } from './distDirRewriteFramesIntegration';
 import { enhanceMiddlewareRootSpan } from '../common/enhanceMiddlewareRootSpan';
 import { enhanceRunHandlerRootSpan } from './enhanceRunHandlerRootSpan';
+import { isolateRequestsOnTracerProvider } from './isolateRequestsOnTracerProvider';
 import {
   HTTP_METHOD,
   HTTP_REQUEST_METHOD,
@@ -152,6 +153,10 @@ export function init(options: VercelEdgeOptions = {}): void {
   }
 
   const client = vercelEdgeInit(opts);
+  const traceProvider = (client as VercelEdgeClient).traceProvider;
+  if (traceProvider) {
+    isolateRequestsOnTracerProvider(traceProvider);
+  }
   const clientOptions = client.getOptions();
   clientOptions.ignoreSpans = [...(clientOptions.ignoreSpans || []), ...getTunnelRouteIgnoreSpans(client)];
 

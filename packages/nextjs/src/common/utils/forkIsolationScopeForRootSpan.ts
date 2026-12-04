@@ -12,7 +12,7 @@ import { ATTR_NEXT_SPAN_TYPE } from '../nextSpanAttributes';
 
 // The two `runHandler` types are the root spans of edge route handlers and edge API routes, which do not run inside
 // a `BaseServer.handleRequest` span. Without a build-time wrapper (Turbopack) this is the only place to isolate them.
-const REQUEST_ROOT_SPAN_TYPES = new Set([
+export const REQUEST_ROOT_SPAN_TYPES = new Set([
   'BaseServer.handleRequest',
   'Middleware.execute',
   'Next.request',
