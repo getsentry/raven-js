@@ -1,3 +1,5 @@
+import { getDisabledSourcemapsOptions } from '@sentry/bundler-plugins/core';
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import {
   resolveSourceMapsFeatures,
   stringifyForCodeInjection,
@@ -47,6 +49,10 @@ export const sentrySolidStartVite = (
         ...makeEnableSourceMapsVitePlugin(options, sourceMapState),
         ...makeAddSentryVitePlugin(options, sourceMapState, runtimeRelease),
       );
+    } else {
+      // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
+      // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
+      sentryPlugins.push(...sentryVitePlugin(getDisabledSourcemapsOptions({ debug: options.debug })));
     }
   }
 
