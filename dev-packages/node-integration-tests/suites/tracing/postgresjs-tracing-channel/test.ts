@@ -49,6 +49,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'CREATE TABLE "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           }),
           name: 'CREATE TABLE "User"',
           status: 'ok',
@@ -70,6 +71,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           }),
           name: 'INSERT "User"',
           status: 'ok',
@@ -91,6 +93,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'UPDATE "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           }),
           name: 'UPDATE "User"',
           status: 'ok',
@@ -112,6 +115,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
           }),
           name: 'SELECT "User"',
           status: 'ok',
@@ -136,6 +140,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'SELECT "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
           }),
           name: 'SELECT "User"',
           status: 'ok',
@@ -178,6 +183,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [SERVER_ADDRESS]: { type: 'string', value: 'localhost' },
             [SERVER_PORT]: { type: 'integer', value: 5445 },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'DROP TABLE "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           }),
           name: 'DROP TABLE "User"',
           status: 'ok',
@@ -226,6 +232,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
             [DB_OPERATION_NAME]: { type: 'string', value: 'DELETE' },
             [DB_QUERY_TEXT]: { type: 'string', value: 'DELETE FROM "User" WHERE "email" = $1' },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'DELETE "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 0 },
           }),
         }),
         expect.objectContaining({
@@ -245,6 +252,7 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
               value: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?) RETURNING *',
             },
             [DB_QUERY_SUMMARY]: { type: 'string', value: 'INSERT "User"' },
+            [DB_RESPONSE_RETURNED_ROWS]: { type: 'integer', value: 1 },
           }),
         }),
       ]),
@@ -312,27 +320,6 @@ describeWithDockerCompose('postgresjs v4 tracing channel', { workingDirectory: [
           for (const span of receivedSpans.filter(span => span.attributes[SENTRY_OP]?.value === DB)) {
             expect(span.attributes[DB_QUERY_SUMMARY]).toEqual({ type: 'string', value: span.name });
           }
-          // Writes without `RETURNING` return no rows, whatever they affected.
-          expect(
-            receivedSpans
-              .filter(span => span.attributes[SENTRY_OP]?.value === DB)
-              .map(span => ({
-                text: span.attributes[DB_QUERY_TEXT]?.value,
-                status: span.status,
-                rows: span.attributes[DB_RESPONSE_RETURNED_ROWS]?.value,
-              })),
-          ).toEqual(
-            expect.arrayContaining([
-              { text: expect.stringMatching(/^CREATE TABLE/), status: 'ok', rows: 0 },
-              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?)', status: 'ok', rows: 0 },
-              { text: 'UPDATE "User" SET "name" = ? WHERE "email" = $1', status: 'ok', rows: 0 },
-              { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'ok', rows: 1 },
-              { text: 'DELETE FROM "User" WHERE "email" = $1', status: 'ok', rows: 0 },
-              { text: 'INSERT INTO "User" ("email", "name") VALUES ($1, ?) RETURNING *', status: 'ok', rows: 1 },
-              { text: 'SELECT * FROM "User" LIMIT ?', status: 'ok', rows: 1 },
-              { text: 'SELECT * FROM "User" WHERE "email" = $1', status: 'error', rows: undefined },
-            ]),
-          );
           expect(errorEvent).toMatchObject(EXPECTED_ERROR_EVENT);
 
           const segmentSpanId = receivedSpans.find(span => span.is_segment)?.span_id;
