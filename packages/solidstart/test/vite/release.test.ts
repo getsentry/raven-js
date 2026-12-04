@@ -29,6 +29,14 @@ describe('getRuntimeRelease', () => {
     expect(getRuntimeRelease(options)).toBeUndefined();
   });
 
+  it.each([
+    { disable: true, upload: false },
+    { disable: true, injectDebugIds: true },
+    { disable: 'disable-upload' },
+  ] as const)('resolves the release with %j, which keeps the build plugin', sourcemaps => {
+    expect(getRuntimeRelease({ sourcemaps })).toBe('detected-release');
+  });
+
   it('returns nothing in development, where the build plugin does not run', () => {
     process.env.NODE_ENV = 'development';
 

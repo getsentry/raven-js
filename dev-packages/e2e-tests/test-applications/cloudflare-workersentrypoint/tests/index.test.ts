@@ -38,6 +38,12 @@ test('passes a ctx.exports entrypoint called with props as an RPC argument', asy
   await expect(response.text()).resolves.toBe('hello from Greeter');
 });
 
+test('passes a Durable Object stub as an RPC argument', async ({ baseURL }) => {
+  const response = await fetch(`${baseURL}/do-stub-over-rpc`);
+  expect(response.status).toBe(200);
+  await expect(response.text()).resolves.toBe('hello, from another Durable Object');
+});
+
 test("worker's withSentry", async ({ baseURL }) => {
   const eventWaiter = waitForError('cloudflare-workersentrypoint', event => {
     return event.exception?.values?.[0]?.mechanism?.type === 'auto.http.cloudflare';

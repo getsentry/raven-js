@@ -46,7 +46,11 @@ test('sends a server root span on pageload', async ({ page }) => {
 
 test('extracts HTTP request headers as span attributes', async ({ baseURL }) => {
   const serverSpanPromise = waitForStreamedSpan('nuxt-3', span => {
-    return span.is_segment && span.name.includes('GET /api/test-param/');
+    return (
+      span.is_segment &&
+      getSpanOp(span) === 'http.server' &&
+      span.attributes['url.path']?.value === '/api/test-param/headers-test'
+    );
   });
 
   await fetch(`${baseURL}/api/test-param/headers-test`, {

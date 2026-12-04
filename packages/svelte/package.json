@@ -45,7 +45,7 @@
     "@sveltejs/vite-plugin-svelte": "1.4.0",
     "@testing-library/svelte": "^3.2.1",
     "svelte": "3.59.2",
-    "vite": "^8.3.6"
+    "vite": "^8.4.1"
   },
   "scripts": {
     "build": "pnpm run \"/^build:(transpile|types)$/\"",

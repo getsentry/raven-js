@@ -1,0 +1,34 @@
+{
+  "name": "bun-sourcemaps",
+  "description": "E2E test app asserting what the Bun plugin uploads to Sentry and what it leaves behind in `dist`.",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:build": "pnpm install && bun build.ts",
+    "test:assert": "bun assert-build.ts",
+    "test:build:kept": "E2E_VARIANT=kept pnpm test:build",
+    "test:assert:kept": "E2E_VARIANT=kept pnpm test:assert",
+    "test:build:delete-all": "E2E_VARIANT=delete-all pnpm test:build"
+  },
+  "dependencies": {
+    "@sentry/bun": "file:../../packed/sentry-bun-packed.tgz"
+  },
+  "devDependencies": {
+    "@sentry-internal/test-utils": "file:../../packed/sentry-internal-test-utils-packed.tgz",
+    "bun-types": "^1.2.9"
+  },
+  "sentryTest": {
+    "variants": [
+      {
+        "build-command": "pnpm test:build:kept",
+        "assert-command": "pnpm test:assert:kept",
+        "label": "bun-sourcemaps (source maps kept)"
+      },
+      {
+        "build-command": "pnpm test:build:delete-all",
+        "label": "bun-sourcemaps (delete all)"
+      }
+    ]
+  }
+}

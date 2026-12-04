@@ -57,6 +57,11 @@ E2E_TEST_DSN = ""
 name = "MY_DURABLE_OBJECT"
 class_name = "MyDurableObject"
 
+# Same class, left out of `rpcTracePropagationBindings`.
+[[durable_objects.bindings]]
+name = "MY_DURABLE_OBJECT_NO_RPC_PROPAGATION"
+class_name = "MyDurableObject"
+
 # Durable Object migrations.
 # Docs: https://developers.cloudflare.com/workers/wrangler/configuration/#migrations
 [[migrations]]
