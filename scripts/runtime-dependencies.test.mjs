@@ -72,7 +72,7 @@ const ALLOWED_DEPENDENCIES = {
   '@sentry/rollup-plugin': ['rollup'],
   '@sentry/server-utils': ['@opentelemetry/api', '@sentry/conventions'],
   '@sentry/solid': ['@sentry/conventions', '@solidjs/router', '@solidjs/web', '@tanstack/solid-router', 'solid-js'],
-  '@sentry/solidstart': ['@sentry/conventions', '@solidjs/router', '@solidjs/start', 'h3'],
+  '@sentry/solidstart': ['@sentry/conventions', '@solidjs/router', '@solidjs/start'],
   '@sentry/svelte': ['@sentry/conventions', 'magic-string', 'svelte'],
   '@sentry/sveltekit': [
     '@opentelemetry/api',

@@ -90,8 +90,7 @@
     "@sentry/server-utils": "11.23.0",
     "@sentry/solid": "11.23.0",
     "@sentry/bundler-plugins": "11.23.0",
-    "@sentry/conventions": "0.37.0",
-    "h3": "^1.15.10"
+    "@sentry/conventions": "0.37.0"
   },
   "devDependencies": {
     "@sentry-internal/rollup-utils": "11.23.0",
