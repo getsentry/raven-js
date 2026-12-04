@@ -15,7 +15,6 @@ import {
 } from '@sentry/core';
 import { DEBUG_BUILD } from '../debug-build';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
-import { setReturnedRows } from '../utils/returned-rows';
 import {
   DB_NAMESPACE,
   DB_OPERATION_NAME,
@@ -34,8 +33,6 @@ import { DB } from '@sentry/conventions/op';
 export interface PostgresQuerySettlement {
   resolve?: (...args: unknown[]) => unknown;
   reject?: (...args: unknown[]) => unknown;
-  // Set for `cursor()` queries.
-  cursorFn?: unknown;
 }
 
 export type PostgresConnectionContext = {
@@ -411,10 +408,6 @@ export function _wrapQuerySettlement(
         const command = (resolveArgs[0] as { command?: string } | undefined)?.command;
         // Re-set the operation name with the server-reported command, which is more reliable than the query text.
         span.setAttribute(DB_OPERATION_NAME, command || operationName);
-        // A cursor resolves with only its last batch, so its count would be wrong.
-        if (!query.cursorFn) {
-          setPostgresJsReturnedRows(span, resolveArgs[0]);
-        }
         span.end();
       } catch (e) {
         DEBUG_BUILD && debug.error('[instrumentation:postgresjs] error ending span in resolve:', e);
@@ -439,30 +432,6 @@ export function _wrapQuerySettlement(
       return originalReject.apply(this, rejectArgs);
     };
   }
-}
-
-/**
- * Sets `db.response.returned_rows` from what a postgres.js query resolves with: a `Result`, or one per
- * statement for a multi-statement `simple()` query. A `Result`'s `count` is the server's count, which also
- * covers the rows `forEach()` streamed, but for a write without `RETURNING` it's the affected rows.
- */
-function setPostgresJsReturnedRows(span: Span, result: unknown): void {
-  const results = isPostgresJsResult(result)
-    ? [result]
-    : Array.isArray(result) && result.length && result.every(isPostgresJsResult)
-      ? result
-      : undefined;
-  if (results) {
-    setReturnedRows(
-      span,
-      results.map(r => ({ rowCount: r.count, rows: r, fields: r.columns })),
-    );
-  }
-}
-
-// A postgres.js `Result` is the rows array, with `count`, `command` and `columns` set on it.
-function isPostgresJsResult(result: unknown): result is unknown[] & { count: unknown; columns?: unknown } {
-  return Array.isArray(result) && 'count' in result && 'command' in result;
 }
 
 /**
