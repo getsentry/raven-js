@@ -1,4 +1,4 @@
-import type { Context, SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
+import type { SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
 import { context, createContextKey } from '@opentelemetry/api';
 import { withIsolationScope } from '@sentry/core';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
@@ -18,22 +18,9 @@ function wrapTracer(tracer: Tracer): Tracer {
     startSpan: (name, options, ctx) => tracer.startSpan(name, options, ctx),
     startActiveSpan: (name: string, ...args: unknown[]) => {
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
-      const explicitContext = args.length === 3 ? (args[1] as Context) : undefined;
 
-      if (
-        !isRequestRootSpanStart(options) ||
-        (explicitContext ?? context.active()).getValue(REQUEST_ISOLATED_CONTEXT_KEY)
-      ) {
+      if (!isRequestRootSpanStart(options) || context.active().getValue(REQUEST_ISOLATED_CONTEXT_KEY)) {
         return startActiveSpan(name, ...args);
-      }
-
-      if (explicitContext) {
-        // Fork the isolation scope of the context the span is started on, not of the one that happens to be active.
-        return context.with(explicitContext, () =>
-          withIsolationScope(() =>
-            startActiveSpan(name, args[0], explicitContext.setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), args[2]),
-          ),
-        );
       }
 
       return withIsolationScope(() =>

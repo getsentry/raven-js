@@ -1,7 +1,7 @@
 import type { Span, Tracer, TracerProvider } from '@opentelemetry/api';
-import { context, trace } from '@opentelemetry/api';
+import { trace } from '@opentelemetry/api';
 import type { Scope } from '@sentry/core';
-import { getIsolationScope, withIsolationScope } from '@sentry/core';
+import { getIsolationScope } from '@sentry/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
 import { init } from '../../src/edge';
@@ -34,35 +34,6 @@ describe('isolateRequestsOnTracerProvider', () => {
     );
 
     expect(isolationScopeInsideSpan).not.toBe(isolationScope);
-  });
-
-  it('forks the isolation scope when the span is started on an explicit context', () => {
-    const isolationScope = getIsolationScope();
-
-    const isolationScopeInsideSpan = tracer.startActiveSpan(
-      'request',
-      spanOptions('BaseServer.handleRequest'),
-      context.active(),
-      () => getIsolationScope(),
-    );
-
-    expect(isolationScopeInsideSpan).not.toBe(isolationScope);
-  });
-
-  it('forks the isolation scope of an explicit context, not of the active one', () => {
-    const requestContext = withIsolationScope(isolationScope => {
-      isolationScope.setTag('request', 'a');
-      return context.active();
-    });
-
-    const tagsInsideSpan = withIsolationScope(isolationScope => {
-      isolationScope.setTag('request', 'b');
-      return tracer.startActiveSpan('request', spanOptions('BaseServer.handleRequest'), requestContext, () => {
-        return getIsolationScope().getScopeData().tags;
-      });
-    });
-
-    expect(tagsInsideSpan).toEqual({ request: 'a' });
   });
 
   it('forks the isolation scope only once for nested request spans', () => {
