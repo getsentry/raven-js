@@ -1,6 +1,6 @@
-import type { SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
+import type { Context, SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
 import { context, createContextKey } from '@opentelemetry/api';
-import { hasSpansEnabled, withIsolationScope } from '@sentry/core';
+import { withIsolationScope } from '@sentry/core';
 import { ATTR_NEXT_SPAN_TYPE } from '../common/nextSpanAttributes';
 import { REQUEST_ROOT_SPAN_TYPES } from '../common/utils/forkIsolationScopeForRootSpan';
 
@@ -17,21 +17,23 @@ function wrapTracer(tracer: Tracer): Tracer {
     startActiveSpan: (name: string, ...args: unknown[]) => {
       const startActiveSpan = tracer.startActiveSpan.bind(tracer) as (name: string, ...args: unknown[]) => unknown;
       const options = typeof args[0] === 'function' ? undefined : (args[0] as SpanOptions | undefined);
+      const explicitContext = args.length === 3 ? (args[1] as Context) : undefined;
 
-      // With tracing enabled, the `spanStart` hook forks the isolation scope for these spans.
       if (
-        hasSpansEnabled() ||
         !isRequestRootSpanStart(options) ||
-        context.active().getValue(REQUEST_ISOLATED_CONTEXT_KEY)
+        (explicitContext ?? context.active()).getValue(REQUEST_ISOLATED_CONTEXT_KEY)
       ) {
         return startActiveSpan(name, ...args);
       }
 
-      return withIsolationScope(() =>
-        context.with(context.active().setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), () =>
+      return withIsolationScope(() => {
+        if (explicitContext) {
+          return startActiveSpan(name, args[0], explicitContext.setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), args[2]);
+        }
+        return context.with(context.active().setValue(REQUEST_ISOLATED_CONTEXT_KEY, true), () =>
           startActiveSpan(name, ...args),
-        ),
-      );
+        );
+      });
     },
   };
 }
@@ -39,9 +41,11 @@ function wrapTracer(tracer: Tracer): Tracer {
 const isolatingProviders = new WeakSet<TracerProvider>();
 
 /**
- * Makes a tracer provider run the spans Next.js starts per request in an isolation scope of their own while tracing is
- * disabled. Without tracing no span is recorded, so the `spanStart` hook that forks the isolation scope never runs,
- * but Next.js still starts these spans through the tracer for every request.
+ * Makes a tracer provider run the spans Next.js starts per request in an isolation scope of their own.
+ *
+ * The `spanStart` hook forks the isolation scope too, but it does not run for every request: no span is recorded
+ * while tracing is disabled, and an ignored span does not emit it. Next.js starts these spans through the tracer
+ * for every request either way.
  */
 export function isolateRequestsOnTracerProvider(provider: TracerProvider): void {
   if (isolatingProviders.has(provider)) {

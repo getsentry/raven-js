@@ -1,33 +1,23 @@
-import type { Span, SpanOptions, Tracer, TracerProvider } from '@opentelemetry/api';
-import * as SentryCore from '@sentry/core';
-import { getIsolationScope } from '@sentry/core';
-import { setAsyncLocalStorageAsyncContextStrategy } from '@sentry/server-utils';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Span, Tracer, TracerProvider } from '@opentelemetry/api';
+import { context } from '@opentelemetry/api';
+import type { Scope } from '@sentry/core';
+import { getClient, getIsolationScope } from '@sentry/core';
+import type { VercelEdgeClient } from '@sentry/vercel-edge';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ATTR_NEXT_SPAN_TYPE } from '../../src/common/nextSpanAttributes';
+import { init } from '../../src/edge';
 import { isolateRequestsOnTracerProvider } from '../../src/edge/isolateRequestsOnTracerProvider';
 
-function createProvider(): TracerProvider {
-  const tracer = {
-    startSpan: vi.fn(),
-    startActiveSpan: (_name: string, _options: SpanOptions, callback: (span: Span) => unknown) => callback({} as Span),
-  } as unknown as Tracer;
-
-  return { getTracer: () => tracer };
-}
-
-function isolationScopeInsideSpan(provider: TracerProvider, spanType: string): SentryCore.Scope {
-  return provider
-    .getTracer('next.js')
-    .startActiveSpan('span', { attributes: { [ATTR_NEXT_SPAN_TYPE]: spanType } }, () => getIsolationScope());
+function spanOptions(spanType: string): { attributes: Record<string, string> } {
+  return { attributes: { [ATTR_NEXT_SPAN_TYPE]: spanType } };
 }
 
 describe('isolateRequestsOnTracerProvider', () => {
-  beforeAll(() => {
-    setAsyncLocalStorageAsyncContextStrategy();
-  });
+  let tracer: Tracer;
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  beforeEach(() => {
+    init({ dsn: 'https://public@dsn.ingest.sentry.io/1337' });
+    tracer = (getClient<VercelEdgeClient>()?.traceProvider as TracerProvider).getTracer('next.js');
   });
 
   it.each([
@@ -37,31 +27,53 @@ describe('isolateRequestsOnTracerProvider', () => {
     'AppRouteRouteHandlers.runHandler',
     'Node.runHandler',
   ])('runs %s spans in a forked isolation scope while tracing is disabled', spanType => {
-    vi.spyOn(SentryCore, 'hasSpansEnabled').mockReturnValue(false);
-    const provider = createProvider();
-    isolateRequestsOnTracerProvider(provider);
+    const isolationScope = getIsolationScope();
 
-    expect(isolationScopeInsideSpan(provider, spanType)).not.toBe(getIsolationScope());
+    const isolationScopeInsideSpan = tracer.startActiveSpan('request', spanOptions(spanType), () =>
+      getIsolationScope(),
+    );
+
+    expect(isolationScopeInsideSpan).not.toBe(isolationScope);
+  });
+
+  it('forks the isolation scope when the span is started on an explicit context', () => {
+    const isolationScope = getIsolationScope();
+
+    const isolationScopeInsideSpan = tracer.startActiveSpan(
+      'request',
+      spanOptions('BaseServer.handleRequest'),
+      context.active(),
+      () => getIsolationScope(),
+    );
+
+    expect(isolationScopeInsideSpan).not.toBe(isolationScope);
+  });
+
+  it('forks the isolation scope only once for nested request spans', () => {
+    const isolationScopes: Scope[] = [];
+
+    tracer.startActiveSpan('request', spanOptions('Next.request'), () => {
+      isolationScopes.push(getIsolationScope());
+      tracer.startActiveSpan('middleware', spanOptions('Middleware.execute'), () => {
+        isolationScopes.push(getIsolationScope());
+      });
+    });
+
+    expect(isolationScopes[1]).toBe(isolationScopes[0]);
   });
 
   it('does not fork the isolation scope for other span types', () => {
-    vi.spyOn(SentryCore, 'hasSpansEnabled').mockReturnValue(false);
-    const provider = createProvider();
-    isolateRequestsOnTracerProvider(provider);
+    const isolationScope = getIsolationScope();
 
-    expect(isolationScopeInsideSpan(provider, 'AppRender.getBodyResult')).toBe(getIsolationScope());
-  });
-
-  it('does not fork the isolation scope while tracing is enabled', () => {
-    vi.spyOn(SentryCore, 'hasSpansEnabled').mockReturnValue(true);
-    const provider = createProvider();
-    isolateRequestsOnTracerProvider(provider);
-
-    expect(isolationScopeInsideSpan(provider, 'BaseServer.handleRequest')).toBe(getIsolationScope());
+    expect(tracer.startActiveSpan('render', spanOptions('AppRender.getBodyResult'), () => getIsolationScope())).toBe(
+      isolationScope,
+    );
+    expect(tracer.startActiveSpan('custom', () => getIsolationScope())).toBe(isolationScope);
   });
 
   it('wraps the tracers of a provider only once', () => {
-    const provider = createProvider();
+    const providedTracer = { startSpan: () => ({}) as Span } as unknown as Tracer;
+    const provider: TracerProvider = { getTracer: () => providedTracer };
     isolateRequestsOnTracerProvider(provider);
     const getTracer = provider.getTracer;
     isolateRequestsOnTracerProvider(provider);
