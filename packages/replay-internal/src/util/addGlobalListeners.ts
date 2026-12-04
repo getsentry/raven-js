@@ -87,9 +87,7 @@ export function addGlobalListeners(replay: ReplayContainer): void {
       replayIdOnFeedbackOpen = undefined;
       // Lets the replay UI tell what happened before the user started writing feedback.
       // Added before flushing so it's part of the buffered replay.
-      if (replay.isEnabled()) {
-        addBreadcrumbEvent(replay, createBreadcrumb({ category: 'sentry.feedback.open' }));
-      }
+      addBreadcrumbEvent(replay, createBreadcrumb({ category: 'sentry.feedback.open' }));
       await replay.sendBufferedReplayOrFlush();
       replayIdOnFeedbackOpen = replay.isEnabled() ? replay.getSessionId() : undefined;
     });
