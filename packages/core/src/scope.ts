@@ -74,6 +74,11 @@ export interface SdkProcessingMetadata {
    * defaults to `true`, so Replay does not treat them as errors in buffer mode.
    */
   hasDefaultSyntheticStacktrace?: boolean;
+  /**
+   * Set on a `captureMessage` event that has exception values because of `attachStacktrace`. The exception values
+   * hold only the stack trace, so the event must not count as an error in request sessions.
+   */
+  isMessageWithStacktrace?: boolean;
 }
 
 /**

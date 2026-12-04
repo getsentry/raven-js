@@ -239,6 +239,9 @@ export function eventFromMessage(
         ],
       };
       addExceptionMechanism(event, { synthetic: true });
+      // With exception values, the message looks like an error. `ServerRuntimeClient` reads this flag to keep the
+      // message out of request sessions.
+      event.sdkProcessingMetadata = { isMessageWithStacktrace: true };
     }
   }
 
