@@ -1,23 +1,32 @@
+import type * as Rewriter from '@sentry/bundler-plugins/rewriter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentAnnotationLoaderOptions } from '../../../src/config/loaders/componentAnnotationLoader';
 import componentAnnotationLoader from '../../../src/config/loaders/componentAnnotationLoader';
 import type { LoaderThis } from '../../../src/config/loaders/types';
 
-const { mockTransform, mockCreateHooks } = vi.hoisted(() => {
-  const mockTransform = vi.fn();
-  const mockCreateHooks = vi.fn().mockReturnValue({ transform: mockTransform });
-  return { mockTransform, mockCreateHooks };
+const { createCallSiteRewriterSpy } = vi.hoisted(() => ({ createCallSiteRewriterSpy: vi.fn() }));
+
+vi.mock('@sentry/bundler-plugins/rewriter', async importOriginal => {
+  const actual = await importOriginal<typeof Rewriter>();
+  createCallSiteRewriterSpy.mockImplementation(actual.createCallSiteRewriter);
+  return { ...actual, createCallSiteRewriter: createCallSiteRewriterSpy };
 });
 
-vi.mock('@sentry/bundler-plugins/loader-utils', () => ({
-  createComponentNameAnnotateHooks: mockCreateHooks,
-}));
+const COMPONENT = 'export function Button() {\n  return <div>hello</div>;\n}\n';
+const ANNOTATED_DIV = '<div data-sentry-component="Button" data-sentry-source-file="Button.tsx">';
+
+type LoaderContext = LoaderThis<ComponentAnnotationLoaderOptions> & {
+  callback: ReturnType<typeof vi.fn>;
+  done: Promise<void>;
+};
 
 function createMockLoaderContext(
   options: ComponentAnnotationLoaderOptions = {},
   resourcePath = '/app/components/Button.tsx',
-): LoaderThis<ComponentAnnotationLoaderOptions> & { callback: ReturnType<typeof vi.fn> } {
-  const callback = vi.fn();
+): LoaderContext {
+  let resolve: () => void;
+  const done = new Promise<void>(r => (resolve = r));
+  const callback = vi.fn(() => resolve());
   return {
     resourcePath,
     addDependency: vi.fn(),
@@ -25,113 +34,95 @@ function createMockLoaderContext(
     async: vi.fn().mockReturnValue(callback),
     callback,
     getOptions: vi.fn().mockReturnValue(options),
+    done,
   };
 }
 
 describe('componentAnnotationLoader', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockTransform.mockReset();
-    mockCreateHooks.mockReturnValue({ transform: mockTransform });
+    createCallSiteRewriterSpy.mockClear();
   });
 
-  it('calls this.async() and uses callback with transformed code and source map', async () => {
-    const mockResult = {
-      code: 'transformed code',
-      map: { version: 3, sources: ['Button.tsx'] },
-    };
-    mockTransform.mockResolvedValue(mockResult);
-
+  it('gives the annotated code and a source map with names to the callback', async () => {
     const ctx = createMockLoaderContext();
-    componentAnnotationLoader.call(ctx, 'original code');
 
-    await new Promise(resolve => setTimeout(resolve, 0));
+    componentAnnotationLoader.call(ctx, COMPONENT);
+    await ctx.done;
 
     expect(ctx.async).toHaveBeenCalled();
-    expect(ctx.callback).toHaveBeenCalledWith(null, 'transformed code', { version: 3, sources: ['Button.tsx'] });
+    expect(ctx.callback).toHaveBeenCalledWith(
+      null,
+      expect.stringContaining(ANNOTATED_DIV),
+      expect.objectContaining({
+        sources: ['/app/components/Button.tsx'],
+        names: expect.arrayContaining(['Button']),
+      }),
+    );
   });
 
-  it('passes through original code when transform returns null', async () => {
-    mockTransform.mockResolvedValue(null);
-
+  it('passes a file without JSX through with its source map', async () => {
     const ctx = createMockLoaderContext();
-    componentAnnotationLoader.call(ctx, 'original code');
 
-    await new Promise(resolve => setTimeout(resolve, 0));
+    componentAnnotationLoader.call(ctx, 'export const answer = 42;', 'input map');
+    await ctx.done;
 
-    expect(ctx.callback).toHaveBeenCalledWith(null, 'original code');
+    expect(ctx.callback).toHaveBeenCalledWith(null, 'export const answer = 42;', 'input map');
   });
 
-  it('passes through original code on transform error', async () => {
-    mockTransform.mockRejectedValue(new Error('babel error'));
-
+  it('passes a file with a syntax error through', async () => {
     const ctx = createMockLoaderContext();
-    componentAnnotationLoader.call(ctx, 'original code');
+    const brokenCode = 'export const App = () => <div>;';
 
-    await new Promise(resolve => setTimeout(resolve, 0));
+    componentAnnotationLoader.call(ctx, brokenCode);
+    await ctx.done;
 
-    expect(ctx.callback).toHaveBeenCalledWith(null, 'original code');
+    expect(ctx.callback).toHaveBeenCalledWith(null, brokenCode, undefined);
   });
 
-  it('sets cacheable(false)', () => {
-    mockTransform.mockResolvedValue(null);
-
+  it('sets cacheable(false)', async () => {
     const ctx = createMockLoaderContext();
-    componentAnnotationLoader.call(ctx, 'original code');
+
+    componentAnnotationLoader.call(ctx, COMPONENT);
+    await ctx.done;
 
     expect(ctx.cacheable).toHaveBeenCalledWith(false);
   });
 
   it('reads options via getOptions() (webpack 5)', async () => {
-    mockTransform.mockResolvedValue(null);
+    const ctx = createMockLoaderContext({ ignoredComponents: ['Button'] });
 
-    const ctx = createMockLoaderContext({ ignoredComponents: ['Header'] });
-    componentAnnotationLoader.call(ctx, 'original code');
+    componentAnnotationLoader.call(ctx, COMPONENT);
+    await ctx.done;
 
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(mockCreateHooks).toHaveBeenCalledWith(['Header'], false);
+    expect(ctx.callback).toHaveBeenCalledWith(null, COMPONENT, undefined);
   });
 
   it('reads options via this.query (webpack 4)', async () => {
-    mockTransform.mockResolvedValue(null);
+    const { getOptions: _, ...rest } = createMockLoaderContext() as LoaderContext & { getOptions: unknown };
+    const ctx = { ...rest, query: { ignoredComponents: ['Button'] } } as LoaderContext;
 
-    const callback = vi.fn();
-    const ctx = {
-      resourcePath: '/app/components/Button.tsx',
-      addDependency: vi.fn(),
-      cacheable: vi.fn(),
-      async: vi.fn().mockReturnValue(callback),
-      callback,
-      query: { ignoredComponents: ['Footer'] },
-    } as unknown as LoaderThis<ComponentAnnotationLoaderOptions>;
+    componentAnnotationLoader.call(ctx, COMPONENT);
+    await ctx.done;
 
-    componentAnnotationLoader.call(ctx, 'original code');
-
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(mockCreateHooks).toHaveBeenCalledWith(['Footer'], false);
+    expect(ctx.callback).toHaveBeenCalledWith(null, COMPONENT, undefined);
   });
 
-  it('defaults ignoredComponents to empty array', async () => {
-    mockTransform.mockResolvedValue(null);
+  it('makes one rewriter for all files with the same options', async () => {
+    const options = { ignoredComponents: ['OnlyInThisTest'] };
+    const first = createMockLoaderContext({ ...options }, '/app/components/Button.tsx');
+    const second = createMockLoaderContext({ ...options }, '/app/components/Other.tsx');
+    const otherOptions = createMockLoaderContext({ ignoredComponents: ['AlsoOnlyInThisTest'] });
 
-    const ctx = createMockLoaderContext({});
-    componentAnnotationLoader.call(ctx, 'original code');
+    componentAnnotationLoader.call(first, COMPONENT);
+    componentAnnotationLoader.call(second, COMPONENT);
+    componentAnnotationLoader.call(otherOptions, COMPONENT);
+    await Promise.all([first.done, second.done, otherOptions.done]);
 
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(mockCreateHooks).toHaveBeenCalledWith([], false);
-  });
-
-  it('passes resourcePath to transform', async () => {
-    mockTransform.mockResolvedValue(null);
-
-    const ctx = createMockLoaderContext({}, '/app/pages/Home.tsx');
-    componentAnnotationLoader.call(ctx, 'some code');
-
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(mockTransform).toHaveBeenCalledWith('some code', '/app/pages/Home.tsx');
+    expect(createCallSiteRewriterSpy).toHaveBeenCalledTimes(2);
+    expect(second.callback).toHaveBeenCalledWith(
+      null,
+      expect.stringContaining('data-sentry-source-file="Other.tsx"'),
+      expect.anything(),
+    );
   });
 });

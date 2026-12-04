@@ -73,7 +73,7 @@
       "require": "./sentry-esbuild-debugid-injection-file.js"
     },
     "./webpack-loader": {
-      "require": "./build/cjs/webpack/component-annotation-transform.js"
+      "require": "./build/cjs/webpack/transform-loader.js"
     }
   },
   "scripts": {

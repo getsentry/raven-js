@@ -10,7 +10,7 @@ test('Webpack plugin should exist', () => {
 type PluginClass = new (options: unknown) => unknown;
 
 type Compiler = {
-  options: { plugins: unknown[] };
+  options: { plugins: unknown[]; module?: { rules?: unknown[] } };
   hooks: Record<string, Record<string, ReturnType<typeof vi.fn>>>;
   webpack?: {
     DefinePlugin: PluginClass;
@@ -78,5 +78,43 @@ describe('sentryWebpackPlugin', () => {
     expect(compiler.options.plugins).toEqual([]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Webpack sources are not available'));
     warn.mockRestore();
+  });
+
+  it('adds one loader rule for component annotation, ahead of the rules of the user', () => {
+    const userRule = { test: /\.css$/ };
+    const compiler = createCompiler({
+      DefinePlugin,
+      Compilation: { PROCESS_ASSETS_STAGE_ADDITIONS: -100 },
+      sources: { ReplaceSource },
+    });
+    compiler.options.module = { rules: [userRule] };
+
+    sentryWebpackPlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } }).apply(compiler as never);
+
+    expect(compiler.options.module.rules).toEqual([
+      {
+        test: [expect.any(RegExp)],
+        enforce: 'pre',
+        use: [
+          {
+            loader: expect.stringMatching(/transform-loader\.js$/),
+            options: { rewriter: { transform: expect.any(Function) } },
+          },
+        ],
+      },
+      userRule,
+    ]);
+  });
+
+  it('adds no loader rule without component annotation', () => {
+    const compiler = createCompiler({
+      DefinePlugin,
+      Compilation: { PROCESS_ASSETS_STAGE_ADDITIONS: -100 },
+      sources: { ReplaceSource },
+    });
+
+    sentryWebpackPlugin({ telemetry: false }).apply(compiler as never);
+
+    expect(compiler.options.module).toBeUndefined();
   });
 });

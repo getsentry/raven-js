@@ -1,9 +1,28 @@
-import { createComponentNameAnnotateHooks } from '@sentry/bundler-plugins/loader-utils';
+import {
+  type CallSiteRewriter,
+  componentAnnotationRule,
+  createCallSiteRewriter,
+  createTransformLoader,
+} from '@sentry/bundler-plugins/rewriter';
 import type { LoaderThis } from './types';
 
 export type ComponentAnnotationLoaderOptions = {
   ignoredComponents?: string[];
 };
+
+// Turbopack makes a loader context for every file, so the rewriters live here.
+const rewriters = new Map<string, CallSiteRewriter>();
+
+const transformLoader = createTransformLoader<ComponentAnnotationLoaderOptions>(({ ignoredComponents = [] }) => {
+  const key = JSON.stringify(ignoredComponents);
+  let rewriter = rewriters.get(key);
+  if (!rewriter) {
+    // SWC runs after the loader and takes names only from the map it gets.
+    rewriter = createCallSiteRewriter([componentAnnotationRule({ ignoredComponents })], { mapNames: true });
+    rewriters.set(key, rewriter);
+  }
+  return rewriter;
+});
 
 /**
  * Turbopack loader that annotates React components with `data-sentry-component`,
@@ -18,28 +37,10 @@ export type ComponentAnnotationLoaderOptions = {
 export default function componentAnnotationLoader(
   this: LoaderThis<ComponentAnnotationLoaderOptions>,
   userCode: string,
+  inputMap?: unknown,
 ): void {
-  const options = 'getOptions' in this ? this.getOptions() : this.query;
-  const ignoredComponents = options.ignoredComponents ?? [];
-
   // We do not want to cache results across builds
   this.cacheable(false);
 
-  const callback = this.async() ?? this.callback;
-
-  const hooks = createComponentNameAnnotateHooks(ignoredComponents, false);
-
-  hooks
-    .transform(userCode, this.resourcePath)
-    .then(result => {
-      if (result) {
-        callback(null, result.code, result.map);
-      } else {
-        callback(null, userCode);
-      }
-    })
-    .catch(() => {
-      // On error, pass through the original code gracefully
-      callback(null, userCode);
-    });
+  transformLoader.call(this, userCode, inputMap);
 }

@@ -8,6 +8,5 @@ vi.mock('sentry', () => {
 describe('loader-utils', () => {
   it('exports the loader helpers without loading the sentry CLI', () => {
     expect(loaderUtils.getCodeInjectionPosition).toBeInstanceOf(Function);
-    expect(loaderUtils.createComponentNameAnnotateHooks).toBeInstanceOf(Function);
   });
 });

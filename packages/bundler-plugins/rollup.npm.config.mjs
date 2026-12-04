@@ -10,7 +10,7 @@ export default makeNPMConfigVariants(
       'src/esbuild/index.ts',
       'src/bun/index.ts',
       'src/webpack/index.ts',
-      'src/webpack/component-annotation-transform.ts',
+      'src/webpack/transform-loader.ts',
       'src/babel-plugin/index.ts',
       'src/rewriter/index.ts',
     ],
