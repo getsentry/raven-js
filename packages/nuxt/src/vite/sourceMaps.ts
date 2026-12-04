@@ -1,5 +1,6 @@
+/* oxlint-disable max-lines */
 import type { Nuxt } from '@nuxt/schema';
-import { type InternalOptions, resolveReleaseName } from '@sentry/bundler-plugins/core';
+import { getDisabledSourcemapsOptions, type InternalOptions, resolveReleaseName } from '@sentry/bundler-plugins/core';
 import { sentryRollupPlugin } from '@sentry/bundler-plugins/rollup';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { resolveSourceMapsFeatures, warnOnRemovedBuildOptions } from '@sentry/core';
@@ -117,29 +118,52 @@ export function setupSourceMaps(
   }
 
   nuxt.hook('nitro:config', (nitroConfig: NitroConfig) => {
-    if (sourceMapsEnabled && !nitroConfig.dev && !nuxt.options?._prepare) {
-      nitroConfig.rollupConfig ??= {};
-
-      if (nitroConfig.rollupConfig.plugins === null || nitroConfig.rollupConfig.plugins === undefined) {
-        nitroConfig.rollupConfig.plugins = [];
-      } else if (!Array.isArray(nitroConfig.rollupConfig.plugins)) {
-        // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
-        nitroConfig.rollupConfig.plugins = [nitroConfig.rollupConfig.plugins];
-      }
-
-      validateNitroSourceMapSettings(nuxt, nitroConfig, moduleOptions);
-      applyNitroSourceMapSettings(nitroConfig, shouldDeleteFilesFallback, moduleOptions.sourcemaps?.delete);
-
-      if (isDebug) {
-        console.log('[Sentry] Adding Sentry Rollup plugin to the server runtime.');
-      }
-
-      // Add Sentry plugin
-      // Runs only on server-side (Nitro)
-      nitroConfig.rollupConfig.plugins.push(
-        sentryRollupPlugin(withoutSourceMapDeletion(getPluginOptions(moduleOptions, shouldDeleteFilesFallback))),
-      );
+    if (nitroConfig.dev || nuxt.options?._prepare) {
+      return;
     }
+
+    nitroConfig.rollupConfig ??= {};
+
+    if (nitroConfig.rollupConfig.plugins === null || nitroConfig.rollupConfig.plugins === undefined) {
+      nitroConfig.rollupConfig.plugins = [];
+    } else if (!Array.isArray(nitroConfig.rollupConfig.plugins)) {
+      // `rollupConfig.plugins` can be a single plugin, so we want to put it into an array so that we can push our own plugin
+      nitroConfig.rollupConfig.plugins = [nitroConfig.rollupConfig.plugins];
+    }
+
+    if (!sourceMapsEnabled) {
+      // TODO: Revisit which features the plugin should run when source maps are off. For now it only injects module
+      // versions, so `modulesIntegration` reports them when `node_modules` is missing at runtime.
+      nitroConfig.rollupConfig.plugins.push(
+        sentryRollupPlugin(
+          getDisabledSourcemapsOptions({
+            debug: moduleOptions.debug,
+            injectModuleVersions: true,
+            _metaOptions: { projectRoot: nuxt.options.rootDir },
+          }),
+        ),
+      );
+      return;
+    }
+
+    validateNitroSourceMapSettings(nuxt, nitroConfig, moduleOptions);
+    applyNitroSourceMapSettings(nitroConfig, shouldDeleteFilesFallback, moduleOptions.sourcemaps?.delete);
+
+    if (isDebug) {
+      console.log('[Sentry] Adding Sentry Rollup plugin to the server runtime.');
+    }
+
+    // Add Sentry plugin
+    // Runs only on server-side (Nitro)
+    const serverPluginOptions = withoutSourceMapDeletion(getPluginOptions(moduleOptions, shouldDeleteFilesFallback));
+    // Rollup cannot tell that Nitro's output runs on the server, and it has no root to find the app's `package.json`.
+    nitroConfig.rollupConfig.plugins.push(
+      sentryRollupPlugin({
+        ...serverPluginOptions,
+        injectModuleVersions: true,
+        _metaOptions: { ...serverPluginOptions._metaOptions, projectRoot: nuxt.options.rootDir },
+      }),
+    );
   });
 
   nuxt.hook('nitro:init', nitro => {
@@ -238,6 +262,7 @@ export function getPluginOptions(
     },
 
     sourcemaps: {
+      // oxlint-disable-next-line typescript/no-deprecated
       disable: moduleOptions.sourcemaps?.disable,
       upload: sourcemapsOptions.upload,
       injectDebugIds: sourcemapsOptions.injectDebugIds,
@@ -274,6 +299,7 @@ function resolveFilesToDeleteAfterUpload(
   const fallbackFilesToDelete = getFallbackFilesToDelete(shouldDeleteFilesFallback, deleteOption);
   const shouldDeleteFilesAfterUpload = fallbackFilesToDelete.length > 0;
 
+  // oxlint-disable-next-line typescript/no-deprecated
   const filesToDeleteAfterUpload = moduleOptions.sourcemaps?.filesToDeleteAfterUpload;
 
   if (deleteOption === true) {

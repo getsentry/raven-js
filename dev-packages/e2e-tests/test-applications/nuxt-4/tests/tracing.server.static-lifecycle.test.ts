@@ -55,13 +55,17 @@ test('sends a `renderPage` span for the page render as a child of the server tra
   });
 });
 
-// Routes that look like build output. They also show that the helper sees sent transactions, so the tests above cannot
-// pass by accident.
 ['/test-param/jane.doe', '/api/test-param/data.json', '/test-param/_nuxt/'].forEach(path => {
-  test(`sends a server transaction for the route ${path}`, async ({ baseURL }) => {
-    const transactionPaths = await getServerTransactionPathsUntilPage(`${baseURL}`, path);
+  test(`sends a server transaction for the route ${path}`, async ({ request }) => {
+    const transactionPromise = waitForTransaction('nuxt-4', transactionEvent => {
+      return transactionEvent.contexts?.trace?.data?.[URL_PATH] === path;
+    });
 
-    expect(transactionPaths).toContain(path);
+    await request.get(path);
+
+    const transaction = await transactionPromise;
+
+    expect(transaction.contexts?.trace?.op).toBe('http.server');
   });
 });
 

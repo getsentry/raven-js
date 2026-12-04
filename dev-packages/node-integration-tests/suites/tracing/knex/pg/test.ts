@@ -98,16 +98,19 @@ describe('knex auto instrumentation', () => {
           }),
         ];
 
-        await createRunner()
-          .expect({
-            span: container => {
-              expect(container.items.find(span => span.is_segment)?.name).toBe('Test Transaction');
-              const knexSpans = container.items.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
-              expect(knexSpans).toEqual(EXPECTED_SPANS);
-            },
-          })
-          .start()
-          .completed();
+        const runner = createRunner();
+        const spansPromise = runner.collectStreamedSpans(
+          spans =>
+            spans.some(span => span.is_segment && span.name === 'Test Transaction') &&
+            spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN).length >= EXPECTED_SPANS.length,
+        );
+
+        await runner.start().completed();
+
+        const spans = await spansPromise;
+        expect(spans.find(span => span.is_segment)?.name).toBe('Test Transaction');
+        const knexSpans = spans.filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN);
+        expect(knexSpans).toEqual(EXPECTED_SPANS);
       });
     });
   });
