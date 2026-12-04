@@ -2,6 +2,7 @@ import * as assert from 'assert/strict';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getArtifactBundles, getDebugIdPairs, getSourcemaps, loadMockServerResults } from '@sentry-internal/test-utils';
+import { assertSubresourceIntegrity } from './assert-sri';
 
 const CLIENT_ASSETS_DIR = 'build/client/assets';
 
@@ -123,5 +124,7 @@ if (process.env.E2E_VARIANT === 'delete-all') {
 } else {
   assert.ok(remainingServerMaps.length > 0, 'Expected server source maps outside the deletion pattern to be preserved');
 }
+
+assertSubresourceIntegrity();
 
 console.log('All react-router source map assertions passed!');
