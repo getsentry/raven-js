@@ -47,7 +47,6 @@ const ALLOWED_DEPENDENCIES = {
     '@sentry/conventions',
     'next',
     'rollup',
-    'stacktrace-parser',
   ],
   '@sentry/mcp': ['@sentry/conventions', 'zod'],
   '@sentry/nitro': ['nitro'],

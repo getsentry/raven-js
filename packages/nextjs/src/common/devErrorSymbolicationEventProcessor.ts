@@ -1,15 +1,27 @@
-import type { Event, EventHint } from '@sentry/core';
-import { debug, GLOBAL_OBJ, parseSemver, suppressTracing } from '@sentry/core';
-import type { StackFrame } from 'stacktrace-parser';
-import * as stackTraceParser from 'stacktrace-parser';
+import type { Event, EventHint, StackFrame } from '@sentry/core';
+import { debug, getClient, GLOBAL_OBJ, parseSemver, suppressTracing, UNKNOWN_FUNCTION } from '@sentry/core';
 import { DEBUG_BUILD } from './debug-build';
 import { getInjectedBasePath } from './utils/basePath';
 import { URL_FULL } from '@sentry/conventions/attributes';
 
+/** A stack frame in the shape that the Next.js dev server's original stack frame endpoints read and return. */
+type NextStackFrame = {
+  file: string | null;
+  methodName: string;
+  arguments: string[];
+  lineNumber: number | null;
+  column: number | null;
+};
+
 type OriginalStackFrameResponse = {
-  originalStackFrame: StackFrame;
+  originalStackFrame: NextStackFrame;
   originalCodeFrame: string | null;
   sourcePackage?: string;
+};
+
+type ResolvedStackFrame = {
+  originalCodeFrame: string | null;
+  originalStackFrame: (NextStackFrame & { line1?: number; column1?: number }) | null;
 };
 
 const globalWithInjectedValues = GLOBAL_OBJ as typeof GLOBAL_OBJ & {
@@ -75,9 +87,21 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
   // Due to changes across Next.js versions, there are a million things that can go wrong here so we just try-catch the
   // entire event processor. Symbolicated stack traces are just a nice to have.
   try {
+    const stackParser = getClient()?.getOptions().stackParser;
+    const eventFrames = event.exception?.values?.[0]?.stacktrace?.frames;
     // oxlint-disable-next-line typescript/prefer-optional-chain
     if (hint.originalException && hint.originalException instanceof Error && hint.originalException.stack) {
-      const frames = stackTraceParser.parse(hint.originalException.stack);
+      if (!stackParser || !eventFrames) {
+        return event;
+      }
+
+      // The event's own frames can't be sent as they are, because integrations like `RewriteFrames` already changed
+      // their filenames. Parsing the stack again with the same parser yields the same frames, in the same order.
+      const frames = stackParser(hint.originalException.stack).map(toNextStackFrame);
+      if (frames.length !== eventFrames.length) {
+        return event;
+      }
+
       const nextJsVersion = globalWithInjectedValues._sentryNextJsVersion;
 
       // If we for whatever reason don't have a Next.js version,
@@ -88,10 +112,7 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
 
       const parsedNextjsVersion = parseSemver(nextJsVersion);
 
-      let resolvedFrames: ({
-        originalCodeFrame: string | null;
-        originalStackFrame: (StackFrame & { line1?: number; column1?: number }) | null;
-      } | null)[];
+      let resolvedFrames: (ResolvedStackFrame | null)[];
 
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       if (parsedNextjsVersion.major! > 15 || (parsedNextjsVersion.major === 15 && parsedNextjsVersion.minor! >= 2)) {
@@ -107,41 +128,38 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
       }
 
       if (event.exception?.values?.[0]?.stacktrace?.frames) {
-        event.exception.values[0].stacktrace.frames = event.exception.values[0].stacktrace.frames.map(
-          (frame, i, frames) => {
-            const resolvedFrame = resolvedFrames[frames.length - 1 - i];
-            if (!resolvedFrame?.originalStackFrame || !resolvedFrame.originalCodeFrame) {
-              return {
-                ...frame,
-                platform: frame.filename?.startsWith('node:internal') ? 'nodejs' : undefined, // simple hack that will prevent a source mapping error from showing up
-                in_app: false,
-              };
-            }
-
-            const { contextLine, preContextLines, postContextLines } = parseOriginalCodeFrame(
-              resolvedFrame.originalCodeFrame,
-            );
-
-            const resolvedFilename = resolvedFrame.originalStackFrame.file
-              ? stripWebpackInternalPrefix(resolvedFrame.originalStackFrame.file)
-              : undefined;
-
+        event.exception.values[0].stacktrace.frames = event.exception.values[0].stacktrace.frames.map((frame, i) => {
+          const resolvedFrame = resolvedFrames[i];
+          if (!resolvedFrame?.originalStackFrame || !resolvedFrame.originalCodeFrame) {
             return {
               ...frame,
-              pre_context: preContextLines,
-              context_line: contextLine,
-              post_context: postContextLines,
-              function: resolvedFrame.originalStackFrame.methodName,
-              filename: resolvedFilename,
-              // The parse-time `in_app` is derived from Turbopack's dev chunk names (`node_modules_<pkg>_<hash>.js`,
-              // `[project]/…`), which invert the classification. Re-derive it from the resolved original source path.
-              in_app: resolvedFilename ? !resolvedFilename.includes('node_modules') : frame.in_app,
-              lineno:
-                resolvedFrame.originalStackFrame.lineNumber || resolvedFrame.originalStackFrame.line1 || undefined,
-              colno: resolvedFrame.originalStackFrame.column || resolvedFrame.originalStackFrame.column1 || undefined,
+              platform: frame.filename?.startsWith('node:internal') ? 'nodejs' : undefined, // simple hack that will prevent a source mapping error from showing up
+              in_app: false,
             };
-          },
-        );
+          }
+
+          const { contextLine, preContextLines, postContextLines } = parseOriginalCodeFrame(
+            resolvedFrame.originalCodeFrame,
+          );
+
+          const resolvedFilename = resolvedFrame.originalStackFrame.file
+            ? stripWebpackInternalPrefix(resolvedFrame.originalStackFrame.file)
+            : undefined;
+
+          return {
+            ...frame,
+            pre_context: preContextLines,
+            context_line: contextLine,
+            post_context: postContextLines,
+            function: resolvedFrame.originalStackFrame.methodName,
+            filename: resolvedFilename,
+            // The parse-time `in_app` is derived from Turbopack's dev chunk names (`node_modules_<pkg>_<hash>.js`,
+            // `[project]/…`), which invert the classification. Re-derive it from the resolved original source path.
+            in_app: resolvedFilename ? !resolvedFilename.includes('node_modules') : frame.in_app,
+            lineno: resolvedFrame.originalStackFrame.lineNumber || resolvedFrame.originalStackFrame.line1 || undefined,
+            colno: resolvedFrame.originalStackFrame.column || resolvedFrame.originalStackFrame.column1 || undefined,
+          };
+        });
       }
     }
   } catch {
@@ -151,10 +169,7 @@ export async function devErrorSymbolicationEventProcessor(event: Event, hint: Ev
   return event;
 }
 
-async function resolveStackFrame(
-  frame: StackFrame,
-  error: Error,
-): Promise<{ originalCodeFrame: string | null; originalStackFrame: StackFrame | null } | null> {
+async function resolveStackFrame(frame: NextStackFrame, error: Error): Promise<ResolvedStackFrame | null> {
   try {
     if (!(frame.file?.startsWith('webpack-internal:') || frame.file?.startsWith('file:'))) {
       return null;
@@ -188,30 +203,25 @@ async function resolveStackFrame(
   }
 }
 
-async function resolveStackFrames(
-  frames: StackFrame[],
-): Promise<{ originalCodeFrame: string | null; originalStackFrame: StackFrame | null }[] | null> {
+async function resolveStackFrames(frames: NextStackFrame[]): Promise<(ResolvedStackFrame | null)[] | null> {
   try {
+    // The dev server skips frames without a file and answers with one result per remaining frame.
+    const requestedFrames = frames.flatMap((frame, index) => (frame.file ? [{ file: frame.file, frame, index }] : []));
     const postBody = {
-      frames: frames
-        .filter(frame => {
-          return !!frame.file;
-        })
-        .map(frame => {
-          // https://github.com/vercel/next.js/blob/df0573a478baa8b55478a7963c473dddd59a5e40/packages/next/src/client/components/react-dev-overlay/server/middleware-turbopack.ts#L129
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          frame.file = toDistDirFileUrl(frame.file!.replace(/^rsc:\/\/React\/[^/]+\//, '').replace(/\?\d+$/, ''));
+      frames: requestedFrames.map(({ file, frame }) => {
+        // https://github.com/vercel/next.js/blob/df0573a478baa8b55478a7963c473dddd59a5e40/packages/next/src/client/components/react-dev-overlay/server/middleware-turbopack.ts#L129
+        const requestFile = toDistDirFileUrl(file.replace(/^rsc:\/\/React\/[^/]+\//, '').replace(/\?\d+$/, ''));
 
-          return {
-            file: frame.file,
-            methodName: frame.methodName ?? '<unknown>',
-            arguments: [],
-            lineNumber: frame.lineNumber ?? 0,
-            column: frame.column ?? 0,
-            line1: frame.lineNumber ?? 0,
-            column1: frame.column ?? 0,
-          };
-        }),
+        return {
+          file: requestFile,
+          methodName: frame.methodName,
+          arguments: [],
+          lineNumber: frame.lineNumber ?? 0,
+          column: frame.column ?? 0,
+          line1: frame.lineNumber ?? 0,
+          column1: frame.column ?? 0,
+        };
+      }),
       isServer: false,
       isEdgeServer: false,
       isAppDirectory: true,
@@ -232,16 +242,42 @@ async function resolveStackFrames(
 
     const body: { value: OriginalStackFrameResponse }[] = await res.json();
 
-    return body.map(frame => {
-      return {
-        originalCodeFrame: frame.value.originalCodeFrame,
-        originalStackFrame: frame.value.originalStackFrame,
-      };
+    const resolvedFrames: (ResolvedStackFrame | null)[] = frames.map(() => null);
+    body.forEach((frame, i) => {
+      const requestedFrame = requestedFrames[i];
+      if (requestedFrame) {
+        resolvedFrames[requestedFrame.index] = {
+          originalCodeFrame: frame.value.originalCodeFrame,
+          originalStackFrame: frame.value.originalStackFrame,
+        };
+      }
     });
+    return resolvedFrames;
   } catch (e) {
     DEBUG_BUILD && debug.error('Failed to symbolicate event with Next.js dev server', e);
     return null;
   }
+}
+
+function toNextStackFrame(frame: StackFrame): NextStackFrame {
+  return {
+    file: frame.filename ? toFileUrlIfPath(frame.filename) : null,
+    methodName: frame.function && frame.function !== UNKNOWN_FUNCTION ? frame.function : '<unknown>',
+    arguments: [],
+    lineNumber: frame.lineno ?? null,
+    column: frame.colno ?? null,
+  };
+}
+
+/** The Node.js stack parser strips the `file://` prefix from file URLs, but the dev server needs the URL. */
+function toFileUrlIfPath(filename: string): string {
+  if (filename.startsWith('/')) {
+    return `file://${filename}`;
+  }
+  if (/^[a-zA-Z]:[\\/]/.test(filename)) {
+    return `file:///${filename.replace(/\\/g, '/')}`;
+  }
+  return filename;
 }
 
 const NEXT_STATIC_PATH_REGEX = /\/_next(\/static\/.+)/;
