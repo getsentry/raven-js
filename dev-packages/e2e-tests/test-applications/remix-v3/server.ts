@@ -1,6 +1,5 @@
 import * as Sentry from '@sentry/remix/v3';
-import * as http from 'node:http';
-import { createRequestListener } from 'remix/node-fetch-server';
+import { serve } from 'remix/node-fetch-server';
 
 import { router } from './app/router.ts';
 
@@ -21,8 +20,6 @@ function handle(request: Request): Response | Promise<Response> {
   return router.fetch(request);
 }
 
-const server = http.createServer(createRequestListener(handle));
+const server = await serve({ port, fetch: handle });
 
-server.listen(port, () => {
-  console.log(`Server listening on http://localhost:${port}`);
-});
+console.log(`Server listening on http://localhost:${server.port}`);
