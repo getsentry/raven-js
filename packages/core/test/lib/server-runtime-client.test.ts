@@ -1,9 +1,11 @@
-import { describe, expect, it, test, vi } from 'vitest';
-import { applySdkMetadata, createTransport, Scope } from '../../src';
+import { beforeEach, describe, expect, it, test, vi } from 'vitest';
+import { applySdkMetadata, createTransport, getIsolationScope, Scope } from '../../src';
+import { startRequestSession } from '../../src/integrations/http/record-request-session';
 import { captureMetricEvent, getMetricBuffer } from '../../src/metrics/internal';
 import type { ServerRuntimeClientOptions } from '../../src/server-runtime-client';
 import { ServerRuntimeClient } from '../../src/server-runtime-client';
-import type { Event, EventHint } from '../../src/types/event';
+import type { ErrorEvent, Event, EventHint } from '../../src/types/event';
+import { resetGlobals } from '../testutils';
 
 const PUBLIC_DSN = 'https://username@domain/123';
 
@@ -14,6 +16,10 @@ function getDefaultClientOptions(options: Partial<ServerRuntimeClientOptions> = 
     stackParser: () => [],
     ...options,
   };
+}
+
+function delayed(event: ErrorEvent): Promise<ErrorEvent> {
+  return new Promise(resolve => setTimeout(() => resolve(event), 10));
 }
 
 describe('ServerRuntimeClient', () => {
@@ -180,6 +186,51 @@ describe('ServerRuntimeClient', () => {
           ],
         ],
       ]);
+    });
+  });
+
+  describe('request sessions', () => {
+    beforeEach(() => {
+      resetGlobals();
+    });
+
+    it('sends a session that settles during a flush, also when another request opened an aggregate', async () => {
+      client = new ServerRuntimeClient(
+        getDefaultClientOptions({
+          dsn: PUBLIC_DSN,
+          beforeSend: delayed,
+        }),
+      );
+      const sendSessionSpy = vi.spyOn(client, 'sendSession');
+      const endErroredRequestSession = startRequestSession(client, { requestIsolationScope: getIsolationScope() });
+      client.captureException(new Error('foo'));
+      endErroredRequestSession();
+
+      const flushed = client.flush();
+      startRequestSession(client, { requestIsolationScope: new Scope() })();
+      await flushed;
+
+      expect(sendSessionSpy).toHaveBeenCalledExactlyOnceWith({
+        aggregates: [{ started: expect.any(String), exited: 0, errored: 1, crashed: 0 }],
+      });
+    });
+
+    it('aggregates a session that settles after the request ended when no flush runs', async () => {
+      vi.useFakeTimers();
+      client = new ServerRuntimeClient(getDefaultClientOptions({ dsn: PUBLIC_DSN, beforeSend: delayed }));
+      const sendSessionSpy = vi.spyOn(client, 'sendSession');
+      const endErroredRequestSession = startRequestSession(client, { requestIsolationScope: getIsolationScope() });
+      client.captureException(new Error('foo'));
+      endErroredRequestSession();
+      await vi.advanceTimersByTimeAsync(10);
+      vi.useRealTimers();
+
+      startRequestSession(client, { requestIsolationScope: new Scope() })();
+      await client.flush();
+
+      expect(sendSessionSpy).toHaveBeenCalledExactlyOnceWith({
+        aggregates: [{ started: expect.any(String), exited: 1, errored: 1, crashed: 0 }],
+      });
     });
   });
 
