@@ -453,6 +453,19 @@ describe('instrumentGoogleGenAIClient interactions.create', () => {
     );
   });
 
+  it('keeps the methods of the APIPromise that `@google/genai` < 2.10 returns', async () => {
+    setupClient('stream');
+    const apiPromise = Object.assign(Promise.resolve({ id: 'interaction-1' }), {
+      asResponse: () => Promise.resolve('raw response'),
+    });
+    const instrumented = instrumentGoogleGenAIClient({ interactions: { create: () => apiPromise } });
+
+    const result = instrumented.interactions.create({ model: 'gemini-2.5-flash', input: 'Hello' }) as typeof apiPromise;
+
+    await expect(result.asResponse()).resolves.toBe('raw response');
+    await expect(result).resolves.toEqual({ id: 'interaction-1' });
+  });
+
   it('ends a streamed call when the stream is consumed', async () => {
     const endedSpans = setupClient('stream');
     async function* events(): AsyncGenerator<unknown> {

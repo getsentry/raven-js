@@ -38,6 +38,7 @@ import {
   getRequestSignal,
   getTokenUsageAttributes,
   resolveGenAiCallRecording,
+  wrapPromiseWithMethods,
 } from '../core/utils';
 import { GOOGLE_GENAI_METHOD_REGISTRY, GOOGLE_GENAI_SYSTEM_NAME } from './constants';
 import { addDecisionResponseAttributes, getDecisionInputMessages } from './decisions';
@@ -446,36 +447,44 @@ function instrumentInteractionsCreate(
       const attributes = extractInteractionRequestAttributes(params, recordInputs);
       attributes[SENTRY_ORIGIN] = 'auto.ai.google_genai';
 
-      return startSpanManual(
+      let originalResult!: Promise<unknown>;
+      const instrumentedPromise = startSpanManual(
         { name: getInteractionSpanName(attributes), op: getGenAiSpanOp(call.operation), attributes },
-        async (span: Span) => {
-          try {
-            if (recordInputs && params) {
-              addInteractionInputAttributes(span, params);
-            }
-            runGenAiSpanStart(options, span, call);
-            const result = await target.apply(context, args);
-            if (params?.stream === true) {
-              return instrumentInteractionStream(
-                result as AsyncIterable<unknown>,
-                span,
-                recordOutputs,
-                abortSignal,
-                r => runGenAiSpanEnd(options, span, call, r),
-              );
-            }
-            addInteractionResponseAttributes(span, result, recordOutputs);
-            runGenAiSpanEnd(options, span, call, { response: result });
-            span.end();
-            return result;
-          } catch (error) {
-            span.setStatus(getErrorStatus(abortSignal));
-            runGenAiSpanEnd(options, span, call, { error });
-            span.end();
-            throw error;
+        (span: Span) => {
+          if (recordInputs && params) {
+            addInteractionInputAttributes(span, params);
           }
+          runGenAiSpanStart(options, span, call);
+          // Called synchronously so that the `APIPromise` of `@google/genai` < 2.10 keeps its methods.
+          originalResult = target.apply(context, args) as Promise<unknown>;
+
+          return (async () => {
+            try {
+              const result = await originalResult;
+              if (params?.stream === true) {
+                return instrumentInteractionStream(
+                  result as AsyncIterable<unknown>,
+                  span,
+                  recordOutputs,
+                  abortSignal,
+                  r => runGenAiSpanEnd(options, span, call, r),
+                );
+              }
+              addInteractionResponseAttributes(span, result, recordOutputs);
+              runGenAiSpanEnd(options, span, call, { response: result });
+              span.end();
+              return result;
+            } catch (error) {
+              span.setStatus(getErrorStatus(abortSignal));
+              runGenAiSpanEnd(options, span, call, { error });
+              span.end();
+              throw error;
+            }
+          })();
         },
       );
+
+      return wrapPromiseWithMethods(originalResult, instrumentedPromise);
     },
   });
 }
