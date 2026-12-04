@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 import * as Sentry from '@sentry/cloudflare';
-import { createFeedbackTool, feedbackHint } from '@sentry/mcp';
+import { addFeedbackTool, createFeedbackTool, feedbackHint } from '@sentry/mcp';
 import * as z from 'zod';
 
 interface Env {
@@ -13,6 +13,10 @@ interface Env {
 function registerTools(server: McpServer, serverName: string): void {
   const feedbackTool = createFeedbackTool({ serverName });
   server.registerTool(feedbackTool.name, feedbackTool.config, feedbackTool.handler);
+  registerHintTool(server);
+}
+
+function registerHintTool(server: McpServer): void {
   server.registerTool('hint', { inputSchema: { delay: z.number() } }, async ({ delay }) => {
     await new Promise(resolve => setTimeout(resolve, delay));
 
@@ -54,14 +58,28 @@ export default Sentry.withSentry(
       const billing = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'billing', version: '1.0.0' }));
       registerTools(billing, 'Billing');
 
+      // The path `mcpFeedbackIntegration` takes
+      const shipping = Sentry.wrapMcpServerWithSentry(new McpServer({ name: 'shipping', version: '1.0.0' }));
+      addFeedbackTool(shipping, { serverName: 'Shipping' });
+      registerHintTool(shipping);
+
       // Never connected, but its feedback tool is the last one created
       registerTools(new McpServer({ name: 'payments', version: '1.0.0' }), 'Payments');
 
-      const [ordersClient, billingClient] = await Promise.all([connect(orders), connect(billing)]);
-      // Interleaved, so each hint is made while the other server's call is in flight
-      const [ordersHint, billingHint] = await Promise.all([hint(ordersClient, 20), hint(billingClient, 10)]);
+      const clients = await Promise.all([connect(orders), connect(billing), connect(shipping)]);
+      // Interleaved, so each hint is made while the other servers' calls are in flight
+      const [ordersHint, billingHint, shippingHint] = await Promise.all([
+        hint(clients[0], 30),
+        hint(clients[1], 20),
+        hint(clients[2], 10),
+      ]);
 
-      return Response.json({ orders: ordersHint, billing: billingHint, outsideRequest: feedbackHint() });
+      return Response.json({
+        orders: ordersHint,
+        billing: billingHint,
+        shipping: shippingHint,
+        outsideRequest: feedbackHint(),
+      });
     },
   },
 );
