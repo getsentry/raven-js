@@ -36,9 +36,11 @@ function getRowCount(result: unknown): number | undefined {
  * Sets `db.response.returned_rows` from a mysql/mysql2 query result: the rows array of a read, or the
  * `OkPacket`/`ResultSetHeader` of a write, which returns no rows. A multi-statement query results in
  * an array of those, summed. Sets nothing for anything else.
+ *
+ * Pass the `sql` when rows may be arrays (mysql2's `rowsAsArray`).
  */
-export function setMysqlReturnedRows(span: Span, result: unknown): void {
-  const statements = isMultiStatementResult(result) ? result : [result];
+export function setMysqlReturnedRows(span: Span, result: unknown, sql?: string): void {
+  const statements = isMultiStatementResult(result, sql) ? result : [result];
   let total = 0;
   for (const statement of statements) {
     if (Array.isArray(statement)) {
@@ -55,9 +57,11 @@ function isMysqlWriteResult(result: unknown): boolean {
 }
 
 // A single read results in an array of row objects, or of row arrays with mysql2's `rowsAsArray`.
-// Rows are never empty arrays and rarely hold only objects, so an array whose entries are all write
-// results or arrays of rows is one result per statement.
-function isMultiStatementResult(result: unknown): result is unknown[] {
+// An array whose entries are all write results or arrays of rows is one result per statement, unless
+// it's a `rowsAsArray` read whose cells are all JSON objects or arrays. The `sql` tells those apart:
+// only a query with several statements, or a `CALL`, whose results end with a write result, results
+// in several.
+function isMultiStatementResult(result: unknown, sql: string | undefined): result is unknown[] {
   return (
     Array.isArray(result) &&
     result.length > 0 &&
@@ -65,6 +69,9 @@ function isMultiStatementResult(result: unknown): result is unknown[] {
       statement =>
         (isMysqlWriteResult(statement) && !Array.isArray(statement)) ||
         (Array.isArray(statement) && statement.every(row => isPlainObject(row) || Array.isArray(row))),
-    )
+    ) &&
+    (sql === undefined || HAS_SEVERAL_STATEMENTS.test(sql) || result.some(isMysqlWriteResult))
   );
 }
+
+const HAS_SEVERAL_STATEMENTS = /;\s*\S/;

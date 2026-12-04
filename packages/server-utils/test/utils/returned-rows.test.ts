@@ -35,6 +35,26 @@ describe('setMysqlReturnedRows', () => {
     expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expected);
   });
 
+  describe('with the sql', () => {
+    const jsonRowsAsArray = [
+      [{ a: 1 }, [1]],
+      [{ a: 2 }, [2]],
+    ];
+
+    it.each([
+      ['a rowsAsArray read whose cells are all JSON', 'SELECT doc, tags FROM t', jsonRowsAsArray, 2],
+      ['a multi-statement query', 'SELECT 1; SELECT 2', [[[1]], [[2], [3]]], 3],
+      ['a CALL, which ends with a write result', 'CALL p()', [[{ id: 1 }, { id: 2 }], new OkPacket(0)], 2],
+      ['a statement with a trailing semicolon', 'SELECT doc, tags FROM t;', jsonRowsAsArray, 2],
+    ])('records the returned rows of %s', (_, sql, result, expected) => {
+      const span = createSpan();
+
+      setMysqlReturnedRows(span, result, sql);
+
+      expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, expected);
+    });
+  });
+
   it.each([
     ['no result', undefined],
     ['an unknown result', { foo: 'bar' }],

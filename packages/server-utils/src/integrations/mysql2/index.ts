@@ -2,7 +2,7 @@ import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
 import { defineIntegration, isObjectLike, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
-import { MYSQL2_QUERY_LIFECYCLE, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
+import { getMysql2QueryLifecycle, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import type { ChannelName } from '../../orchestrion/channels';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -80,7 +80,7 @@ function subscribeQueryChannel(channelName: ChannelName): void {
 
       return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
     },
-    MYSQL2_QUERY_LIFECYCLE,
+    getMysql2QueryLifecycle(data => getQueryText(data.arguments)),
   );
 }
 

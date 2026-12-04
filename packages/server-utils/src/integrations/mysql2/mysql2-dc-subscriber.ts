@@ -19,13 +19,17 @@ import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
  * Shared by the orchestrion and native query channels. Both settle through the query callback, whose
  * result is the rows or the write's `ResultSetHeader`. The streamed form settles with no result.
  */
-export const MYSQL2_QUERY_LIFECYCLE: TracingChannelLifeCycleOptions<{ result?: unknown }> = {
-  beforeSpanEnd(span, data) {
-    if (!('error' in data)) {
-      setMysqlReturnedRows(span, data.result);
-    }
-  },
-};
+export function getMysql2QueryLifecycle<TData extends { result?: unknown }>(
+  getSql: (data: TData) => string | undefined,
+): TracingChannelLifeCycleOptions<TData> {
+  return {
+    beforeSpanEnd(span, data) {
+      if (!('error' in data)) {
+        setMysqlReturnedRows(span, data.result, getSql(data));
+      }
+    },
+  };
+}
 
 // Channel names published by mysql2 >= 3.20.0 (see mysql2 `lib/tracing.js`).
 // Hardcoded so the subscriber does not have to import mysql2 — the channels
@@ -119,7 +123,7 @@ function setupQueryChannel(tracingChannel: MySQL2TracingChannelFactory, channelN
 
       return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
     },
-    MYSQL2_QUERY_LIFECYCLE,
+    getMysql2QueryLifecycle(data => data.query),
   );
 }
 
