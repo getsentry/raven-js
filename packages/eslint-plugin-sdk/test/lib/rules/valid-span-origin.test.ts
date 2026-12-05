@@ -20,6 +20,8 @@ describe('valid-span-origin', () => {
         { code: '({ [SEMANTIC_ATTRIBUTE_SENTRY_ORIGIN]: origin });' },
         { code: "({ origin: 'not.checked' });" },
         { code: "span.setAttribute('other', 'a-b');" },
+        { code: "({ [SENTRY_ORIGIN]: 'auto.ui.angular' });" },
+        { code: "({ [SENTRY_ORIGIN]: 'auto' });" },
       ],
       invalid: [
         {
@@ -33,6 +35,10 @@ describe('valid-span-origin', () => {
         {
           code: "({ 'sentry.origin': 'node.http' });",
           errors: [{ messageId: 'badFormat' }],
+        },
+        {
+          code: "({ [SENTRY_ORIGIN]: 'auto.kafkajs.producer' });",
+          errors: [{ messageId: 'badCategory', data: { origin: 'auto.kafkajs.producer', category: 'kafkajs' } }],
         },
         {
           code: "span.setAttribute('sentry.origin', 'auto.http..node');",
