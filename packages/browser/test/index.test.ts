@@ -255,7 +255,11 @@ describe('SentryBrowser', () => {
 
       captureMessage('event');
       await flush(2000);
-      expect(beforeSend.mock.calls[0]?.[0]?.breadcrumbs).toHaveLength(2);
+      expect(beforeSend).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ breadcrumbs: [expect.anything(), expect.anything()] }),
+        expect.anything(),
+      );
     });
   });
 

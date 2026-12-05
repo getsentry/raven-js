@@ -307,7 +307,7 @@ describe('patchHttpMethodHandlers (inline middleware spans on main app)', () => 
     await app.fetch(new Request('http://localhost/test'));
 
     expect(startInactiveSpanMock).toHaveBeenCalledTimes(1);
-    expect((startInactiveSpanMock.mock.calls[0]![0] as { name: string }).name).toBe('useMw');
+    expect(startInactiveSpanMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'useMw' }));
   });
 
   it('produces exactly one span per middleware and does not stack Proxy layers when called multiple times on the same instance', async () => {

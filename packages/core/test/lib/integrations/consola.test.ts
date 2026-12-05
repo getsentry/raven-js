@@ -237,8 +237,11 @@ describe('createConsolaReporter', () => {
     it('stores Date and Error in message params (fallback)', () => {
       const date = new Date('2023-01-01T00:00:00.000Z');
       sentryReporter.log({ type: 'info', args: ['Time:', date] });
-      expect(vi.mocked(captureLogEvent).mock.calls[0]![0]!.attributes?.['sentry.message.parameter.0']).toBe(
-        '2023-01-01T00:00:00.000Z',
+      expect(captureLogEvent).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          attributes: expect.objectContaining({ 'sentry.message.parameter.0': '2023-01-01T00:00:00.000Z' }),
+        }),
       );
 
       vi.clearAllMocks();

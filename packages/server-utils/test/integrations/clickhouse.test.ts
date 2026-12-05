@@ -178,7 +178,10 @@ describe('clickhouseIntegration', () => {
       },
     });
     // The inserted values never reach the span.
-    expect(startInactiveSpanSpy.mock.calls[0]?.[0].attributes[DB_QUERY_TEXT]).toBeUndefined();
+    expect(startInactiveSpanSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ attributes: expect.not.objectContaining({ [DB_QUERY_TEXT]: expect.anything() }) }),
+    );
     expect(span.end).toHaveBeenCalledTimes(1);
   });
 

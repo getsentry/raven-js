@@ -103,7 +103,7 @@ describe('Resolve source maps', () => {
           hook,
         ),
       ).toEqual(separateSourceMapPath);
-      expect(hook.mock.calls[0]).toEqual([separateBundlePath, sourceMapUrl]);
+      expect(hook).toHaveBeenNthCalledWith(1, separateBundlePath, sourceMapUrl);
     });
 
     it('should pass the correct values to the resolveSourceMap hook when no sourceMappingURL is present', async () => {
@@ -111,7 +111,7 @@ describe('Resolve source maps', () => {
       expect(await determineSourceMapPathFromBundle(separateBundlePath, separateBundleContent, logger, hook)).toEqual(
         separateSourceMapPath,
       );
-      expect(hook.mock.calls[0]).toEqual([separateBundlePath, undefined]);
+      expect(hook).toHaveBeenNthCalledWith(1, separateBundlePath, undefined);
     });
 
     it('should prefer resolveSourceMap result over heuristic results', async () => {

@@ -387,10 +387,9 @@ describe('ErrorBoundary', () => {
         mechanism: { handled: true, type: 'auto.function.react.error_boundary' },
       });
 
-      expect(mockOnError.mock.calls[0]?.[0]).toEqual(mockCaptureException.mock.calls[0]?.[0]);
-
       // Check if error.cause -> react component stack
       const error = mockCaptureException.mock.calls[0]?.[0];
+      expect(mockOnError).toHaveBeenCalledWith(error, expect.any(String), expect.any(String));
       const cause = error.cause;
 
       expect(cause.stack).toEqual(expect.any(String));
@@ -480,9 +479,8 @@ describe('ErrorBoundary', () => {
         mechanism: { handled: true, type: 'auto.function.react.error_boundary' },
       });
 
-      expect(mockOnError.mock.calls[0]?.[0]).toEqual(mockCaptureException.mock.calls[0]?.[0]);
-
       const thirdError = mockCaptureException.mock.calls[0]?.[0];
+      expect(mockOnError).toHaveBeenCalledWith(thirdError, expect.any(String), expect.any(String));
       const secondError = thirdError.cause;
       const firstError = secondError.cause;
       const cause = firstError.cause;
@@ -510,7 +508,10 @@ describe('ErrorBoundary', () => {
 
       expect(container.innerHTML).toContain('You have hit an error');
       expect(mockCaptureException).toHaveBeenCalledTimes(1);
-      expect(mockCaptureException.mock.calls[0]?.[0].cause).toBe('timeout');
+      expect(mockCaptureException).toHaveBeenCalledWith(
+        expect.objectContaining({ cause: 'timeout' }),
+        expect.anything(),
+      );
     });
 
     it('handles when `error.cause` is recursive', () => {
@@ -543,9 +544,8 @@ describe('ErrorBoundary', () => {
         mechanism: { handled: true, type: 'auto.function.react.error_boundary' },
       });
 
-      expect(mockOnError.mock.calls[0]?.[0]).toEqual(mockCaptureException.mock.calls[0]?.[0]);
-
       const error = mockCaptureException.mock.calls[0]?.[0];
+      expect(mockOnError).toHaveBeenCalledWith(error, expect.any(String), expect.any(String));
       const cause = error.cause;
       // We need to make sure that recursive error.cause does not cause infinite loop:
       // when the cause chain loops, captureReactException bails out of setCause and

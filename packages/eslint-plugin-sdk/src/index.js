@@ -25,5 +25,6 @@ module.exports = {
     'no-unsafe-html-writes': require('./rules/no-unsafe-html-writes'),
     'require-define-integration': require('./rules/require-define-integration'),
     'valid-span-origin': require('./rules/valid-span-origin'),
+    'no-mock-calls-assertions': require('./rules/no-mock-calls-assertions'),
   },
 };

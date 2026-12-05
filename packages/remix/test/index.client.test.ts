@@ -83,7 +83,7 @@ describe('Client init()', () => {
 
       init({});
 
-      expect(reactInit.mock.lastCall?.[0]).not.toHaveProperty('release');
+      expect(reactInit).toHaveBeenLastCalledWith(expect.not.objectContaining({ release: expect.anything() }));
     });
   });
 

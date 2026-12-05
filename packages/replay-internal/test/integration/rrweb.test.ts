@@ -22,6 +22,7 @@ describe('Integration | rrweb', () => {
         stickySession: false,
       },
     });
+    // oxlint-disable-next-line sdk/no-mock-calls-assertions -- no spy matcher keeps the inline snapshot of the options object
     expect(mockRecord.mock.calls[0]?.[0]).toMatchInlineSnapshot(`
       {
         "blockSelector": ".sentry-block,[data-sentry-block],base,iframe[srcdoc]:not([src]),img,image,svg,video,object,picture,embed,map,audio,link[rel="icon"],link[rel="apple-touch-icon"]",
@@ -65,6 +66,7 @@ describe('Integration | rrweb', () => {
       },
     });
 
+    // oxlint-disable-next-line sdk/no-mock-calls-assertions -- no spy matcher keeps the inline snapshot of the options object
     expect(mockRecord.mock.calls[0]?.[0]).toMatchInlineSnapshot(`
       {
         "blockSelector": ".sentry-block,[data-sentry-block],base,iframe[srcdoc]:not([src]),img,image,svg,video,object,picture,embed,map,audio,link[rel="icon"],link[rel="apple-touch-icon"]",
@@ -121,6 +123,7 @@ describe('Integration | rrweb', () => {
       configurable: true,
     });
 
+    // oxlint-disable-next-line sdk/no-mock-calls-assertions -- no spy matcher keeps the inline snapshot of the options object
     expect(mockRecord.mock.calls[0]?.[0]).toMatchInlineSnapshot(`
       {
         "blockSelector": ".sentry-block,[data-sentry-block],base,iframe[srcdoc]:not([src]),img,image,svg,video,object,picture,embed,map,audio,link[rel="icon"],link[rel="apple-touch-icon"]",

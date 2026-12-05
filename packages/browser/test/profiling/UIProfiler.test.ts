@@ -206,9 +206,9 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       await Promise.resolve();
 
       // One chunk sent and profiler restarted for the next period
-      expect(stop.mock.calls.length).toBe(1);
-      expect(send.mock.calls.length).toBe(1);
-      expect(mockConstructor.mock.calls.length).toBe(2);
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(mockConstructor).toHaveBeenCalledTimes(2);
       const firstChunkHeader = send.mock.calls?.[0]?.[0]?.[1]?.[0]?.[0];
       expect(firstChunkHeader?.type).toBe('profile_chunk');
       expect(firstChunkHeader?.platform).toBe('javascript');
@@ -216,25 +216,25 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       // Second chunk after another 60s
       vi.advanceTimersByTime(60_000);
       await Promise.resolve();
-      expect(stop.mock.calls.length).toBe(2);
-      expect(send.mock.calls.length).toBe(2);
-      expect(mockConstructor.mock.calls.length).toBe(3);
+      expect(stop).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(mockConstructor).toHaveBeenCalledTimes(3);
 
       // Third chunk after another 60s
       vi.advanceTimersByTime(60_000);
       await Promise.resolve();
-      expect(stop.mock.calls.length).toBe(3);
-      expect(send.mock.calls.length).toBe(3);
-      expect(mockConstructor.mock.calls.length).toBe(4);
+      expect(stop).toHaveBeenCalledTimes(3);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(mockConstructor).toHaveBeenCalledTimes(4);
 
       spanRef.end();
       vi.advanceTimersByTime(100_000);
       await Promise.resolve();
 
       // All chunks should have been sent (4 total)
-      expect(stop.mock.calls.length).toBe(4);
-      expect(mockConstructor.mock.calls.length).toBe(4); // still 4
-      expect(send.mock.calls.length).toBe(5); // 4 chunks + 1 transaction (tested below)
+      expect(stop).toHaveBeenCalledTimes(4);
+      expect(mockConstructor).toHaveBeenCalledTimes(4); // still 4
+      expect(send).toHaveBeenCalledTimes(5); // 4 chunks + 1 transaction (tested below)
 
       const countProfileChunks = send.mock.calls.filter(obj => obj?.[0]?.[1]?.[0]?.[0].type === 'profile_chunk').length;
       const countTransactions = send.mock.calls.filter(obj => obj?.[0]?.[1]?.[0]?.[0].type === 'transaction').length;
@@ -285,9 +285,9 @@ describe('Browser Profiling v2 trace lifecycle', () => {
       // No calls should happen after kill
       vi.advanceTimersByTime(120_000);
       await Promise.resolve();
-      expect(stop.mock.calls.length).toBe(stopsAtKill);
-      expect(send.mock.calls.length).toBe(sendsAtKill);
-      expect(mockConstructor.mock.calls.length).toBe(constructorCallsAtKill);
+      expect(stop).toHaveBeenCalledTimes(stopsAtKill);
+      expect(send).toHaveBeenCalledTimes(sendsAtKill);
+      expect(mockConstructor).toHaveBeenCalledTimes(constructorCallsAtKill);
     });
 
     it('continues profiling for another rootSpan after one rootSpan profile timed-out', async () => {
@@ -323,9 +323,9 @@ describe('Browser Profiling v2 trace lifecycle', () => {
 
       spanRef?.end();
 
-      expect(mockConstructor.mock.calls.length).toBe(sendsAtKill + 2);
-      expect(stop.mock.calls.length).toBe(constructorCallsAtKill + 2);
-      expect(send.mock.calls.length).toBe(stopsAtKill + 2);
+      expect(mockConstructor).toHaveBeenCalledTimes(sendsAtKill + 2);
+      expect(stop).toHaveBeenCalledTimes(constructorCallsAtKill + 2);
+      expect(send).toHaveBeenCalledTimes(stopsAtKill + 2);
     });
   });
 
@@ -906,17 +906,21 @@ describe('Browser Profiling v2 manual lifecycle', () => {
 
       await client?.flush(1000);
 
-      expect(send.mock.calls?.[0]?.[0]?.[1]?.[0]?.[0]).toMatchObject({
-        type: 'profile_chunk',
-      });
-
-      expect(send.mock.calls?.[0]?.[0]?.[1]?.[0]?.[1]).toMatchObject({
-        profiler_id: expect.any(String),
-        chunk_id: expect.any(String),
-        profile: expect.objectContaining({
-          stacks: expect.any(Array),
-        }),
-      });
+      expect(send).toHaveBeenNthCalledWith(1, [
+        expect.anything(),
+        [
+          [
+            expect.objectContaining({ type: 'profile_chunk' }),
+            expect.objectContaining({
+              profiler_id: expect.any(String),
+              chunk_id: expect.any(String),
+              profile: expect.objectContaining({
+                stacks: expect.any(Array),
+              }),
+            }),
+          ],
+        ],
+      ]);
     });
 
     it('reuses the same profiler_id while profiling across multiple stop/start calls', async () => {

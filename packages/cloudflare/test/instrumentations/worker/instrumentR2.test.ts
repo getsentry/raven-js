@@ -214,7 +214,13 @@ describe('instrumentR2Bucket', () => {
         }),
         expect.any(Function),
       );
-      expect(startSpanSpy.mock.calls[0]![0].attributes!['cloudflare.r2.request.key']).toBeUndefined();
+      expect(startSpanSpy).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          attributes: expect.not.objectContaining({ 'cloudflare.r2.request.key': expect.anything() }),
+        }),
+        expect.any(Function),
+      );
     });
   });
 
