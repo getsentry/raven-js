@@ -168,7 +168,8 @@
         "unicorn/no-empty-file": "off",
         "unicorn/no-single-promise-in-promise-methods": "off",
         "unicorn/no-invalid-fetch-options": "off",
-        "unicorn/no-await-in-promise-methods": "off"
+        "unicorn/no-await-in-promise-methods": "off",
+        "sdk/no-mock-calls-assertions": "error"
       }
     },
     {

@@ -25,7 +25,9 @@ describe('maybeWarnAboutIgnoredTransactionOptions', () => {
     );
 
     expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
-    expect(consoleWarnSpy.mock.calls[0]?.[0]).toContain('`beforeSendTransaction` and `ignoreTransactions`');
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('`beforeSendTransaction` and `ignoreTransactions`'),
+    );
   });
 
   it('warns when `ignoreTransactions` is set and span streaming is enabled', () => {
@@ -34,7 +36,9 @@ describe('maybeWarnAboutIgnoredTransactionOptions', () => {
     );
 
     expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
-    expect(consoleWarnSpy.mock.calls[0]?.[0]).toContain('`beforeSendTransaction` and `ignoreTransactions`');
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('`beforeSendTransaction` and `ignoreTransactions`'),
+    );
   });
 
   it('warns only once when both options are set', () => {

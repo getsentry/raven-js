@@ -733,12 +733,12 @@ describe('Client', () => {
       client.captureMessage(1 as any);
       client.captureMessage(false as any);
 
-      expect(spy.mock.calls.length).toEqual(0);
+      expect(spy).toHaveBeenCalledTimes(0);
 
       client.captureMessage({} as any);
       client.captureMessage([] as any);
 
-      expect(spy.mock.calls.length).toEqual(2);
+      expect(spy).toHaveBeenCalledTimes(2);
     });
 
     test('allows for providing explicit scope', () => {

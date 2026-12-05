@@ -149,17 +149,21 @@ describe('ProfilingIntegration', () => {
 
         await Sentry.flush(1000);
 
-        expect(transportSpy.mock.calls?.[0]?.[0]?.[1]?.[0]?.[0]).toMatchObject({
-          type: 'profile_chunk',
-        });
-
-        expect(transportSpy.mock.calls?.[0]?.[0]?.[1]?.[0]?.[1]).toMatchObject({
-          profiler_id: expect.any(String),
-          chunk_id: expect.any(String),
-          profile: expect.objectContaining({
-            stacks: expect.any(Array),
-          }),
-        });
+        expect(transportSpy).toHaveBeenNthCalledWith(1, [
+          expect.anything(),
+          [
+            [
+              expect.objectContaining({ type: 'profile_chunk' }),
+              expect.objectContaining({
+                profiler_id: expect.any(String),
+                chunk_id: expect.any(String),
+                profile: expect.objectContaining({
+                  stacks: expect.any(Array),
+                }),
+              }),
+            ],
+          ],
+        ]);
       });
 
       it('emits the `beforeEnvelope` hook for profile chunks', async () => {
@@ -183,9 +187,10 @@ describe('ProfilingIntegration', () => {
         await Sentry.flush(1000);
 
         expect(beforeEnvelope).toHaveBeenCalledTimes(1);
-        expect(beforeEnvelope.mock.calls[0]?.[0]?.[1]?.[0]?.[0]).toMatchObject({
-          type: 'profile_chunk',
-        });
+        expect(beforeEnvelope).toHaveBeenNthCalledWith(1, [
+          expect.anything(),
+          [[expect.objectContaining({ type: 'profile_chunk' }), expect.anything()]],
+        ]);
       });
     });
   });
@@ -428,20 +433,25 @@ describe('ProfilingIntegration', () => {
 
         await Sentry.flush(1000);
 
-        expect(transportSpy.mock.calls?.[1]?.[0]?.[1]?.[0]?.[0]).toMatchObject({
-          type: 'transaction',
-        });
-        expect(transportSpy.mock.calls?.[0]?.[0]?.[1]?.[0]?.[0]).toMatchObject({
-          type: 'profile_chunk',
-        });
-
-        expect(transportSpy.mock.calls?.[0]?.[0]?.[1]?.[0]?.[1]).toMatchObject({
-          profiler_id: expect.any(String),
-          chunk_id: expect.any(String),
-          profile: expect.objectContaining({
-            stacks: expect.any(Array),
-          }),
-        });
+        expect(transportSpy).toHaveBeenNthCalledWith(2, [
+          expect.anything(),
+          [[expect.objectContaining({ type: 'transaction' }), expect.anything()]],
+        ]);
+        expect(transportSpy).toHaveBeenNthCalledWith(1, [
+          expect.anything(),
+          [
+            [
+              expect.objectContaining({ type: 'profile_chunk' }),
+              expect.objectContaining({
+                profiler_id: expect.any(String),
+                chunk_id: expect.any(String),
+                profile: expect.objectContaining({
+                  stacks: expect.any(Array),
+                }),
+              }),
+            ],
+          ],
+        ]);
       });
     });
   });

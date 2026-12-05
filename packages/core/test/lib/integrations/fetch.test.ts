@@ -270,7 +270,10 @@ describe('createFetchIntegration', () => {
       }),
       expect.anything(),
     );
-    expect(addBreadcrumbSpy.mock.lastCall?.[0].data?.['url.query']).toBeUndefined();
+    expect(addBreadcrumbSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.not.objectContaining({ 'url.query': expect.anything() }) }),
+      expect.anything(),
+    );
   });
 
   it('records an empty breadcrumb URL rather than the string "undefined"', () => {

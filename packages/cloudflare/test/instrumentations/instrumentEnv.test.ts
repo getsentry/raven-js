@@ -220,7 +220,7 @@ describe('instrumentEnv', () => {
     // Calls are forwarded to the underlying queue
     await wrapped.send('hello');
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]?.[0]).toBe('hello');
+    expect(send).toHaveBeenCalledWith('hello', undefined);
   });
 
   it('propagates Queue trace context only to the configured bindings', async () => {

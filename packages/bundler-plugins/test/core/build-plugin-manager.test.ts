@@ -521,7 +521,7 @@ describe('createSentryBuildPluginManager', () => {
       await manager.uploadSourcemaps(['/unused']);
 
       expect(warnSpy).toHaveBeenCalledTimes(1);
-      expect(warnSpy.mock.calls[0]?.[0]).toMatch(/source map generation is not enabled/);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/source map generation is not enabled/));
       // Nothing to upload, so the CLI upload must be skipped entirely.
       expect(mockSourcemapUpload).not.toHaveBeenCalled();
 

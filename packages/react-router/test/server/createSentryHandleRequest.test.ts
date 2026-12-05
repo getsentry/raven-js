@@ -329,8 +329,7 @@ describe('createSentryHandleRequest', () => {
     await vi.runAllTimersAsync();
     await promise;
 
-    expect(getMetaTagTransformerSpy).toHaveBeenCalled();
-    expect(getMetaTagTransformerSpy.mock.calls[0]?.[0]).toBeInstanceOf(PassThrough);
+    expect(getMetaTagTransformerSpy).toHaveBeenNthCalledWith(1, expect.any(PassThrough));
     expect(pipeSpy).toHaveBeenCalled();
   });
 

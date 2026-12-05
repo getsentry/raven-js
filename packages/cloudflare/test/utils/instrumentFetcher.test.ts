@@ -116,7 +116,7 @@ describe('instrumentFetcher', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [passed] = mockFetch.mock.calls[0]!;
     expect(passed).toBeInstanceOf(Request);
-    expect(mockFetch.mock.calls[0]).toHaveLength(1);
+    expect(mockFetch).toHaveBeenCalledWith(passed);
     expect((passed as Request).headers.get('Authorization')).toBe('Bearer request-token');
     expect((passed as Request).headers.get('X-Request-Id')).toBe('123');
     expect((passed as Request).headers.get('sentry-trace')).toBe('12345678901234567890123456789012-1234567890123456-1');
@@ -139,7 +139,7 @@ describe('instrumentFetcher', () => {
 
     const [passed] = mockFetch.mock.calls[0]!;
     expect(passed).toBeInstanceOf(Request);
-    expect(mockFetch.mock.calls[0]).toHaveLength(1);
+    expect(mockFetch).toHaveBeenCalledWith(passed);
     expect((passed as Request).headers.get('sentry-trace')).toBe('request-trace-value');
   });
 
@@ -230,7 +230,7 @@ describe('instrumentFetcher', () => {
 
     const [passed] = mockFetch.mock.calls[0]!;
     expect(passed).toBeInstanceOf(Request);
-    expect(mockFetch.mock.calls[0]).toHaveLength(1);
+    expect(mockFetch).toHaveBeenCalledWith(passed);
     expect((passed as Request).headers.get('baggage')).toBe('custom-key=custom-value,sentry-environment=production');
   });
 
