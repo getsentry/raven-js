@@ -1,7 +1,6 @@
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import {
   DB_NAMESPACE,
-  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_KIND,
@@ -12,9 +11,10 @@ import {
   DB_CONNECTION_STRING,
 } from '@sentry/conventions/attributes';
 import { DB } from '@sentry/conventions/op';
-import type { IntegrationFn, Scope, Span, SpanAttributes } from '@sentry/core';
+import type { IntegrationFn, Scope, SpanAttributes } from '@sentry/core';
 import { isObjectLike, bindScopeToEmitter, defineIntegration, getCurrentScope, startInactiveSpan } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../utils/sql';
+import { setReturnedRows } from '../utils/returned-rows';
 import type { OrchestrionChannelContext } from '../orchestrion/types';
 import { CHANNELS } from '../orchestrion/channels';
 import { bindTracingChannelToSpan } from '../tracing-channel';
@@ -222,33 +222,6 @@ function hasOnMethod(obj: object): obj is { on: (event: string, listener: (arg?:
 
 function hasReadMethod(obj: object): boolean {
   return 'read' in obj && typeof (obj as { read?: unknown }).read === 'function';
-}
-
-/**
- * Sets `db.response.returned_rows` from a pg-style result (`{ rowCount, rows }`), or an array of them
- * (one per statement of a multi-statement query), summed. Sets nothing when no count is known.
- */
-export function setReturnedRows(span: Span, results: unknown): void {
-  const counts = (Array.isArray(results) ? results : [results])
-    .map(getRowCount)
-    .filter((count): count is number => count !== undefined);
-  if (counts.length) {
-    span.setAttribute(
-      DB_RESPONSE_RETURNED_ROWS,
-      counts.reduce((sum, count) => sum + count, 0),
-    );
-  }
-}
-
-function getRowCount(result: unknown): number | undefined {
-  if (!isObjectLike(result)) {
-    return undefined;
-  }
-  const { rowCount, rows } = result as { rowCount?: unknown; rows?: unknown };
-  if (typeof rowCount === 'number') {
-    return rowCount;
-  }
-  return Array.isArray(rows) ? rows.length : undefined;
 }
 
 // `client.query(text, cb?)`, `client.query(text, values, cb?)`, and

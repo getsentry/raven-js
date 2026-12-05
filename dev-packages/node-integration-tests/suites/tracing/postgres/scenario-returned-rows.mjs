@@ -41,6 +41,22 @@ async function run() {
           query.on('end', resolve);
           query.on('error', reject);
         });
+
+        // With a `row` listener, the rows go to the listener and the result's `rows` stays empty
+        await new Promise((resolve, reject) => {
+          const query = new Query('SELECT * FROM generate_series(1, 6) AS row_listener');
+          query.on('row', () => {});
+          query.on('end', resolve);
+          query.on('error', reject);
+          client.query(query);
+        });
+
+        // A write returns no rows unless it has a `RETURNING` clause, whatever it affected
+        await client.query('CREATE TEMP TABLE returned_rows (x int)');
+        await client.query('INSERT INTO returned_rows SELECT * FROM generate_series(1, 3) AS write_no_returning');
+        await client.query(
+          'INSERT INTO returned_rows SELECT * FROM generate_series(1, 2) AS write_returning RETURNING x',
+        );
       } finally {
         await client.end();
       }
