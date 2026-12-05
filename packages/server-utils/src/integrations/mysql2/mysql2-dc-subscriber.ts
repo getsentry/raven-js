@@ -10,8 +10,26 @@ import {
 import { DB } from '@sentry/conventions/op';
 import type { SpanAttributes } from '@sentry/core';
 import { startInactiveSpan } from '@sentry/core';
+import type { TracingChannelLifeCycleOptions } from '../../tracing-channel';
 import { bindTracingChannelToSpan } from '../../tracing-channel';
+import { setMysqlReturnedRows } from '../../utils/returned-rows';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
+
+/**
+ * Shared by the orchestrion and native query channels. Both settle through the query callback, whose
+ * result is the rows or the write's `ResultSetHeader`. The streamed form settles with no result.
+ */
+export function getMysql2QueryLifecycle<TData extends { result?: unknown }>(
+  getSql: (data: TData) => string | undefined,
+): TracingChannelLifeCycleOptions<TData> {
+  return {
+    beforeSpanEnd(span, data) {
+      if (!('error' in data)) {
+        setMysqlReturnedRows(span, data.result, getSql(data));
+      }
+    },
+  };
+}
 
 // Channel names published by mysql2 >= 3.20.0 (see mysql2 `lib/tracing.js`).
 // Hardcoded so the subscriber does not have to import mysql2 — the channels
@@ -87,22 +105,26 @@ export function subscribeMysql2DiagnosticChannels(tracingChannel: MySQL2TracingC
 }
 
 function setupQueryChannel(tracingChannel: MySQL2TracingChannelFactory, channelName: string): void {
-  bindTracingChannelToSpan(tracingChannel<MySQL2QueryData>(channelName), data => {
-    // mysql2 does not sanitize its channel payload, so the statement may carry
-    // raw user values (on the `query` channel they are inlined). Strip every
-    // literal before it leaves the process; `values` is never attached.
-    const attributes: SpanAttributes = {
-      [SENTRY_ORIGIN]: ORIGIN,
-      [SENTRY_OP]: DB,
-      [DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_MYSQL,
-      ...getSqlQueryAttributes(data.query, 'mysql'),
-      [DB_NAMESPACE]: data.database || undefined,
-      [SERVER_ADDRESS]: data.serverAddress,
-      [SERVER_PORT]: data.serverPort,
-    };
+  bindTracingChannelToSpan(
+    tracingChannel<MySQL2QueryData>(channelName),
+    data => {
+      // mysql2 does not sanitize its channel payload, so the statement may carry
+      // raw user values (on the `query` channel they are inlined). Strip every
+      // literal before it leaves the process; `values` is never attached.
+      const attributes: SpanAttributes = {
+        [SENTRY_ORIGIN]: ORIGIN,
+        [SENTRY_OP]: DB,
+        [DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_MYSQL,
+        ...getSqlQueryAttributes(data.query, 'mysql'),
+        [DB_NAMESPACE]: data.database || undefined,
+        [SERVER_ADDRESS]: data.serverAddress,
+        [SERVER_PORT]: data.serverPort,
+      };
 
-    return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
-  });
+      return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
+    },
+    getMysql2QueryLifecycle(data => data.query),
+  );
 }
 
 function setupConnectChannel(tracingChannel: MySQL2TracingChannelFactory, channelName: string, spanName: string): void {

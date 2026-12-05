@@ -17,6 +17,7 @@ import {
   DB_OPERATION_NAME,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_KIND,
@@ -129,6 +130,10 @@ function subscribeQuery(channelName: string, operation: string): void {
     const incrementProcCount = (): void => {
       procCount++;
     };
+    let returnedRows = 0;
+    const countReturnedRow = (): void => {
+      returnedRows++;
+    };
 
     const databaseName = connection[currentDatabaseSymbol];
     const sql = extractSql(request);
@@ -172,6 +177,7 @@ function subscribeQuery(channelName: string, operation: string): void {
       request.removeListener('done', incrementStatementCount);
       request.removeListener('doneInProc', incrementStatementCount);
       request.removeListener('doneProc', incrementProcCount);
+      request.removeListener('row', countReturnedRow);
       request.removeListener('error', endSpan);
       connection.removeListener('end', endSpan);
 
@@ -187,6 +193,7 @@ function subscribeQuery(channelName: string, operation: string): void {
     request.on('done', incrementStatementCount);
     request.on('doneInProc', incrementStatementCount);
     request.on('doneProc', incrementProcCount);
+    request.on('row', countReturnedRow);
     request.once('error', endSpan);
     connection.on('end', endSpan);
 
@@ -196,7 +203,12 @@ function subscribeQuery(channelName: string, operation: string): void {
     if (typeof request.callback === 'function') {
       const originalCallback = request.callback;
       request.callback = function (this: unknown, ...args: unknown[]): unknown {
-        endSpan(args[0] as { message?: string } | undefined);
+        const [err] = args;
+        // Not the callback's `rowCount`: it also counts the rows a write affected.
+        if (!err && operation !== 'execBulkLoad' && operation !== 'prepare') {
+          span.setAttribute(DB_RESPONSE_RETURNED_ROWS, returnedRows);
+        }
+        endSpan(err as { message?: string } | undefined);
 
         return originalCallback.apply(this, args);
       };

@@ -2,6 +2,7 @@ import {
   DB_NAMESPACE,
   DB_QUERY_SUMMARY,
   DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
   DB_SYSTEM_NAME,
   DB_USER,
   SENTRY_OP,
@@ -76,6 +77,7 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
             const SELECT_PARAMETERIZED = 'SELECT c1, c2 FROM [dbo].[test_prepared] WHERE c1 = @c1';
             const SELECT_STRING_LITERAL = 'SELECT c1, c2 FROM [dbo].[test_bulk] WHERE c2 = ?';
 
+            // Each run adds rows to the tables, so reads from them can only be checked for a count.
             expect(
               container.items
                 .filter(span => span.attributes[SENTRY_ORIGIN]?.value === ORIGIN)
@@ -83,37 +85,61 @@ describeWithDockerCompose('tedious auto instrumentation', { workingDirectory: [_
                   name: span.name,
                   summary: span.attributes[DB_QUERY_SUMMARY]?.value,
                   text: span.attributes[DB_QUERY_TEXT]?.value,
+                  rows: span.attributes[DB_RESPONSE_RETURNED_ROWS]?.value,
                 })),
             ).toEqual([
-              { name: 'SELECT', summary: 'SELECT', text: 'SELECT ? + ? AS solution' },
-              { name: 'SELECT', summary: 'SELECT', text: 'SELECT ?; SELECT ?' },
-              { name: 'select', summary: 'select', text: 'select !' },
-              { name: 'CREATE', summary: 'CREATE', text: CREATE_PROCEDURE },
-              { name: 'callProcedure [dbo].[test_proced]', summary: undefined, text: '[dbo].[test_proced]' },
-              { name: 'if', summary: 'if', text: CREATE_PREPARED_TABLE },
-              { name: 'INSERT [dbo].[test_prepared]', summary: 'INSERT [dbo].[test_prepared]', text: INSERT_PREPARED },
-              { name: 'INSERT [dbo].[test_prepared]', summary: 'INSERT [dbo].[test_prepared]', text: INSERT_PREPARED },
-              { name: 'if', summary: 'if', text: CREATE_BULK_TABLE },
-              { name: 'insert', summary: 'insert', text: INSERT_BULK },
-              { name: 'execBulkLoad test_bulk', summary: undefined, text: undefined },
-              { name: 'SELECT [dbo].[test_prepared]', summary: 'SELECT [dbo].[test_prepared]', text: SELECT_PREPARED },
+              { name: 'SELECT', summary: 'SELECT', text: 'SELECT ? + ? AS solution', rows: 1 },
+              { name: 'SELECT', summary: 'SELECT', text: 'SELECT ?; SELECT ?', rows: 2 },
+              { name: 'select', summary: 'select', text: 'select !', rows: undefined },
+              { name: 'CREATE', summary: 'CREATE', text: CREATE_PROCEDURE, rows: 0 },
+              { name: 'callProcedure [dbo].[test_proced]', summary: undefined, text: '[dbo].[test_proced]', rows: 0 },
+              { name: 'if', summary: 'if', text: CREATE_PREPARED_TABLE, rows: 0 },
+              {
+                name: 'INSERT [dbo].[test_prepared]',
+                summary: 'INSERT [dbo].[test_prepared]',
+                text: INSERT_PREPARED,
+                rows: undefined,
+              },
+              {
+                name: 'INSERT [dbo].[test_prepared]',
+                summary: 'INSERT [dbo].[test_prepared]',
+                text: INSERT_PREPARED,
+                rows: 0,
+              },
+              { name: 'if', summary: 'if', text: CREATE_BULK_TABLE, rows: 0 },
+              { name: 'insert', summary: 'insert', text: INSERT_BULK, rows: 0 },
+              { name: 'execBulkLoad test_bulk', summary: undefined, text: undefined, rows: undefined },
+              {
+                name: 'SELECT [dbo].[test_prepared]',
+                summary: 'SELECT [dbo].[test_prepared]',
+                text: SELECT_PREPARED,
+                rows: expect.any(Number),
+              },
               {
                 // TODO: (check if correct) Both sides of the join survive into the summary.
                 name: 'SELECT [dbo].[test_prepared] [dbo].[test_bulk]',
                 summary: 'SELECT [dbo].[test_prepared] [dbo].[test_bulk]',
                 text: SELECT_JOIN,
+                rows: expect.any(Number),
               },
               {
                 name: 'SELECT [dbo].[test_prepared]',
                 summary: 'SELECT [dbo].[test_prepared]',
                 text: SELECT_INLINE_LITERAL,
+                rows: expect.any(Number),
               },
               {
                 name: 'SELECT [dbo].[test_prepared]',
                 summary: 'SELECT [dbo].[test_prepared]',
                 text: SELECT_PARAMETERIZED,
+                rows: expect.any(Number),
               },
-              { name: 'SELECT [dbo].[test_bulk]', summary: 'SELECT [dbo].[test_bulk]', text: SELECT_STRING_LITERAL },
+              {
+                name: 'SELECT [dbo].[test_bulk]',
+                summary: 'SELECT [dbo].[test_bulk]',
+                text: SELECT_STRING_LITERAL,
+                rows: expect.any(Number),
+              },
             ]);
           },
         })

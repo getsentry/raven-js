@@ -2,7 +2,7 @@ import * as diagnosticsChannel from '../../utils/diagnosticsChannel';
 import type { IntegrationFn, SpanAttributes } from '@sentry/core';
 import { defineIntegration, isObjectLike, startInactiveSpan, waitForTracingChannelBinding } from '@sentry/core';
 import { getSqlQueryAttributes, getSqlSpanName } from '../../utils/sql';
-import { subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
+import { getMysql2QueryLifecycle, subscribeMysql2DiagnosticChannels } from './mysql2-dc-subscriber';
 import type { OrchestrionChannelContext } from '../../orchestrion/types';
 import type { ChannelName } from '../../orchestrion/channels';
 import { CHANNELS } from '../../orchestrion/channels';
@@ -65,19 +65,23 @@ function instrumentMysql2Orchestrion(): void {
 }
 
 function subscribeQueryChannel(channelName: ChannelName): void {
-  bindTracingChannelToSpan(diagnosticsChannel.tracingChannel<Mysql2QueryChannelContext>(channelName), data => {
-    const statement = getQueryText(data.arguments);
-    const attributes: SpanAttributes = {
-      [SENTRY_KIND]: 'client',
-      [SENTRY_ORIGIN]: ORIGIN,
-      [SENTRY_OP]: DB,
-      [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_MYSQL,
-      ...getSqlQueryAttributes(statement, 'mysql'),
-      ...getConnectionAttributes(data.self?.config),
-    };
+  bindTracingChannelToSpan(
+    diagnosticsChannel.tracingChannel<Mysql2QueryChannelContext>(channelName),
+    data => {
+      const statement = getQueryText(data.arguments);
+      const attributes: SpanAttributes = {
+        [SENTRY_KIND]: 'client',
+        [SENTRY_ORIGIN]: ORIGIN,
+        [SENTRY_OP]: DB,
+        [DB_SYSTEM_NAME]: DB_SYSTEM_VALUE_MYSQL,
+        ...getSqlQueryAttributes(statement, 'mysql'),
+        ...getConnectionAttributes(data.self?.config),
+      };
 
-    return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
-  });
+      return startInactiveSpan({ name: getSqlSpanName(attributes, 'mysql2.query'), attributes, onlyIfParent: true });
+    },
+    getMysql2QueryLifecycle(data => getQueryText(data.arguments)),
+  );
 }
 
 /**
