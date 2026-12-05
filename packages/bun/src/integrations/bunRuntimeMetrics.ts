@@ -93,9 +93,11 @@ export const bunRuntimeMetricsIntegration = defineIntegration((options: BunRunti
   let prevFlushTime: number = 0;
   let eluAvailable = false;
 
+  /* oxlint-disable sdk/valid-span-origin -- a metric origin; trace origin categories apply to spans and logs */
   const METRIC_ATTRIBUTES = { attributes: { [SENTRY_ORIGIN]: 'auto.bun.runtime_metrics' } };
   const METRIC_ATTRIBUTES_BYTE = { unit: 'byte', attributes: { [SENTRY_ORIGIN]: 'auto.bun.runtime_metrics' } };
   const METRIC_ATTRIBUTES_SECOND = { unit: 'second', attributes: { [SENTRY_ORIGIN]: 'auto.bun.runtime_metrics' } };
+  /* oxlint-enable sdk/valid-span-origin */
 
   function collectMetrics(): void {
     const now = _INTERNAL_safeDateNow();
