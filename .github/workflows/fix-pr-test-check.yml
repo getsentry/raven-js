@@ -1,0 +1,39 @@
+name: 'PR: Fix needs a test'
+
+on:
+  # pull_request_target so a PR can't change the check. It only checks out the base branch, never the PR's code.
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - edited
+      - labeled
+      - unlabeled
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  fix-pr-test-check:
+    name: Fix needs a test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/fix-pr-test-check.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check that a fix PR adds or changes a test
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { checkFixPrHasTest } = await import('${{ github.workspace }}/scripts/fix-pr-test-check.mjs');
+            await checkFixPrHasTest({ github, context, core });
