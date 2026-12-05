@@ -12,4 +12,5 @@ export * from './parse';
 export * from './report';
 export * from './rewriter';
 export * from './transform-loader';
+export * from './transform-on-load';
 export * from './transform-plugin';
