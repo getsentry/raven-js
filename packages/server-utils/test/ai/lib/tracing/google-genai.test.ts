@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  GEN_AI_AGENT_NAME,
   GEN_AI_INPUT_MESSAGES,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT_MESSAGES,
@@ -16,9 +17,10 @@ import {
   GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   GEN_AI_USAGE_INPUT_TOKENS,
   GEN_AI_USAGE_OUTPUT_TOKENS,
+  GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   GEN_AI_USAGE_TOTAL_TOKENS,
 } from '@sentry/conventions/attributes';
-import { GEN_AI_DECIDE } from '@sentry/conventions/op';
+import { GEN_AI_DECIDE, GEN_AI_INVOKE_AGENT } from '@sentry/conventions/op';
 import { getClient, getMainCarrier, setCurrentClient, spanToStaticSpanJSON } from '@sentry/core';
 import type { Span } from '@sentry/core';
 import { instrumentGoogleGenAIClient } from '../../../../src/ai/google-genai';
@@ -337,7 +339,14 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
   };
   const DECISION_RESPONSE = {
     answers: { wants_refund: { type: 'noul', noul: 0.97, confidence: 0.94 } },
-    usage: { total_input_tokens: 382, total_cached_tokens: 256, total_output_tokens: 0, total_tokens: 382 },
+    usage: {
+      total_input_tokens: 382,
+      total_tool_use_tokens: 8,
+      total_cached_tokens: 256,
+      total_output_tokens: 0,
+      total_thought_tokens: 12,
+      total_tokens: 402,
+    },
   };
 
   function fakeDecisionsClient(create = vi.fn().mockResolvedValue(DECISION_RESPONSE)) {
@@ -383,10 +392,12 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
     expect(json.description).toBe('decide models/gemini-3-flash');
     expect(json.op).toBe(GEN_AI_DECIDE);
     expect(json.data[GEN_AI_OPERATION_NAME]).toBe('decide');
-    expect(json.data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(382);
+    // Like `generateContent`, tool-use tokens count as input and thought tokens as output.
+    expect(json.data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(390);
     expect(json.data[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]).toBe(256);
-    expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(0);
-    expect(json.data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(382);
+    expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(12);
+    expect(json.data[GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]).toBe(12);
+    expect(json.data[GEN_AI_USAGE_TOTAL_TOKENS]).toBe(402);
     expect(JSON.parse(json.data[GEN_AI_OUTPUT_MESSAGES] as string)).toEqual([
       { type: 'evaluation', answers: DECISION_RESPONSE.answers },
     ]);
@@ -404,7 +415,7 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
     const { data } = spanToStaticSpanJSON(endedSpans[0]!);
     expect(data[GEN_AI_INPUT_MESSAGES]).toBeUndefined();
     expect(data[GEN_AI_OUTPUT_MESSAGES]).toBeUndefined();
-    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(382);
+    expect(data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(390);
   });
 
   it('marks a failed call as an internal error', async () => {
@@ -417,5 +428,115 @@ describe('instrumentGoogleGenAIClient decisions.create', () => {
 
     expect(endedSpans).toHaveLength(1);
     expect(spanToStaticSpanJSON(endedSpans[0]!).status).toBe('internal_error');
+  });
+});
+
+describe('instrumentGoogleGenAIClient interactions.create', () => {
+  beforeEach(() => {
+    getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  afterEach(() => {
+    getMainCarrier().__SENTRY__ = undefined;
+  });
+
+  const USAGE = { total_input_tokens: 10, total_output_tokens: 6, total_tokens: 16 };
+
+  it('records an agent call as an invoke_agent span', async () => {
+    const endedSpans = setupClient('stream');
+    const create = vi.fn().mockResolvedValue({
+      id: 'interaction-1',
+      usage: USAGE,
+      steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Report' }] }],
+    });
+    const instrumented = instrumentGoogleGenAIClient({ interactions: { create } }, { recordOutputs: true });
+
+    await instrumented.interactions.create({ agent: 'deep-research-pro-preview-12-2025', input: 'Research' });
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(json.description).toBe('invoke_agent deep-research-pro-preview-12-2025');
+    expect(json.op).toBe(GEN_AI_INVOKE_AGENT);
+    expect(json.data[GEN_AI_AGENT_NAME]).toBe('deep-research-pro-preview-12-2025');
+    expect(json.data[GEN_AI_USAGE_INPUT_TOKENS]).toBe(10);
+    expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe(
+      JSON.stringify([{ role: 'assistant', parts: [{ type: 'text', content: 'Report' }] }]),
+    );
+  });
+
+  it('keeps the methods of the APIPromise that `@google/genai` < 2.9 returns', async () => {
+    setupClient('stream');
+    const apiPromise = Object.assign(Promise.resolve({ id: 'interaction-1' }), {
+      asResponse: () => Promise.resolve('raw response'),
+    });
+    const instrumented = instrumentGoogleGenAIClient({ interactions: { create: () => apiPromise } });
+
+    const result = instrumented.interactions.create({ model: 'gemini-2.5-flash', input: 'Hello' }) as typeof apiPromise;
+
+    await expect(result.asResponse()).resolves.toBe('raw response');
+    await expect(result).resolves.toEqual({ id: 'interaction-1' });
+  });
+
+  it('ends a streamed call when the stream is consumed', async () => {
+    const endedSpans = setupClient('stream');
+    async function* events(): AsyncGenerator<unknown> {
+      yield { event_type: 'step.delta', index: 0, delta: { type: 'text', text: 'Hi' } };
+      yield { event_type: 'interaction.completed', interaction: { id: 'interaction-2', usage: USAGE } };
+    }
+    const instrumented = instrumentGoogleGenAIClient(
+      { interactions: { create: vi.fn().mockResolvedValue(events()) } },
+      { recordOutputs: true },
+    );
+
+    const stream = (await instrumented.interactions.create({
+      model: 'gemini-2.5-flash',
+      input: 'Hello',
+      stream: true,
+    })) as AsyncIterable<unknown>;
+    expect(endedSpans).toHaveLength(0);
+    for await (const _ of stream) {
+      // consume
+    }
+
+    const json = spanToStaticSpanJSON(endedSpans[0]!);
+    expect(json.description).toBe('chat gemini-2.5-flash');
+    expect(json.data[GEN_AI_USAGE_OUTPUT_TOKENS]).toBe(6);
+    expect(json.data[GEN_AI_OUTPUT_MESSAGES]).toBe(
+      JSON.stringify([{ role: 'assistant', parts: [{ type: 'text', content: 'Hi' }] }]),
+    );
+  });
+
+  it('records a streamed tool call whose arguments arrive in parts', async () => {
+    const endedSpans = setupClient('stream');
+    async function* events(): AsyncGenerator<unknown> {
+      yield {
+        event_type: 'step.start',
+        index: 0,
+        step: { type: 'function_call', id: 'call-1', name: 'getWeather', arguments: {} },
+      };
+      yield { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '{"city":' } };
+      yield { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '"Vienna"}' } };
+    }
+    const instrumented = instrumentGoogleGenAIClient(
+      { interactions: { create: vi.fn().mockResolvedValue(events()) } },
+      { recordOutputs: true },
+    );
+
+    const stream = (await instrumented.interactions.create({
+      model: 'gemini-2.5-flash',
+      input: 'Weather?',
+      stream: true,
+    })) as AsyncIterable<unknown>;
+    for await (const _ of stream) {
+      // consume
+    }
+
+    expect(spanToStaticSpanJSON(endedSpans[0]!).data[GEN_AI_OUTPUT_MESSAGES]).toBe(
+      JSON.stringify([
+        {
+          role: 'assistant',
+          parts: [{ type: 'tool_call', id: 'call-1', name: 'getWeather', arguments: '{"city":"Vienna"}' }],
+        },
+      ]),
+    );
   });
 });

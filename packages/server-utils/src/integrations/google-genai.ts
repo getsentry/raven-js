@@ -1,4 +1,4 @@
-import { GEN_AI_REQUEST_MODEL, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import { GEN_AI_AGENT_NAME, GEN_AI_REQUEST_MODEL, SENTRY_OP, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
 import * as diagnosticsChannel from '../utils/diagnosticsChannel';
 import type { IntegrationFn, Span } from '@sentry/core';
 import {
@@ -9,16 +9,17 @@ import {
   spanToJSON,
   startInactiveSpan,
 } from '@sentry/core';
+import { wrapApiPromiseResponse } from '../ai/core/apiPromise';
 import { getGenAiSpanOp, markCancelledIfAborted, resolveGenAiCallRecording } from '../ai/core/utils';
 import { type GenAiSpanResult, runGenAiSpanEnd, runGenAiSpanStart } from '../ai/core/span-hooks';
 import {
   addPrivateRequestAttributes,
   addResponseAttributes,
   extractRequestAttributes,
-  getAbortSignal,
   getCallAbortSignal,
   resolveChatParams,
 } from '../ai/google-genai';
+import { getInteractionOperation, instrumentInteractionStream } from '../ai/google-genai/interactions';
 import { shouldSkipAiProviderSpan } from '../ai/pi-ai/providers';
 import { instrumentStream } from '../ai/google-genai/streaming';
 import type { GoogleGenAICallInfo, GoogleGenAIOptions, GoogleGenAIResponse } from '../ai/google-genai/types';
@@ -46,6 +47,8 @@ const INSTRUMENTED_CHANNELS = [
   { channel: CHANNELS.GOOGLE_GENAI_EMBED_CONTENT, operation: 'embeddings' },
   { channel: CHANNELS.GOOGLE_GENAI_CHAT, operation: 'chat' },
   { channel: CHANNELS.GOOGLE_GENAI_DECIDE, operation: 'decide' },
+  // Resolved per call to `chat` or `invoke_agent`.
+  { channel: CHANNELS.GOOGLE_GENAI_INTERACTIONS, operation: 'interactions' },
 ] as const;
 
 const _googleGenAIIntegration = ((options: GoogleGenAIOptions = {}) => {
@@ -78,7 +81,18 @@ function instrumentGoogleGenai(options: GoogleGenAIOptions): void {
           }
           data._sentryOnSpanEnd?.('error' in data ? { error: data.error } : { response: data.result });
         },
-        deferSpanEnd: ({ span, data }) => wrapStreamResult(span, data, operation),
+        // Before 2.9 `interactions.create` returns an `APIPromise`, which resolves to the response or the stream.
+        deferSpanEnd: ({ span, data, end }) =>
+          wrapApiPromiseResponse(
+            data.result,
+            response => {
+              data.result = response;
+              if (!wrapStreamResult(span, data, operation)) {
+                end();
+              }
+            },
+            end,
+          ) || wrapStreamResult(span, data, operation),
       },
     );
   }
@@ -118,19 +132,25 @@ function createGenAiSpan(
   const request = args[0] as Record<string, unknown> | undefined;
   const params = resolveChatParams(operation, request, data.self);
 
-  const call: GoogleGenAICallInfo = { operation, request };
+  const call: GoogleGenAICallInfo = {
+    operation: operation === 'interactions' ? getInteractionOperation(request) : operation,
+    request,
+  };
   const { recordInputs, recordOutputs } = resolveGenAiCallRecording(options, call);
   data._sentryRecordOutputs = recordOutputs;
 
   const attributes = extractRequestAttributes(operation, params, data.self, recordInputs);
-  const model = (attributes[GEN_AI_REQUEST_MODEL] as string) || 'unknown';
+  const model = ((attributes[GEN_AI_AGENT_NAME] ?? attributes[GEN_AI_REQUEST_MODEL]) as string) || 'unknown';
   attributes[SENTRY_ORIGIN] = ORIGIN;
   const client = getClient();
 
   const span = startInactiveSpan({
     // With span streaming, omit the `'unknown'` model sentinel so the name stays low-cardinality.
-    name: model !== 'unknown' || !(client && hasSpanStreamingEnabled(client)) ? `${operation} ${model}` : operation,
-    op: getGenAiSpanOp(operation),
+    name:
+      model !== 'unknown' || !(client && hasSpanStreamingEnabled(client))
+        ? `${call.operation} ${model}`
+        : call.operation,
+    op: getGenAiSpanOp(call.operation),
     attributes,
   });
 
@@ -151,9 +171,11 @@ function isAsyncIterable(value: unknown): value is AsyncIterableStream {
 }
 
 /**
- * Only the streaming methods (`generateContentStream`/`sendMessageStream`) resolve to an async iterable.
- * For a stream we patch `result[Symbol.asyncIterator]` in place so `instrumentStream` ends the
- * span when iteration finishes.
+ * Only streaming calls resolve to an async iterable. For a stream we patch `result[Symbol.asyncIterator]` in
+ * place so the stream instrumentation ends the span when iteration finishes. From `@google/genai` 2.9 an
+ * interactions stream can be a Proxy whose iterator reads this property again from its target, which would
+ * call the patched iterator from inside itself. So the source iterator comes from the prototype, called on
+ * the receiver the iterator was invoked on (the target, for such a Proxy).
  */
 function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation: string): boolean {
   const result = data.result;
@@ -161,16 +183,21 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
     return false;
   }
 
-  const iterate = result[Symbol.asyncIterator].bind(result);
   const params = resolveChatParams(operation, data.arguments?.[0] as Record<string, unknown> | undefined, data.self);
-  const instrumented = instrumentStream(
-    { [Symbol.asyncIterator]: iterate },
-    span,
-    !!data._sentryRecordOutputs,
-    getAbortSignal(params),
-    data._sentryOnSpanEnd,
-  );
-  result[Symbol.asyncIterator] = () => instrumented;
+  const instrument = operation === 'interactions' ? instrumentInteractionStream : instrumentStream;
+  const original = result[Symbol.asyncIterator];
+  result[Symbol.asyncIterator] = function (this: AsyncIterableStream) {
+    // `generateContentStream` returns an object whose own iterator this patch replaces, so fall back to it.
+    const iterate = (Object.getPrototypeOf(this) as Partial<AsyncIterableStream>)[Symbol.asyncIterator] ?? original;
+    const source = { [Symbol.asyncIterator]: () => iterate.call(this) };
+    return instrument(
+      source as AsyncIterable<never>,
+      span,
+      !!data._sentryRecordOutputs,
+      getCallAbortSignal(operation, params, data.arguments?.[1]),
+      data._sentryOnSpanEnd,
+    );
+  };
 
   return true;
 }
@@ -179,7 +206,7 @@ function wrapStreamResult(span: Span, data: GoogleGenAIChannelContext, operation
  * Diagnostics-channel-based Google GenAI integration. Subscribes to the
  * `orchestrion:@google/genai:*` diagnostics_channels injected into the SDK's `Models`
  * (`generateContent`/`generateContentStream`/`embedContent`), `Chat`
- * (`sendMessage`/`sendMessageStream`) and decisions (`create`) methods, so it requires the Sentry
+ * (`sendMessage`/`sendMessageStream`), decisions (`create`) and interactions (`create`) methods, so it requires the Sentry
  * runtime hook or bundler plugin.
  */
 export const googleGenAIIntegration = defineIntegration(_googleGenAIIntegration);

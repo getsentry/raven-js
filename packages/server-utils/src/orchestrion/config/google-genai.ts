@@ -40,6 +40,21 @@ export const googleGenAiConfig = [
     module: { name: '@google/genai', versionRange: '>=3.2.0 <4', filePath },
     functionQuery: { className: 'GeminiNextGenDecisions', methodName: 'create', kind: 'Async' as const },
   })),
+  // `client.interactions.create` (`@google/genai` >= 1.33.0). Before 2.9 it is a generated `BaseInteractions`
+  // resource that returns an `APIPromise`, so `Sync` keeps its lazy body parsing. From 2.9 it is an async
+  // `GeminiNextGenInteractions` wrapper that also folds continuation requests into one call. No version has both.
+  ...NODE_DIST_FILES.flatMap(filePath => [
+    {
+      channelName: 'interactions',
+      module: { name: '@google/genai', versionRange: '>=1.33.0 <4', filePath },
+      functionQuery: { className: 'BaseInteractions', methodName: 'create', kind: 'Sync' as const },
+    },
+    {
+      channelName: 'interactions',
+      module: { name: '@google/genai', versionRange: '>=1.33.0 <4', filePath },
+      functionQuery: { className: 'GeminiNextGenInteractions', methodName: 'create', kind: 'Async' as const },
+    },
+  ]),
 ] satisfies InstrumentationConfig[];
 
 export const googleGenAiModuleNames = getModuleNames(googleGenAiConfig);
@@ -49,4 +64,5 @@ export const googleGenAiChannels = {
   GOOGLE_GENAI_EMBED_CONTENT: 'orchestrion:@google/genai:embed-content',
   GOOGLE_GENAI_CHAT: 'orchestrion:@google/genai:chat',
   GOOGLE_GENAI_DECIDE: 'orchestrion:@google/genai:decide',
+  GOOGLE_GENAI_INTERACTIONS: 'orchestrion:@google/genai:interactions',
 } as const;
