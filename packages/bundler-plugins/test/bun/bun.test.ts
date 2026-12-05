@@ -28,8 +28,10 @@ const UUID = '0217b985-5bfb-77df-6475-6e2164756e21';
 
 type Output = { path: string; kind: string };
 type OnEnd = (result: { success: boolean; outputs: Output[]; logs: unknown[] }) => Promise<void>;
+type OnLoad = (args: { path: string }) => Promise<{ contents: string; loader: string } | undefined>;
 type Config = {
   banner?: string;
+  loader?: Record<string, string>;
   sourcemap?: string | boolean;
   define?: Record<string, string>;
   outdir?: string;
@@ -39,19 +41,26 @@ type Config = {
 
 interface BunPlugin {
   name: string;
-  setup: (build: { config?: Config; onEnd: (cb: OnEnd) => void }) => void;
+  setup: (build: {
+    config?: Config;
+    onLoad: (options: { filter: RegExp; namespace?: string }, cb: OnLoad) => void;
+    onEnd: (cb: OnEnd) => void;
+  }) => void;
 }
 
 function setupPlugin(plugin: BunPlugin, config: Config | undefined) {
   let onEnd: OnEnd | undefined;
+  const onLoad = vi.fn<(options: { filter: RegExp; namespace?: string }, cb: OnLoad) => void>();
   plugin.setup({
     config,
+    onLoad,
     onEnd: cb => {
       onEnd = cb;
     },
   });
   return {
     onEnd,
+    onLoad,
     end: (outputs: Output[]) => onEnd!({ success: true, outputs, logs: [] }),
   };
 }
@@ -379,6 +388,56 @@ describe('sentryBunPlugin', () => {
       setupPlugin(sentryBunPlugin({ ...uploadOptions, sourcemaps: { delete: true } }) as BunPlugin, config);
 
       expect(config.sourcemap).toBeUndefined();
+    });
+  });
+
+  describe('reactComponentAnnotation', () => {
+    const COMPONENT = 'export function App() {\n  return <div>hello</div>;\n}\n';
+    const ANNOTATED =
+      'export function App() {\n  return <div data-sentry-component="App" data-sentry-source-file="App.tsx">hello</div>;\n}\n';
+
+    function setupAnnotation(config: Config): { filter: RegExp; load: OnLoad } {
+      const plugin = sentryBunPlugin({ telemetry: false, reactComponentAnnotation: { enabled: true } });
+      const { onLoad } = setupPlugin(plugin as BunPlugin, config);
+
+      expect(onLoad).toHaveBeenCalledWith({ filter: expect.any(RegExp), namespace: 'file' }, expect.any(Function));
+      const [options, load] = onLoad.mock.lastCall!;
+      return { filter: options.filter, load };
+    }
+
+    it('loads JSX and TSX files', () => {
+      const { filter } = setupAnnotation({});
+
+      expect(['/src/App.jsx', '/src/App.tsx'].every(file => filter.test(file))).toBe(true);
+      expect(filter.test('/src/index.ts')).toBe(false);
+    });
+
+    // Bun does not read the map of a module, so there is no map comment.
+    it('gives Bun the annotated code', async () => {
+      const file = path.join(outDir, 'App.tsx');
+      fs.writeFileSync(file, COMPONENT);
+
+      await expect(setupAnnotation({}).load({ path: file })).resolves.toEqual({ contents: ANNOTATED, loader: 'tsx' });
+    });
+
+    it('leaves a file to Bun when nothing changes', async () => {
+      const file = path.join(outDir, 'plain.tsx');
+      fs.writeFileSync(file, 'export const answer = 42;\n');
+
+      await expect(setupAnnotation({}).load({ path: file })).resolves.toBeUndefined();
+    });
+
+    it('leaves a file that the build loads as text', async () => {
+      const file = path.join(outDir, 'App.tsx');
+      fs.writeFileSync(file, COMPONENT);
+
+      await expect(setupAnnotation({ loader: { '.tsx': 'text' } }).load({ path: file })).resolves.toBeUndefined();
+    });
+
+    it('does not load files when the option is not set', () => {
+      const { onLoad } = setupPlugin(sentryBunPlugin({ telemetry: false }) as BunPlugin, {});
+
+      expect(onLoad).not.toHaveBeenCalled();
     });
   });
 

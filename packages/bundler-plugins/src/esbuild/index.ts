@@ -12,6 +12,8 @@ import {
   getSourceMapFeatures,
   getServerModulesDefinition,
 } from '../core';
+import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { createTransformOnLoad } from '../rewriter';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -59,6 +61,7 @@ interface EsbuildInitialOptions {
   inject?: string[];
   metafile?: boolean;
   define?: Record<string, string>;
+  loader?: Record<string, string>;
   write?: boolean;
   absWorkingDir?: string;
   logOverride?: Record<string, string>;
@@ -87,7 +90,7 @@ interface EsbuildPluginBuild {
   initialOptions: EsbuildInitialOptions;
   onLoad: (
     options: { filter: RegExp; namespace?: string },
-    callback: (args: EsbuildOnLoadArgs) => EsbuildOnLoadResult | null,
+    callback: (args: EsbuildOnLoadArgs) => EsbuildOnLoadResult | null | Promise<EsbuildOnLoadResult | null>,
   ) => void;
   onResolve: (
     options: { filter: RegExp },
@@ -171,12 +174,18 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
     staticInjectionCode.append(generateModuleMetadataInjectorCode(bundleMetadata));
   }
 
-  // Component annotation warning
-  if (options.reactComponentAnnotation?.enabled) {
-    logger.warn(
-      'Component name annotation is not supported in esbuild. Please use a separate transform step or consider using a different bundler.',
-    );
-  }
+  const annotation = options.reactComponentAnnotation;
+  const transformOnLoad = createTransformOnLoad(
+    annotation?.enabled
+      ? [
+          componentAnnotationRule({
+            ignoredComponents: annotation.ignoredComponents,
+            injectIntoHtml: annotation._experimentalInjectIntoHtml,
+          }),
+        ]
+      : [],
+    { logger, inlineMap: true },
+  );
 
   const transformReplace = Object.keys(replacementValues).length > 0;
 
@@ -323,6 +332,15 @@ export function sentryEsbuildPlugin(userOptions: InternalOptions = {}): any {
             pluginName,
             contents: getDebugIdSnippet(randomUUID()).code(),
           };
+        });
+      }
+
+      // Registered after the debug ID proxy, which loads under the path of
+      // its entry point.
+      if (transformOnLoad) {
+        onLoad({ filter: transformOnLoad.filter, namespace: 'file' }, async args => {
+          const result = await transformOnLoad.load(args.path, initialOptions.loader);
+          return result ? { ...result, pluginName } : null;
         });
       }
 

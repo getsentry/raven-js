@@ -10,6 +10,8 @@ import {
   getServerModulesDefinition,
   isJsFile,
 } from '../core';
+import { componentAnnotationRule } from '../core/component-annotation-oxc';
+import { createTransformOnLoad, type OnLoadResult } from '../rewriter';
 import * as fs from 'node:fs';
 
 interface BunBuildArtifact {
@@ -24,6 +26,7 @@ interface BunBuildConfig {
   sourcemap?: BunSourceMapSetting;
   outdir?: string;
   define?: Record<string, string>;
+  loader?: Record<string, string>;
   target?: 'browser' | 'bun' | 'node';
   format?: 'esm' | 'cjs' | 'iife';
 }
@@ -31,6 +34,10 @@ interface BunBuildConfig {
 interface BunPluginBuilder {
   // Bun passes no `config` when the plugin runs as a runtime plugin (`Bun.plugin()`)
   config?: BunBuildConfig;
+  onLoad: (
+    options: { filter: RegExp; namespace?: string },
+    callback: (args: { path: string }) => Promise<OnLoadResult | undefined>,
+  ) => void;
   onEnd: (callback: (result: { outputs: BunBuildArtifact[] }) => void | Promise<void>) => void;
 }
 
@@ -118,6 +125,19 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
     staticInjectionCode.append(generateModuleMetadataInjectorCode(bundleMetadata));
   }
 
+  const annotation = options.reactComponentAnnotation;
+  const transformOnLoad = createTransformOnLoad(
+    annotation?.enabled
+      ? [
+          componentAnnotationRule({
+            ignoredComponents: annotation.ignoredComponents,
+            injectIntoHtml: annotation._experimentalInjectIntoHtml,
+          }),
+        ]
+      : [],
+    { logger },
+  );
+
   void sentryBuildPluginManager.telemetry.emitBundlerPluginExecutionSignal().catch(() => {
     // Telemetry failures are acceptable
   });
@@ -183,6 +203,12 @@ export function sentryBunPlugin(userOptions: Options = {}): BunPlugin {
       });
       if (serverModules) {
         config.define = { ...config.define, ...getServerModulesDefinition(serverModules) };
+      }
+
+      if (transformOnLoad) {
+        build.onLoad({ filter: transformOnLoad.filter, namespace: 'file' }, args =>
+          transformOnLoad.load(args.path, config.loader),
+        );
       }
 
       const freeGlobalDependencyOnBuildArtifacts = createDependencyOnBuildArtifacts();
