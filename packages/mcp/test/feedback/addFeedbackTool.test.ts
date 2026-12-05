@@ -61,6 +61,22 @@ describe('addFeedbackTool', () => {
     expect(captureFeedback).toHaveBeenCalledWith(expect.objectContaining({ name: 'MCP agent (cursor)' }));
   });
 
+  it.each([
+    ['title', { name: 'acme', title: 'Acme MCP' }, 'the Acme MCP server'],
+    ['name', { name: 'acme' }, 'the acme server'],
+  ])("defaults serverName to the server's %s", (_, serverInfo, description) => {
+    const server = { ...createServer(), server: { _serverInfo: serverInfo } };
+    const { registerTool } = server;
+
+    addFeedbackTool(server);
+
+    expect(registerTool).toHaveBeenCalledWith(
+      'submit_feedback',
+      expect.objectContaining({ description: expect.stringContaining(description) }),
+      expect.any(Function),
+    );
+  });
+
   it('withFeedbackHint uses the tool from the last addFeedbackTool call', () => {
     addFeedbackTool(createServer(), { serverName: 'Acme' });
     addFeedbackTool(createServer(), { name: 'submit_feedback_to_orders', serverName: 'Orders' });

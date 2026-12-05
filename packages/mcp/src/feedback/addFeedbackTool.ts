@@ -27,6 +27,7 @@ export type AddFeedbackToolOptions = McpFeedbackIntegrationOptions;
  *
  * Errors from the server's other tools also tell the agent about the feedback tool, unless `errorHints` is `false`.
  * Successful results are never modified; use `withFeedbackHint` to add the hint to those yourself.
+ * `serverName` defaults to the server's title or name.
  * It can be called before `Sentry.init()`: without a client, the tool returns an error and other tools' errors get no hint.
  * Does nothing when the server already has a tool with that name, such as one `mcpFeedbackIntegration` registered.
  *
@@ -52,7 +53,24 @@ export function addFeedbackTool(mcpServer: object, options: AddFeedbackToolOptio
     return;
   }
 
-  // oxlint-disable-next-line typescript/no-deprecated
-  const tool = createFeedbackTool({ ...options, server: mcpServer });
+  const tool = createFeedbackTool({
+    ...options,
+    serverName: options.serverName ?? getServerName(mcpServer),
+    // oxlint-disable-next-line typescript/no-deprecated
+    server: mcpServer,
+  });
   server.registerTool(tool.name, tool.config, tool.handler);
+}
+
+// Private in both MCP SDKs: the `serverInfo` passed to the `McpServer` constructor.
+function getServerName(server: object): string | undefined {
+  const protocol = (server as Record<string, unknown>)['server'];
+  const serverInfo = isObjectLike(protocol) ? protocol['_serverInfo'] : undefined;
+  if (!isObjectLike(serverInfo)) {
+    return undefined;
+  }
+
+  const name = serverInfo['title'] ?? serverInfo['name'];
+
+  return typeof name === 'string' && name ? name : undefined;
 }
