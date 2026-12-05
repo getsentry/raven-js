@@ -1,4 +1,10 @@
-import { DB_NAMESPACE, DB_QUERY_TEXT, DB_SYSTEM_NAME, SENTRY_ORIGIN } from '@sentry/conventions/attributes';
+import {
+  DB_NAMESPACE,
+  DB_QUERY_TEXT,
+  DB_RESPONSE_RETURNED_ROWS,
+  DB_SYSTEM_NAME,
+  SENTRY_ORIGIN,
+} from '@sentry/conventions/attributes';
 import * as SentryCore from '@sentry/core';
 import type * as SentryCoreServer from '@sentry/core/server';
 import { flushIfServerless } from '@sentry/core/server';
@@ -6,7 +12,7 @@ import type { Database } from 'db0';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabasePlugin } from '../../../src/runtime/utils/instrumentDatabase';
 
-const span = { setStatus: vi.fn() };
+const span = { setStatus: vi.fn(), setAttribute: vi.fn() };
 
 vi.mock('@sentry/core/server', async importOriginal => ({
   ...(await importOriginal<typeof SentryCoreServer>()),
@@ -67,5 +73,40 @@ describe('createDatabasePlugin', () => {
       }),
       expect.any(Function),
     );
+  });
+
+  it('records the rows of statement.all()', async () => {
+    const statement = {
+      all: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+      get: vi.fn(),
+      run: vi.fn(),
+      bind: vi.fn(),
+    };
+    const db = createDatabase(() => statement as unknown as ReturnType<Database['prepare']>);
+
+    createDatabasePlugin(() => db, { default: { connector: 'bun-sqlite' } });
+    await db.prepare('SELECT * FROM users').all();
+
+    expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 2);
+  });
+
+  it('records the rows of the sql template tag', async () => {
+    const db = createDatabase(vi.fn());
+    vi.mocked(db.sql).mockResolvedValue({ rows: [{ id: 1 }] });
+
+    createDatabasePlugin(() => db, { default: { connector: 'bun-sqlite' } });
+    await db.sql`SELECT * FROM users`;
+
+    expect(span.setAttribute).toHaveBeenCalledWith(DB_RESPONSE_RETURNED_ROWS, 1);
+  });
+
+  it('records no returned rows for statement.run()', async () => {
+    const statement = { all: vi.fn(), get: vi.fn(), run: vi.fn().mockResolvedValue({ success: true }), bind: vi.fn() };
+    const db = createDatabase(() => statement as unknown as ReturnType<Database['prepare']>);
+
+    createDatabasePlugin(() => db, { default: { connector: 'bun-sqlite' } });
+    await db.prepare('INSERT INTO users VALUES (1)').run();
+
+    expect(span.setAttribute).not.toHaveBeenCalled();
   });
 });

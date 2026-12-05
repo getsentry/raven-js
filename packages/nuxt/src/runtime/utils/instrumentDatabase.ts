@@ -5,6 +5,7 @@ import {
   captureException,
   DB_SPAN_NAME_FALLBACK,
   debug,
+  isObjectLike,
   type Span,
   type SpanAttributes,
   SPAN_STATUS_ERROR,
@@ -15,7 +16,7 @@ import { flushIfServerless } from '@sentry/core/server';
 import { getSqlQueryAttributes, getSqlSpanName, sanitizeSqlQuery, type SqlDialect } from '@sentry/server-utils';
 import type { Database, PreparedStatement } from 'db0';
 import { type DatabaseConnectionConfig, type DatabaseSpanData, getDatabaseSpanData } from './database-span-data';
-import { DB_QUERY_TEXT, DB_SYSTEM_NAME } from '@sentry/conventions/attributes';
+import { DB_QUERY_TEXT, DB_RESPONSE_RETURNED_ROWS, DB_SYSTEM_NAME } from '@sentry/conventions/attributes';
 
 type MaybeInstrumentedDatabase = Database & {
   __sentry_instrumented__?: boolean;
@@ -112,7 +113,11 @@ function instrumentDatabase(db: MaybeInstrumentedDatabase, config?: DatabaseConn
 
       return startSpan(
         opts,
-        handleSpanStart(() => target.apply(thisArg, args)),
+        handleSpanStart(
+          () => target.apply(thisArg, args),
+          undefined,
+          result => (isObjectLike(result) ? result.rows : undefined),
+        ),
       );
     },
   });
@@ -213,7 +218,11 @@ function instrumentPreparedStatementQueries(
     apply(target, thisArg, args: Parameters<typeof statement.all>) {
       return startSpan(
         createStartSpanOptions(query, data, dialect),
-        handleSpanStart(() => target.apply(thisArg, args), { query, dialect }),
+        handleSpanStart(
+          () => target.apply(thisArg, args),
+          { query, dialect },
+          result => result,
+        ),
       );
     },
   });
@@ -224,12 +233,20 @@ function instrumentPreparedStatementQueries(
 }
 
 /**
- * Creates a span start callback handler.
+ * Creates a span start callback handler. `getRows` picks the returned rows out of the result.
  */
-function handleSpanStart(fn: () => unknown, breadcrumbOpts?: { query: string; dialect: SqlDialect | undefined }) {
+function handleSpanStart(
+  fn: () => unknown,
+  breadcrumbOpts?: { query: string; dialect: SqlDialect | undefined },
+  getRows?: (result: unknown) => unknown,
+) {
   return async (span: Span) => {
     try {
       const result = await fn();
+      const rows = getRows?.(result);
+      if (Array.isArray(rows)) {
+        span.setAttribute(DB_RESPONSE_RETURNED_ROWS, rows.length);
+      }
       if (breadcrumbOpts) {
         createBreadcrumb(breadcrumbOpts.query, breadcrumbOpts.dialect);
       }
