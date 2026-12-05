@@ -209,7 +209,12 @@ function getBundleKeysForAllFramesWithFilenames(
 }
 
 function isLikelyMinifiedSentryWrappedFrame(frame: StackFrame): boolean {
-  return !frame.context_line && !frame.pre_context && !!frame.function && frame.function.length <= 2;
+  if (frame.context_line || frame.pre_context || !frame.function) {
+    return false;
+  }
+  // Event listener frames in V8 include the receiver type (e.g., `Image.r`, `HTMLIFrameElement.r`).
+  const fnName = frame.function.split('.').pop();
+  return !!fnName && fnName.length <= 2;
 }
 
 const BUNDLER_PLUGIN_APP_KEY_PREFIX = '_sentryBundlerPluginAppKey:';

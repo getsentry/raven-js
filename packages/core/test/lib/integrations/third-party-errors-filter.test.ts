@@ -880,6 +880,53 @@ describe('ThirdPartyErrorFilter', () => {
         const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
         expect(result).toBeDefined();
       });
+
+      it('detects minified sentryWrapped frame with receiver prefix in event listeners (e.g., Image.r, HTMLIFrameElement.r)', async () => {
+        for (const fnName of ['Image.r', 'HTMLIFrameElement.r', 'Element.ab']) {
+          const eventWithListenerSentryFrame: Event = {
+            exception: {
+              values: [
+                {
+                  stacktrace: {
+                    frames: [
+                      {
+                        colno: 12345,
+                        filename: 'https://example.com/assets/app-abc123.js',
+                        function: fnName,
+                        lineno: 1,
+                        module_metadata: {
+                          '_sentryBundlerPluginAppKey:some-key': true,
+                        },
+                      },
+                      {
+                        colno: 1,
+                        filename: 'https://third-party.example/widget.js',
+                        function: 'onLoad',
+                        lineno: 1,
+                      },
+                    ],
+                  },
+                  type: 'Error',
+                  value: 'Third party listener error',
+                },
+              ],
+            },
+          };
+
+          const integration = thirdPartyErrorFilterIntegration({
+            behaviour: 'drop-error-if-exclusively-contains-third-party-frames',
+            filterKeys: ['some-key'],
+            ignoreSentryInternalFrames: true,
+          });
+
+          GLOBAL_OBJ._sentryWrappedDepth = 1;
+          const event = clone(eventWithListenerSentryFrame);
+          integration.preprocessEvent?.(event, {}, MOCK_CLIENT);
+          GLOBAL_OBJ._sentryWrappedDepth = 0;
+          const result = await integration.processEvent?.(event, {}, MOCK_CLIENT);
+          expect(result).toBeNull();
+        }
+      });
     });
   });
 
