@@ -13,12 +13,6 @@ function startMockApi() {
   return startMockServer(app);
 }
 
-function abortAfter(ms) {
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
-}
-
 async function run() {
   const server = await startMockApi();
 
@@ -30,15 +24,18 @@ async function run() {
     });
     const messages = [{ role: 'user', content: 'Aborted by the caller' }];
 
+    // The caller's signals are already aborted. undici can lose an abort
+    // that fires while the request is in flight, and then the call never
+    // ends.
     const requests = [
-      ['stream', 'abort-before-stream', () => ({ signal: abortAfter(50) })],
-      ['complete', 'abort-non-streaming', () => ({ fetchOptions: { signal: abortAfter(50) } })],
-      ['stream', 'timeout-before-stream', () => ({ timeoutMs: 50 })],
-      ['complete', 'timeout-non-streaming', () => ({ timeoutMs: 50 })],
+      ['stream', 'abort-before-stream', { signal: AbortSignal.abort() }],
+      ['complete', 'abort-non-streaming', { fetchOptions: { signal: AbortSignal.abort() } }],
+      ['stream', 'timeout-before-stream', { timeoutMs: 50 }],
+      ['complete', 'timeout-non-streaming', { timeoutMs: 50 }],
     ];
     for (const [method, model, requestOptions] of requests) {
       try {
-        await client.chat[method]({ model, messages }, requestOptions());
+        await client.chat[method]({ model, messages }, requestOptions);
       } catch {
         // Error expected
       }
