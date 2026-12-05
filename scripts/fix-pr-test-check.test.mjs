@@ -29,7 +29,11 @@ describe('missingTestReason', () => {
   it.each([
     ['a feat PR', 'feat(core): Add a thing', [src]],
     ['a fix(deps) PR', 'fix(deps): Bump @sentry/cli', [src]],
-    ['a fix PR without source changes', 'fix(ci): Repair workflow', [{ filename: '.github/x.yml', status: 'modified' }]],
+    [
+      'a fix PR without source changes',
+      'fix(ci): Repair workflow',
+      [{ filename: '.github/x.yml', status: 'modified' }],
+    ],
   ])('ignores %s', (_name, title, files) => {
     expect(check(title, files)).toBeUndefined();
   });
